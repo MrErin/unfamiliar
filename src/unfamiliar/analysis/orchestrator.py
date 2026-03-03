@@ -1,0 +1,160 @@
+"""Analysis orchestrator that ties all pipeline stages together.
+
+The main entry point is analyze_repository() which runs the complete
+static analysis pipeline and returns an AnalysisResult for LLM consumption.
+"""
+
+from __future__ import annotations
+
+import logging
+from pathlib import Path
+from typing import TYPE_CHECKING
+
+from unfamiliar.analysis.adapters import create_default_registry
+from unfamiliar.analysis.discovery import discover_files
+from unfamiliar.analysis.graph.clustering import detect_modules
+from unfamiliar.analysis.graph.import_graph import build_import_graph
+from unfamiliar.analysis.models import AnalysisResult
+from unfamiliar.analysis.scoring import score_files
+from unfamiliar.analysis.testing import detect_tests
+from unfamiliar.constants import DEFAULT_TOKEN_BUDGET
+
+if TYPE_CHECKING:
+    from unfamiliar.analysis.models import FileInfo, ParsedFile
+
+logger = logging.getLogger(__name__)
+
+
+def analyze_repository(
+    repo_path: Path,
+    token_budget: int = DEFAULT_TOKEN_BUDGET,
+) -> AnalysisResult:
+    """Run the complete static analysis pipeline on a repository.
+
+    Pipeline stages:
+    1. Create adapter registry
+    2. Discover files (git ls-files, hashing, language classification)
+    3. Parse files with language adapters
+    4. Collect entry points
+    5. Build import graph
+    6. Detect modules via clustering
+    7. Detect tests and coverage
+    8. Score files for priority
+
+    Args:
+        repo_path: Path to the git repository root.
+        token_budget: Token budget for key file selection.
+
+    Returns:
+        Complete AnalysisResult with all pipeline outputs.
+
+    Raises:
+        AnalysisError: If repo_path is not a valid git repo.
+    """
+    logger.info("Starting analysis of %s", repo_path)
+
+    # Stage 1: Create adapter registry
+    registry = create_default_registry()
+    logger.debug(
+        "Created registry with adapters: %s",
+        list(registry.supported_languages().keys()),
+    )
+
+    # Stage 2: Discover files
+    files = discover_files(repo_path, registry)
+    logger.info("Discovered %d files", len(files))
+
+    if not files:
+        logger.warning("No files discovered in repository")
+        return AnalysisResult(repo_path=str(repo_path))
+
+    # Build lookup dicts
+    file_infos: dict[str, FileInfo] = {f.path: f for f in files}
+    repo_file_paths = set(file_infos.keys())
+
+    # Stage 3: Parse files with adapters
+    parsed_files: dict[str, ParsedFile] = {}
+    for file_info in files:
+        adapter = registry.get_adapter(file_info.path)
+        if adapter is None:
+            continue
+
+        file_path = repo_path / file_info.path
+        try:
+            content = file_path.read_bytes()
+        except OSError as e:
+            logger.warning("Could not read %s: %s", file_info.path, e)
+            continue
+
+        parsed = adapter.parse_file(Path(file_info.path), content)
+        parsed_files[file_info.path] = parsed
+
+    logger.info("Parsed %d files", len(parsed_files))
+
+    # Stage 4: Collect entry points
+    all_entry_points = []
+    for parsed in parsed_files.values():
+        for ep in parsed.entry_points:
+            all_entry_points.append({
+                "file_path": ep.file_path,
+                "entry_type": ep.entry_type.value,
+                "description": ep.description,
+                "line": ep.line,
+            })
+    logger.info("Found %d entry points", len(all_entry_points))
+
+    # Stage 5: Build import graph
+    import_graph = build_import_graph(
+        parsed_files=parsed_files,
+        file_infos=file_infos,
+        registry=registry,
+        repo_files=repo_file_paths,
+    )
+    logger.info(
+        "Built import graph with %d edges",
+        sum(len(targets) for targets in import_graph.edges.values()),
+    )
+
+    # Stage 6: Detect modules
+    modules = detect_modules(import_graph)
+    logger.info("Detected %d modules", len(modules))
+
+    # Stage 7: Detect tests
+    test_info = detect_tests(files, parsed_files, repo_path)
+    logger.info(
+        "Detected %d test files, %d untested files",
+        len(test_info.test_files),
+        len(test_info.untested_files),
+    )
+
+    # Stage 8: Score files
+    scored_files = score_files(
+        files=files,
+        parsed_files=parsed_files,
+        graph=import_graph,
+        test_info=test_info,
+        entry_points=all_entry_points,
+    )
+
+    # Compute language distribution
+    languages: dict[str, int] = {}
+    for file_info in files:
+        lang = file_info.language
+        languages[lang] = languages.get(lang, 0) + 1
+
+    # Collect all EntryPoint objects for result
+    entry_point_objects = [
+        ep for parsed in parsed_files.values() for ep in parsed.entry_points
+    ]
+
+    return AnalysisResult(
+        files=files,
+        parsed_files=parsed_files,
+        import_graph=import_graph,
+        modules=modules,
+        test_info=test_info,
+        scored_files=scored_files,
+        entry_points=entry_point_objects,
+        languages=languages,
+        repo_path=str(repo_path),
+    )

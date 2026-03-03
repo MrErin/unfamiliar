@@ -1,6 +1,6 @@
 # Codebase Overview
 
-Generated: 2026-03-02 (after Phase 2)
+Generated: 2026-03-02 (after Phase 3)
 
 ## Stack
 
@@ -9,7 +9,7 @@ Generated: 2026-03-02 (after Phase 2)
 - **TUI Framework:** Textual
 - **Database:** SQLite (via repository layer)
 - **LLM Integration:** LangChain + LangGraph
-- **Parsing:** Tree-sitter (multi-language AST)
+- **Parsing:** stdlib ast (Python), Tree-sitter (multi-language, Phase 4)
 - **Validation:** Pydantic v2
 
 ## Project Structure
@@ -40,9 +40,21 @@ unfamiliar/
 │   │       ├── chain.py     # ChainRepository
 │   │       └── file_snapshot.py  # FileSnapshotRepository
 │   ├── analysis/            # Static analysis pipeline
+│   │   ├── __init__.py      # Re-exports analyze_repository, AnalysisResult
+│   │   ├── models.py        # Dataclasses for pipeline data structures
+│   │   ├── discovery.py     # File discovery via git ls-files
+│   │   ├── orchestrator.py  # analyze_repository() entry point
+│   │   ├── scoring.py       # File priority scoring
+│   │   ├── testing.py       # Test file detection, coverage parsing
 │   │   ├── adapters/        # Language-specific AST adapters
+│   │   │   ├── __init__.py  # create_default_registry, PythonAdapter
+│   │   │   ├── protocol.py  # LanguageAdapter protocol, AdapterRegistry
+│   │   │   └── python_adapter.py  # Python ast-based adapter
 │   │   ├── graph/           # Import graph, module clustering
-│   │   └── security/        # Secret detection, CVE scanning
+│   │   │   ├── __init__.py  # Re-exports graph functions
+│   │   │   ├── import_graph.py  # build_import_graph, get_hub_files
+│   │   │   └── clustering.py    # detect_modules via label propagation
+│   │   └── security/        # Secret detection, CVE scanning (Phase 4)
 │   ├── llm/                 # LLM integration
 │   │   ├── providers/       # Provider abstraction (Anthropic, GLM)
 │   │   ├── briefing/        # Codebase briefing generation
@@ -67,6 +79,8 @@ unfamiliar/
 | `models/__init__.py` | Re-exports all Pydantic models for convenient importing. |
 | `db/__init__.py` | `open_campaign_db()` entry point returns connection + all repos. |
 | `db/schema.py` | Complete DDL for 11 tables with indexes. Schema version "1.0". |
+| `analysis/__init__.py` | `analyze_repository()`, `AnalysisResult`, `AnalysisError` entry points. |
+| `analysis/adapters/__init__.py` | `create_default_registry()`, `PythonAdapter` for parsing. |
 
 ## CLI Commands
 
@@ -151,3 +165,57 @@ Core entities implemented in Phase 2:
 - **Docstrings:** Module-level for all packages, function-level for public APIs
 - **Database:** No ORM — direct sqlite3 with parameterized queries
 - **Timestamps:** ISO 8601 text format (SQLite has no native datetime)
+
+## Static Analysis Pipeline (Phase 3)
+
+### Entry Point
+
+```python
+from unfamiliar.analysis import analyze_repository, AnalysisResult
+
+result = analyze_repository(Path("/path/to/repo"))
+```
+
+### Pipeline Stages
+
+1. **File Discovery** — git ls-files, SHA-256 hashing, language classification
+2. **Parsing** — Language adapters extract imports, definitions, entry points
+3. **Import Graph** — Build directed graph, compute in-degree centrality
+4. **Module Detection** — Label propagation clustering on import graph
+5. **Test Detection** — Naming convention matching, coverage.xml parsing
+6. **File Scoring** — Priority scoring for LLM token budget allocation
+
+### Analysis Data Structures
+
+| Dataclass | Purpose |
+|-----------|---------|
+| `FileInfo` | Discovered file metadata (path, language, size, hash) |
+| `ParsedFile` | Parse results (imports, definitions, entry points, complexity) |
+| `ImportGraph` | Directed import relationships with centrality |
+| `DetectedModule` | Clustered module with confidence score |
+| `TestInfo` | Test files, source-to-test mapping, coverage |
+| `ScoredFile` | File with priority score and reasons |
+| `AnalysisResult` | Complete pipeline output for LLM consumption |
+
+### Language Adapters
+
+Adapters implement the `LanguageAdapter` protocol:
+
+- `supported_extensions()` — Returns frozenset of file extensions
+- `can_handle(path)` — Checks if adapter handles the file
+- `parse_file(path, content)` — Returns ParsedFile with structure
+- `resolve_import(source, target, repo_files)` — Maps imports to repo files
+
+**Python Adapter** (Phase 3): Uses stdlib `ast` module for parsing.
+
+### File Scoring
+
+Scoring criteria (additive):
+
+| Signal | Score | Condition |
+|--------|-------|-----------|
+| Entry point | +100 | File contains entry point (main, CLI, API) |
+| High centrality | +50 | in-degree >= 3 (hub file) |
+| High complexity | +30 | Cyclomatic complexity >= 15 |
+| Test file | +20 | Matches test naming convention |
+
