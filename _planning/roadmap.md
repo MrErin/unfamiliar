@@ -7,7 +7,7 @@ Created: 2026-03-02
 
 ## Phases
 
-- [ ] Phase 1: Project setup and configuration
+- [x] Phase 1: Project setup and configuration
 - [ ] Phase 2: Data layer — schema and models
 - [ ] Phase 3: Static analysis — core infrastructure and Python adapter
 - [ ] Phase 4: Static analysis — TypeScript/JavaScript adapters and security
