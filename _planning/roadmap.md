@@ -10,7 +10,7 @@ Created: 2026-03-02
 - [x] Phase 1: Project setup and configuration
 - [x] Phase 2: Data layer — schema and models
 - [x] Phase 3: Static analysis — core infrastructure and Python adapter
-- [ ] Phase 4: Static analysis — TypeScript/JavaScript adapters and security
+- [x] Phase 4: Static analysis — TypeScript/JavaScript adapters and security
 - [ ] Phase 5: Tests for phases 2–4 (data layer and static analysis)
 - [ ] Phase 6: LLM integration — provider abstraction and briefing generation
 - [ ] Phase 7: LLM integration — mission generation, validation, and checkpointing

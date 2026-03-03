@@ -175,6 +175,63 @@ class ScoredFile:
     reasons: list[str] = field(default_factory=list)
 
 
+@dataclass(frozen=True)
+class SecretFinding:
+    """A detected potential secret in source code.
+
+    Attributes:
+        file_path: Relative path to the file containing the secret.
+        line_number: 1-indexed line number where the secret was found.
+        secret_type: Plugin name (e.g., "Base64 High Entropy String").
+        description: Human-readable summary of the finding.
+    """
+
+    file_path: str
+    line_number: int
+    secret_type: str
+    description: str
+
+
+@dataclass(frozen=True)
+class VulnerabilityFinding:
+    """A known CVE in a dependency.
+
+    Attributes:
+        package_name: Name of the vulnerable package.
+        installed_version: Currently installed version.
+        vulnerability_id: CVE, PYSEC, or GHSA identifier.
+        severity: "low", "moderate", "high", or "critical".
+        description: Human-readable description of the vulnerability.
+        fix_version: Version that fixes the issue (empty if no fix).
+        ecosystem: "python" or "javascript".
+    """
+
+    package_name: str
+    installed_version: str
+    vulnerability_id: str
+    severity: Literal["low", "moderate", "high", "critical"]
+    description: str
+    fix_version: str
+    ecosystem: Literal["python", "javascript"]
+
+
+@dataclass
+class SecurityResult:
+    """Aggregate security analysis results.
+
+    Attributes:
+        secrets: List of detected potential secrets.
+        vulnerabilities: List of known CVEs in dependencies.
+        manifests_scanned: Which manifest files were checked.
+        scan_errors: Errors encountered during scanning.
+    """
+
+    secrets: list[SecretFinding] = field(default_factory=list)
+    vulnerabilities: list[VulnerabilityFinding] = field(default_factory=list)
+    manifests_scanned: list[str] = field(default_factory=list)
+    scan_errors: list[str] = field(default_factory=list)
+
+
 @dataclass
 class AnalysisResult:
     """Complete output of the static analysis pipeline.
@@ -192,6 +249,7 @@ class AnalysisResult:
         entry_points: All detected entry points across the codebase.
         languages: Distribution of languages (language -> file count).
         repo_path: Absolute path to the analyzed repository.
+        security: Security analysis results (secrets, vulnerabilities).
     """
 
     files: list[FileInfo] = field(default_factory=list)
@@ -203,3 +261,4 @@ class AnalysisResult:
     entry_points: list[EntryPoint] = field(default_factory=list)
     languages: dict[str, int] = field(default_factory=dict)
     repo_path: str = ""
+    security: SecurityResult = field(default_factory=SecurityResult)

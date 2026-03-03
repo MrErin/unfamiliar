@@ -395,13 +395,18 @@ class PythonAdapter:
 
 
 def create_default_registry() -> AdapterRegistry:
-    """Create and populate a registry with the Python adapter.
+    """Create and populate a registry with all language adapters.
 
     Returns:
-        AdapterRegistry with PythonAdapter registered.
+        AdapterRegistry with PythonAdapter, TypeScriptAdapter, and
+        JavaScriptAdapter registered.
     """
+    from unfamiliar.analysis.adapters.javascript_adapter import JavaScriptAdapter
     from unfamiliar.analysis.adapters.protocol import AdapterRegistry
+    from unfamiliar.analysis.adapters.typescript_adapter import TypeScriptAdapter
 
     registry = AdapterRegistry()
     registry.register(PythonAdapter())
+    registry.register(TypeScriptAdapter())
+    registry.register(JavaScriptAdapter())
     return registry

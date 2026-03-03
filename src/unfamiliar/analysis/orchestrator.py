@@ -14,8 +14,9 @@ from unfamiliar.analysis.adapters import create_default_registry
 from unfamiliar.analysis.discovery import discover_files
 from unfamiliar.analysis.graph.clustering import detect_modules
 from unfamiliar.analysis.graph.import_graph import build_import_graph
-from unfamiliar.analysis.models import AnalysisResult
+from unfamiliar.analysis.models import AnalysisResult, SecurityResult
 from unfamiliar.analysis.scoring import score_files
+from unfamiliar.analysis.security import scan_for_secrets, scan_vulnerabilities
 from unfamiliar.analysis.testing import detect_tests
 from unfamiliar.constants import DEFAULT_TOKEN_BUDGET
 
@@ -40,6 +41,7 @@ def analyze_repository(
     6. Detect modules via clustering
     7. Detect tests and coverage
     8. Score files for priority
+    9. Security scanning (secrets, vulnerabilities)
 
     Args:
         repo_path: Path to the git repository root.
@@ -147,6 +149,28 @@ def analyze_repository(
         ep for parsed in parsed_files.values() for ep in parsed.entry_points
     ]
 
+    # Stage 9: Security scanning
+    security_result = SecurityResult()
+
+    # Scan for secrets
+    file_paths = [f.path for f in files]
+    secrets = scan_for_secrets(file_paths, repo_path)
+    security_result.secrets = secrets
+    logger.info("Found %d potential secrets", len(secrets))
+
+    # Scan for vulnerabilities
+    vulns, manifests, errors = scan_vulnerabilities(repo_path)
+    security_result.vulnerabilities = vulns
+    security_result.manifests_scanned = manifests
+    security_result.scan_errors = errors
+    logger.info(
+        "Found %d vulnerabilities in %d manifests",
+        len(vulns),
+        len(manifests),
+    )
+    if errors:
+        logger.warning("Security scan errors: %s", errors)
+
     return AnalysisResult(
         files=files,
         parsed_files=parsed_files,
@@ -157,4 +181,5 @@ def analyze_repository(
         entry_points=entry_point_objects,
         languages=languages,
         repo_path=str(repo_path),
+        security=security_result,
     )
