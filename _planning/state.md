@@ -1,14 +1,25 @@
 # Project State
 
 ## Current Phase
-Phase: 4
-Status: complete
+Phase: 5
+Status: review
 Last Updated: 2026-03-03
 
 ## Requirements Location
 `_planning/requirements.md`
 
 ## Session Log
+### 2026-03-03 (Review Session — Phase 5)
+- Fixed: `connection.py` chmod bug — `Path("")` from `:memory:` DB resolved to cwd, stripping execute bit
+- Fixed: `test_scoring.py` — entry_points type mismatch (EntryPoint objects vs list[dict]), missing token_budget arg, sort order test wiring
+- Fixed: `test_security.py` — 12 failures from patching lazy imports at wrong target (module vs source)
+- Fixed: `test_treesitter_utils.py` — id() reuse for tree-sitter cursor nodes
+- Fixed: `test_db_connection.py` — sqlite_sequence not in expected table set
+- Installed: PreToolUse hook (`block-dangerous.py`) and deny rules for chmod/chown/sudo/etc
+- Verified: 255 tests pass, directory permissions intact after run
+- Artifacts: ua_testing.md updated, user_feedback.md populated, phase_summary.md rewritten
+- Status: Awaiting user approval
+
 ### 2026-03-03 (Review Session — Phase 4)
 - Fixed: Issue 1 - Verified traverse() is correct, tested with tree-sitter (no duplicates)
 - Fixed: Issue 2 - Removed duplicated _traverse() and _get_node_text() from JavaScriptAdapter

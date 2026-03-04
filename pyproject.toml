@@ -65,3 +65,7 @@ path = "src/unfamiliar/__init__.py"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+
+[tool.mutmut]
+paths_to_mutate = ["src/unfamiliar/"]
+tests_dir = ["tests/"]

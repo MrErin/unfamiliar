@@ -92,10 +92,14 @@ def init_database(conn: sqlite3.Connection) -> None:
         raise DatabaseError("Failed to initialize database schema") from exc
 
     # Set file permissions to owner-only (600)
-    db_path = Path(conn.execute("PRAGMA database_list").fetchone()["file"])
-    if db_path.exists():
-        with contextlib.suppress(OSError):
-            os.chmod(db_path, 0o600)
+    # Guard: PRAGMA database_list returns "" for :memory: connections.
+    # Path("") resolves to cwd, so we must check the raw string first.
+    db_path_str = conn.execute("PRAGMA database_list").fetchone()["file"]
+    if db_path_str:
+        db_path = Path(db_path_str)
+        if db_path.exists() and db_path.is_file():
+            with contextlib.suppress(OSError):
+                os.chmod(db_path, 0o600)
 
 
 def get_schema_version(conn: sqlite3.Connection) -> str | None:
