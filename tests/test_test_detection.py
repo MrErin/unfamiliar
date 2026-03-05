@@ -7,10 +7,11 @@ All fields asserted. Exact count assertions.
 
 from __future__ import annotations
 
-from pathlib import Path
+from typing import TYPE_CHECKING
 
 import pytest
 
+from tests.conftest import make_file_info, make_parsed_file
 from unfamiliar.analysis.models import FileInfo, ParsedFile, ParsedImport
 from unfamiliar.analysis.testing import (
     _is_test_file,
@@ -18,30 +19,8 @@ from unfamiliar.analysis.testing import (
     detect_tests,
 )
 
-# --- Test Helpers ---
-
-
-def make_file_info(path: str) -> FileInfo:
-    """Create a FileInfo for testing."""
-    return FileInfo(
-        path=path,
-        language="python",
-        size_bytes=100,
-        content_hash="hash",
-    )
-
-
-def make_parsed_file(path: str) -> ParsedFile:
-    """Create a ParsedFile for testing."""
-    return ParsedFile(
-        path=path,
-        language="python",
-        imports=[],
-        definitions=[],
-        entry_points=[],
-        complexity=0,
-        line_count=10,
-    )
+if TYPE_CHECKING:
+    from pathlib import Path
 
 
 class TestIsTestFile:

@@ -15,6 +15,8 @@ from typing import TYPE_CHECKING
 
 import pytest
 
+from unfamiliar.analysis.models import FileInfo, ParsedFile
+from unfamiliar.constants import CampaignStatus
 from unfamiliar.db.connection import init_database
 from unfamiliar.db.repositories import (
     CampaignRepository,
@@ -27,6 +29,8 @@ from unfamiliar.models import Campaign
 
 if TYPE_CHECKING:
     from tree_sitter import Node
+
+    from unfamiliar.analysis.models import ParsedImport
 
 
 # --- Database Fixtures ---
@@ -84,7 +88,7 @@ def sample_campaign(all_repos):
     """
     campaign = Campaign(
         repo_path="/tmp/test-repo",
-        status="initializing",
+        status=CampaignStatus.INITIALIZING,
     )
     return all_repos.campaign_repo.create(campaign)
 
@@ -149,3 +153,35 @@ def parse_js(source: str, js_parser) -> Node:
         Node: Root node of the parse tree.
     """
     return js_parser.parse(source.encode()).root_node
+
+
+# --- Other Helpers ---
+
+
+def make_file_info(
+    path: str, size_bytes: int = 100, content_hash: str = "abc123"
+) -> FileInfo:
+    """Create a FileInfo dict for testing."""
+    return FileInfo(
+        path=path,
+        language="python",
+        size_bytes=size_bytes,
+        content_hash=content_hash,
+    )
+
+
+def make_parsed_file(
+    path: str,
+    complexity: int = 0,
+    imports: list[ParsedImport] | None = None,
+) -> ParsedFile:
+    """Create a ParsedFile dict for testing."""
+    return ParsedFile(
+        path=path,
+        language="python",
+        imports=imports or [],
+        definitions=[],
+        entry_points=[],
+        complexity=complexity,
+        line_count=10,
+    )

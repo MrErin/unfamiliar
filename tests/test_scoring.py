@@ -9,6 +9,7 @@ from __future__ import annotations
 from hypothesis import given, settings
 from hypothesis import strategies as st
 
+from tests.conftest import make_file_info, make_parsed_file
 from unfamiliar.analysis.graph.import_graph import ImportGraph
 from unfamiliar.analysis.models import (
     FileInfo,
@@ -17,31 +18,6 @@ from unfamiliar.analysis.models import (
     TestInfo,
 )
 from unfamiliar.analysis.scoring import score_files, select_key_files
-
-# --- Test Helpers ---
-
-
-def make_file_info(path: str, size: int = 100) -> FileInfo:
-    """Create a FileInfo for testing."""
-    return FileInfo(
-        path=path,
-        language="python",
-        size_bytes=size,
-        content_hash="test_hash",
-    )
-
-
-def make_parsed_file(path: str, complexity: int = 0) -> ParsedFile:
-    """Create a ParsedFile for testing."""
-    return ParsedFile(
-        path=path,
-        language="python",
-        imports=[],
-        definitions=[],
-        entry_points=[],
-        complexity=complexity,
-        line_count=10,
-    )
 
 
 class TestScoreFiles:
@@ -264,8 +240,8 @@ class TestSelectKeyFiles:
             ScoredFile(path="b.py", score=50, reasons=["test"]),
         ]
         files = {
-            "a.py": make_file_info("a.py", size=100),
-            "b.py": make_file_info("b.py", size=100),
+            "a.py": make_file_info("a.py", size_bytes=100),
+            "b.py": make_file_info("b.py", size_bytes=100),
         }
 
         result = select_key_files(scored, files, token_budget=100)
@@ -278,7 +254,7 @@ class TestSelectKeyFiles:
             ScoredFile(path="large.py", score=100, reasons=["test"]),
         ]
         files = {
-            "large.py": make_file_info("large.py", size=1000),
+            "large.py": make_file_info("large.py", size_bytes=1000),
         }
 
         result = select_key_files(scored, files, token_budget=50)
@@ -294,9 +270,9 @@ class TestSelectKeyFiles:
             ScoredFile(path="c.py", score=25, reasons=[]),
         ]
         files = {
-            "a.py": make_file_info("a.py", size=100),
-            "b.py": make_file_info("b.py", size=100),
-            "c.py": make_file_info("c.py", size=100),
+            "a.py": make_file_info("a.py", size_bytes=100),
+            "b.py": make_file_info("b.py", size_bytes=100),
+            "c.py": make_file_info("c.py", size_bytes=100),
         }
 
         # Budget for exactly 2 files (100 bytes * 0.25 = 25 tokens each)
@@ -313,7 +289,7 @@ class TestSelectKeyFiles:
             ScoredFile(path="missing.py", score=50, reasons=[]),
         ]
         files = {
-            "exists.py": make_file_info("exists.py", size=100),
+            "exists.py": make_file_info("exists.py", size_bytes=100),
         }
 
         result = select_key_files(scored, files, token_budget=1000)
@@ -328,8 +304,8 @@ class TestSelectKeyFiles:
             ScoredFile(path="b.py", score=50, reasons=[]),
         ]
         files = {
-            "a.py": make_file_info("a.py", size=100),
-            "b.py": make_file_info("b.py", size=100),
+            "a.py": make_file_info("a.py", size_bytes=100),
+            "b.py": make_file_info("b.py", size_bytes=100),
         }
 
         result = select_key_files(scored, files, token_budget=50)
@@ -352,13 +328,12 @@ class TestSelectKeyFiles:
             size_bytes=st.integers(min_value=0, max_value=10000),
             content_hash=st.just("hash"),
         ),
+        min_size=1,
         max_size=10,
     )
 )
 def test_score_files_paths_preserved(file_infos):
     """score_files output paths always equal input paths."""
-    if not file_infos:
-        return  # Empty list case handled separately
 
     parsed = {
         fi.path: ParsedFile(
@@ -400,7 +375,7 @@ def test_select_key_files_never_exceeds_budget(paths, scores):
         ScoredFile(path=p, score=scores[i % len(scores)], reasons=[])
         for i, p in enumerate(paths)
     ]
-    files = {p: make_file_info(p, size=100) for p in paths}
+    files = {p: make_file_info(p, size_bytes=100) for p in paths}
     budget = 50  # 100 bytes * 0.25 = 25 tokens per file; budget fits exactly 2
 
     result = select_key_files(scored_files, files, token_budget=budget)

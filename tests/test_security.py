@@ -606,19 +606,28 @@ class TestScanVulnerabilities:
         npm_errors = [e for e in errors if "npm" in e.lower()]
         assert len(npm_errors) == 1
 
-    def test_severity_critical_from_keywords(self, tmp_path: Path) -> None:
-        """Vulnerability description with RCE keywords results in critical severity."""
+    @pytest.mark.parametrize(
+        "description,expected_severity",
+        [
+            ("Allows remote code execution via crafted input", "critical"),
+            ("SQL injection vulnerability in query parameter", "high"),
+        ],
+    )
+    def test_severity_from_description_keywords(
+        self, tmp_path: Path, description: str, expected_severity: str
+    ) -> None:
+        """Severity is inferred from vulnerability description keywords"""
         requirements_txt = tmp_path / "requirements.txt"
-        requirements_txt.write_text("bad-pkg==1.0.0\n")
+        requirements_txt.write_text("vuln-pkg==1.0.0\n")
 
         pip_audit_output = [
             {
-                "name": "bad-pkg",
+                "name": "vuln-pkg",
                 "version": "1.0.0",
                 "vulns": [
                     {
-                        "id": "PYSEC-2023-999",
-                        "description": "Allows remote code execution via crafted input",
+                        "id": "PYSEC-2023-001",
+                        "description": description,
                         "fix_versions": [],
                         "aliases": [],
                     }
@@ -632,38 +641,9 @@ class TestScanVulnerabilities:
 
         with patch("subprocess.run", return_value=mock_result):
             findings, manifests_scanned, errors = scan_vulnerabilities(tmp_path)
+
         assert len(findings) == 1
-        assert findings[0].severity == "critical"
-
-    def test_severity_high_from_keywords(self, tmp_path: Path) -> None:
-        """Vulnerability description with SQL injection keywords results in
-        high severity."""
-        requirements_txt = tmp_path / "requirements.txt"
-        requirements_txt.write_text("sql-pkg==1.0.0\n")
-
-        pip_audit_output = [
-            {
-                "name": "sql-pkg",
-                "version": "1.0.0",
-                "vulns": [
-                    {
-                        "id": "PYSEC-2023-888",
-                        "description": "SQL injection vulnerability in query parameter",
-                        "fix_versions": [],
-                        "aliases": [],
-                    }
-                ],
-            }
-        ]
-
-        mock_result = MagicMock()
-        mock_result.stdout = json.dumps(pip_audit_output)
-        mock_result.returncode = 1
-
-        with patch("subprocess.run", return_value=mock_result):
-            findings, manifests_scanned, errors = scan_vulnerabilities(tmp_path)
-        assert len(findings) == 1
-        assert findings[0].severity == "high"
+        assert findings[0].severity == expected_severity
 
     def test_empty_pip_audit_output_returns_empty_list(self, tmp_path: Path) -> None:
         """Empty pip-audit output returns empty findings list."""

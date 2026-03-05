@@ -1,9 +1,6 @@
 from __future__ import annotations
 
-import random
-
-import pytest
-
+from tests.conftest import make_file_info
 from unfamiliar.analysis.graph.clustering import (
     _compute_primary_path,
     _infer_category_hints,
@@ -11,18 +8,7 @@ from unfamiliar.analysis.graph.clustering import (
     detect_modules,
 )
 from unfamiliar.analysis.graph.import_graph import ImportGraph
-from unfamiliar.analysis.models import FileInfo
 from unfamiliar.constants import InvestigationCategory
-
-
-def make_file_info(path: str) -> FileInfo:
-    """Create a FileInfo for testing."""
-    return FileInfo(
-        path=path,
-        language="python",
-        size_bytes=100,
-        content_hash="abc123",
-    )
 
 
 class TestComputePrimaryPath:

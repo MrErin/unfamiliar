@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import random
 
+from tests.conftest import make_file_info
 from unfamiliar.analysis.adapters.protocol import AdapterRegistry
 from unfamiliar.analysis.adapters.python_adapter import PythonAdapter
 from unfamiliar.analysis.graph.clustering import (
@@ -47,16 +48,6 @@ def make_parsed_with_imports(path: str, imports: list[ParsedImport]) -> ParsedFi
         entry_points=[],
         complexity=0,
         line_count=10,
-    )
-
-
-def make_file_info(path: str) -> FileInfo:
-    """Create a FileInfo for testing."""
-    return FileInfo(
-        path=path,
-        language="python",
-        size_bytes=100,
-        content_hash="hash",
     )
 
 
@@ -220,7 +211,8 @@ class TestGetHubFiles:
         assert result[0] == "a.py"
 
     def test_default_threshold_is_3(self):
-        """get_hub_files uses threshold 3 by default. A file with in_degree=3 is a hub if no threshold is passed."""
+        """get_hub_files uses threshold 3 by default.
+        A file with in_degree=3 is a hub if no threshold is passed."""
         graph = ImportGraph()
         graph.in_degree = {"hub.py": 3, "not_hub.py": 2}
         graph.files = {
