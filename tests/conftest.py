@@ -9,11 +9,14 @@ Provides fixtures for:
 
 from __future__ import annotations
 
+import contextlib
+import multiprocessing
 import sqlite3
 from collections import namedtuple
 from typing import TYPE_CHECKING
 
 import pytest
+from hypothesis import HealthCheck, settings
 
 from unfamiliar.analysis.models import FileInfo, ParsedFile
 from unfamiliar.constants import CampaignStatus
@@ -32,6 +35,15 @@ if TYPE_CHECKING:
 
     from unfamiliar.analysis.models import ParsedImport
 
+
+with contextlib.suppress(RuntimeError):
+    multiprocessing.set_start_method("fork")
+
+# Suppress differing_executors health check globally (needed for mutmut)
+settings.register_profile(
+    "mutmut", suppress_health_check=[HealthCheck.differing_executors]
+)
+settings.load_profile("mutmut")
 
 # --- Database Fixtures ---
 
