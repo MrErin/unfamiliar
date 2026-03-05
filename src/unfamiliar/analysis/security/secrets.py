@@ -6,6 +6,7 @@ and other sensitive data. Uses regex and entropy-based detection.
 
 from __future__ import annotations
 
+import json
 import logging
 from pathlib import Path
 
@@ -124,7 +125,7 @@ def scan_for_secrets(
                         description=description,
                     )
                 )
-    except Exception as e:
+    except json.JSONDecodeError as e:
         logger.warning("Failed to parse detect-secrets results: %s", e)
 
     return findings

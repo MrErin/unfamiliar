@@ -16,6 +16,39 @@ import pytest
 from unfamiliar.analysis.security.secrets import scan_for_secrets
 from unfamiliar.analysis.security.vulnerabilities import scan_vulnerabilities
 
+
+def make_secrets_mock(
+    tmp_path: Path,
+    filename: str,
+    secret_type: str = "Test Secret",
+    line_number: int = 1,
+    is_secret: bool | None = True,
+) -> tuple[MagicMock, MagicMock]:
+    """Create a mock for detect-secrets.SecretsCollection.scan_file."""
+    test_file = tmp_path / filename
+    test_file.write_text("content\n")
+
+    mock_secrets_collection = MagicMock()
+    mock_secrets_collection.scan_file = MagicMock()
+    mock_secrets_collection.json.return_value = {
+        "results": {
+            str(test_file): [
+                {
+                    "type": secret_type,
+                    "line_number": line_number,
+                    "is_secret": is_secret,
+                }
+            ]
+        }
+    }
+
+    mock_default_settings = MagicMock()
+    mock_default_settings.__enter__ = MagicMock(return_value=None)
+    mock_default_settings.__exit__ = MagicMock(return_value=None)
+
+    return mock_secrets_collection, mock_default_settings
+
+
 # ==============================================================================
 # scan_for_secrets tests
 # ==============================================================================
@@ -43,57 +76,6 @@ class TestScanForSecrets:
             result = scan_for_secrets(["src/main.py"], tmp_path)
             assert result == []
 
-    def test_mock_returns_one_finding_returns_exactly_one(self, tmp_path: Path) -> None:
-        """Mock SecretsCollection.scan_file and json() to return 1 finding.
-
-        Returns exactly 1 SecretFinding with all fields asserted.
-        """
-        # Create a real file for the scan
-        test_file = tmp_path / "src" / "main.py"
-        test_file.parent.mkdir(parents=True, exist_ok=True)
-        test_file.write_text('API_KEY = "sk-1234567890abcdef"\n')
-
-        mock_secrets_collection = MagicMock()
-        mock_secrets_collection.scan_file = MagicMock()
-        # Return absolute path in results (implementation converts to relative)
-        mock_secrets_collection.json.return_value = {
-            "results": {
-                str(test_file): [
-                    {
-                        "type": "AWS Access Key",
-                        "line_number": 1,
-                        "is_secret": True,
-                    }
-                ]
-            }
-        }
-
-        mock_default_settings = MagicMock()
-        mock_default_settings.__enter__ = MagicMock(return_value=None)
-        mock_default_settings.__exit__ = MagicMock(return_value=None)
-
-        with (
-            patch(
-                "detect_secrets.SecretsCollection",
-                return_value=mock_secrets_collection,
-            ),
-            patch(
-                "detect_secrets.settings.default_settings",
-                return_value=mock_default_settings,
-            ),
-        ):
-            result = scan_for_secrets(["src/main.py"], tmp_path)
-
-        # Assert exact count
-        assert len(result) == 1
-
-        # Assert ALL fields on returned SecretFinding
-        finding = result[0]
-        assert finding.file_path == "src/main.py"
-        assert finding.line_number == 1
-        assert finding.secret_type == "AWS Access Key"
-        assert finding.description == "Potential AWS Access Key detected"
-
     def test_file_over_1mb_is_skipped(self, tmp_path: Path) -> None:
         """File over 1MB is skipped, not scanned."""
         # Create a large file (over 1MB)
@@ -106,37 +88,18 @@ class TestScanForSecrets:
 
     def test_confirmed_false_positive_not_included(self, tmp_path: Path) -> None:
         """Mock returns is_secret=False (confirmed false positive) not in results."""
-        # Create a real file for the scan
-        test_file = tmp_path / "config.py"
-        test_file.write_text('placeholder = "not-a-real-secret"\n')
-
-        mock_secrets_collection = MagicMock()
-        mock_secrets_collection.scan_file = MagicMock()
-        # Return a finding with is_secret=False (confirmed false positive)
-        mock_secrets_collection.json.return_value = {
-            "results": {
-                str(test_file): [
-                    {
-                        "type": "Base64 High Entropy String",
-                        "line_number": 1,
-                        "is_secret": False,  # Confirmed false positive
-                    }
-                ]
-            }
-        }
-
-        mock_default_settings = MagicMock()
-        mock_default_settings.__enter__ = MagicMock(return_value=None)
-        mock_default_settings.__exit__ = MagicMock(return_value=None)
+        mock_secrets, mock_settings = make_secrets_mock(
+            tmp_path, "config.py", "Base64 High Entropy String", 1, False
+        )
 
         with (
             patch(
                 "detect_secrets.SecretsCollection",
-                return_value=mock_secrets_collection,
+                return_value=mock_secrets,
             ),
             patch(
                 "detect_secrets.settings.default_settings",
-                return_value=mock_default_settings,
+                return_value=mock_settings,
             ),
         ):
             result = scan_for_secrets(["config.py"], tmp_path)
@@ -146,35 +109,18 @@ class TestScanForSecrets:
 
     def test_all_secret_finding_fields_asserted(self, tmp_path: Path) -> None:
         """All SecretFinding fields properly populated from detect-secrets output."""
-        test_file = tmp_path / "secrets.py"
-        test_file.write_text('DB_PASSWORD = "super_secret_123"\n')
-
-        mock_secrets_collection = MagicMock()
-        mock_secrets_collection.scan_file = MagicMock()
-        mock_secrets_collection.json.return_value = {
-            "results": {
-                str(test_file): [
-                    {
-                        "type": "Secret Keyword",
-                        "line_number": 42,
-                        "is_secret": True,
-                    }
-                ]
-            }
-        }
-
-        mock_default_settings = MagicMock()
-        mock_default_settings.__enter__ = MagicMock(return_value=None)
-        mock_default_settings.__exit__ = MagicMock(return_value=None)
+        mock_secrets, mock_settings = make_secrets_mock(
+            tmp_path, "secrets.py", "Secret Keyword", 42
+        )
 
         with (
             patch(
                 "detect_secrets.SecretsCollection",
-                return_value=mock_secrets_collection,
+                return_value=mock_secrets,
             ),
             patch(
                 "detect_secrets.settings.default_settings",
-                return_value=mock_default_settings,
+                return_value=mock_settings,
             ),
         ):
             result = scan_for_secrets(["secrets.py"], tmp_path)
@@ -291,6 +237,51 @@ class TestScanForSecrets:
         file_paths = {f.file_path for f in result}
         assert file_paths == {"file1.py", "file2.py"}
 
+    def test_scan_file_exception_continues_to_next_file(self, tmp_path: Path) -> None:
+        """When scan_file raises on one file, scanning should continue"""
+
+        bad_file = tmp_path / "corrupted.py"
+        bad_file.write_text("some content")
+
+        good_file = tmp_path / "clean.py"
+        good_file.write_text("API_KEY = 'secret123'")
+
+        mock_secrets_collection = MagicMock()
+        mock_secrets_collection.scan_file = MagicMock(
+            side_effect=[Exception("encoding error"), None]
+        )
+
+        mock_secrets_collection.json.return_value = {
+            "results": {
+                str(good_file): [
+                    {
+                        "type": "Secret Keyword",
+                        "line_number": 1,
+                        "is_secret": True,
+                    }
+                ]
+            }
+        }
+
+        mock_default_settings = MagicMock()
+        mock_default_settings.__enter__ = MagicMock(return_value=None)
+        mock_default_settings.__exit__ = MagicMock(return_value=None)
+
+        with (
+            patch(
+                "detect_secrets.SecretsCollection",
+                return_value=mock_secrets_collection,
+            ),
+            patch(
+                "detect_secrets.settings.default_settings",
+                return_value=mock_default_settings,
+            ),
+        ):
+            result = scan_for_secrets(["corrupted.py", "clean.py"], tmp_path)
+
+        assert len(result) == 1
+        assert result[0].file_path == "clean.py"
+
 
 # ==============================================================================
 # scan_vulnerabilities tests
@@ -317,7 +308,7 @@ class TestScanVulnerabilities:
         mock_result.returncode = 0
 
         with patch("subprocess.run", return_value=mock_result) as mock_run:
-            (findings, manifests_scanned, errors) = scan_vulnerabilities(tmp_path)
+            findings, manifests_scanned, errors = scan_vulnerabilities(tmp_path)
 
         # Verify pip-audit was called with correct arguments
         mock_run.assert_called()
@@ -343,7 +334,7 @@ class TestScanVulnerabilities:
         mock_result.returncode = 0
 
         with patch("subprocess.run", return_value=mock_result) as mock_run:
-            (findings, manifests_scanned, errors) = scan_vulnerabilities(tmp_path)
+            findings, manifests_scanned, errors = scan_vulnerabilities(tmp_path)
         # Verify pip-audit was called with --locked flag
         mock_run.assert_called()
         call_args = mock_run.call_args
@@ -368,7 +359,7 @@ class TestScanVulnerabilities:
         mock_result.returncode = 0
 
         with patch("subprocess.run", return_value=mock_result) as mock_run:
-            (findings, manifests_scanned, errors) = scan_vulnerabilities(tmp_path)
+            findings, manifests_scanned, errors = scan_vulnerabilities(tmp_path)
         # Verify npm audit was called
         mock_run.assert_called()
         call_args = mock_run.call_args
@@ -387,7 +378,7 @@ class TestScanVulnerabilities:
         # No lockfile created
 
         with patch("subprocess.run") as mock_run:
-            (findings, manifests_scanned, errors) = scan_vulnerabilities(tmp_path)
+            findings, manifests_scanned, errors = scan_vulnerabilities(tmp_path)
             # npm audit should not be called without lockfile
             for call in mock_run.call_args_list:
                 if "npm" in call[0][0]:
@@ -404,7 +395,7 @@ class TestScanVulnerabilities:
             "subprocess.run",
             side_effect=FileNotFoundError("pip-audit not found"),
         ):
-            (findings, manifests_scanned, errors) = scan_vulnerabilities(tmp_path)
+            findings, manifests_scanned, errors = scan_vulnerabilities(tmp_path)
         # Should not raise exception
         assert "requirements.txt" in manifests_scanned
         assert len(errors) == 1
@@ -436,7 +427,7 @@ class TestScanVulnerabilities:
         mock_result.returncode = 1  # pip-audit exits 1 when vulns found
 
         with patch("subprocess.run", return_value=mock_result):
-            (findings, manifests_scanned, errors) = scan_vulnerabilities(tmp_path)
+            findings, manifests_scanned, errors = scan_vulnerabilities(tmp_path)
         assert len(findings) == 1
         assert errors == []
         # Assert ALL fields on VulnerabilityFinding
@@ -480,7 +471,7 @@ class TestScanVulnerabilities:
         mock_result.returncode = 1  # npm audit exits 1 when vulns found
 
         with patch("subprocess.run", return_value=mock_result):
-            (findings, manifests_scanned, errors) = scan_vulnerabilities(tmp_path)
+            findings, manifests_scanned, errors = scan_vulnerabilities(tmp_path)
         assert len(findings) == 1
         assert "package.json" in manifests_scanned
         assert errors == []
@@ -516,7 +507,7 @@ class TestScanVulnerabilities:
         mock_result.returncode = 1
 
         with patch("subprocess.run", return_value=mock_result):
-            (findings, manifests_scanned, errors) = scan_vulnerabilities(tmp_path)
+            findings, manifests_scanned, errors = scan_vulnerabilities(tmp_path)
         # String via entries should be skipped - no findings
         assert len(findings) == 0
         # But manifest should still be scanned
@@ -536,12 +527,20 @@ class TestScanVulnerabilities:
         package_lock = tmp_path / "package-lock.json"
         package_lock.write_text('{"lockfileVersion": 2}\n')
 
-        mock_result = MagicMock()
-        mock_result.stdout = "[]"
-        mock_result.returncode = 0
+        def mock_subprocess_run(*args, **kwargs):
+            cmd = args[0]
+            mock_result = MagicMock()
+            mock_result.returncode = 0
 
-        with patch("subprocess.run", return_value=mock_result):
-            (findings, manifests_scanned, errors) = scan_vulnerabilities(tmp_path)
+            if "npm" in cmd:
+                mock_result.stdout = '{"vulnerabilities": {}}'
+            else:
+                mock_result.stdout = "[]"
+
+            return mock_result
+
+        with patch("subprocess.run", side_effect=mock_subprocess_run):
+            findings, manifests_scanned, errors = scan_vulnerabilities(tmp_path)
         # All three manifests should be scanned
         assert "requirements.txt" in manifests_scanned
         assert "pyproject.toml" in manifests_scanned
@@ -559,7 +558,7 @@ class TestScanVulnerabilities:
         mock_result.returncode = 0
 
         with patch("subprocess.run", return_value=mock_result) as mock_run:
-            (findings, manifests_scanned, errors) = scan_vulnerabilities(tmp_path)
+            findings, manifests_scanned, errors = scan_vulnerabilities(tmp_path)
         # npm audit should be called with yarn.lock present
         npm_called = any(
             "npm" in call[0][0] and "audit" in call[0][0]
@@ -577,7 +576,7 @@ class TestScanVulnerabilities:
             "subprocess.run",
             side_effect=subprocess.TimeoutExpired(cmd="pip-audit", timeout=120),
         ):
-            (findings, manifests_scanned, errors) = scan_vulnerabilities(tmp_path)
+            findings, manifests_scanned, errors = scan_vulnerabilities(tmp_path)
         assert "requirements.txt" in manifests_scanned
         assert len(errors) == 1
         assert "timed out" in errors[0].lower()
@@ -602,7 +601,7 @@ class TestScanVulnerabilities:
             return mock_pip_result
 
         with patch("subprocess.run", side_effect=mock_subprocess_run):
-            (findings, manifests_scanned, errors) = scan_vulnerabilities(tmp_path)
+            findings, manifests_scanned, errors = scan_vulnerabilities(tmp_path)
         # Should have npm error
         npm_errors = [e for e in errors if "npm" in e.lower()]
         assert len(npm_errors) == 1
@@ -632,7 +631,7 @@ class TestScanVulnerabilities:
         mock_result.returncode = 1
 
         with patch("subprocess.run", return_value=mock_result):
-            (findings, manifests_scanned, errors) = scan_vulnerabilities(tmp_path)
+            findings, manifests_scanned, errors = scan_vulnerabilities(tmp_path)
         assert len(findings) == 1
         assert findings[0].severity == "critical"
 
@@ -662,7 +661,7 @@ class TestScanVulnerabilities:
         mock_result.returncode = 1
 
         with patch("subprocess.run", return_value=mock_result):
-            (findings, manifests_scanned, errors) = scan_vulnerabilities(tmp_path)
+            findings, manifests_scanned, errors = scan_vulnerabilities(tmp_path)
         assert len(findings) == 1
         assert findings[0].severity == "high"
 
@@ -676,7 +675,7 @@ class TestScanVulnerabilities:
         mock_result.returncode = 0
 
         with patch("subprocess.run", return_value=mock_result):
-            (findings, manifests_scanned, errors) = scan_vulnerabilities(tmp_path)
+            findings, manifests_scanned, errors = scan_vulnerabilities(tmp_path)
         assert findings == []
         assert errors == []
 
@@ -690,7 +689,7 @@ class TestScanVulnerabilities:
         mock_result.returncode = 1
 
         with patch("subprocess.run", return_value=mock_result):
-            (findings, manifests_scanned, errors) = scan_vulnerabilities(tmp_path)
+            findings, manifests_scanned, errors = scan_vulnerabilities(tmp_path)
         # Should not raise, just return empty
         assert findings == []
 
@@ -719,7 +718,7 @@ class TestScanVulnerabilities:
         mock_result.returncode = 1
 
         with patch("subprocess.run", return_value=mock_result):
-            (findings, manifests_scanned, errors) = scan_vulnerabilities(tmp_path)
+            findings, manifests_scanned, errors = scan_vulnerabilities(tmp_path)
         assert len(findings) == 1
         f = findings[0]
 
@@ -735,3 +734,56 @@ class TestScanVulnerabilities:
         assert f.severity in ("low", "moderate", "high", "critical")
         # Verify valid ecosystem value
         assert f.ecosystem in ("python", "javascript")
+
+    def test_requirements_txt_path_passed_to_pip_audit(self, tmp_path: Path) -> None:
+        """pip-audit is called with the correct path to requirements.txt."""
+        requirements_txt = tmp_path / "requirements.txt"
+        requirements_txt.write_text("requests==2.28.0\n")
+
+        mock_result = MagicMock()
+        mock_result.stdout = "[]"
+        mock_result.returncode = 0
+
+        with patch("subprocess.run", return_value=mock_result) as mock_run:
+            scan_vulnerabilities(tmp_path)
+
+            call_args = mock_run.call_args[0][0]
+            assert str(requirements_txt) in call_args
+
+    def test_pyproject_toml_repo_path_passed_to_pip_audit(self, tmp_path: Path) -> None:
+        """pip-audit is called with the correct path to pyproject.toml."""
+        pyproject_toml = tmp_path / "pyproject.toml"
+        pyproject_toml.write_text("[project]\nname = 'test'\n")
+
+        mock_result = MagicMock()
+        mock_result.stdout = "[]"
+        mock_result.returncode = 0
+
+        with patch("subprocess.run", return_value=mock_result) as mock_run:
+            scan_vulnerabilities(tmp_path)
+
+            call_kwargs = mock_run.call_args[1]
+            assert call_kwargs.get("cwd") == tmp_path
+
+    def test_js_deps_repo_path_passed_to_npm_audit(self, tmp_path: Path) -> None:
+        """npm audit is called with the correct path to package.json."""
+        package_json = tmp_path / "package.json"
+        package_json.write_text('{"name": "test"}\n')
+        package_lock = tmp_path / "package-lock.json"
+        package_lock.write_text('{"lockfileVersion": 2}\n')
+
+        mock_result = MagicMock()
+        mock_result.stdout = '{"vulnerabilities": {}}'
+        mock_result.returncode = 0
+
+        with patch("subprocess.run", return_value=mock_result) as mock_run:
+            scan_vulnerabilities(tmp_path)
+
+        npm_call = None
+        for call in mock_run.call_args_list:
+            if "npm" in call[0][0]:
+                npm_call = call
+                break
+
+        assert npm_call is not None, "npm audit was not called"
+        assert npm_call[1].get("cwd") == tmp_path

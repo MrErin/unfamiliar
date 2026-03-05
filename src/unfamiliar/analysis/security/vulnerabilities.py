@@ -118,8 +118,8 @@ def _scan_requirements_txt(
         error = "pip-audit timed out"
         logger.warning(error)
         return [], error
-    except Exception as e:
-        error = f"pip-audit failed: {e}"
+    except OSError as e:
+        error = f"pip-audit execution failed: {e}"
         logger.warning(error)
         return [], error
 
@@ -163,8 +163,8 @@ def _scan_pyproject_toml(
         error = "pip-audit timed out"
         logger.warning(error)
         return [], error
-    except Exception as e:
-        error = f"pip-audit failed: {e}"
+    except OSError as e:
+        error = f"pip-audit execution failed: {e}"
         logger.warning(error)
         return [], error
 
@@ -244,11 +244,7 @@ def _determine_pip_audit_severity(
         Severity string: "low", "moderate", "high", or "critical".
     """
     description_val = vuln.get("description", "")
-    description = (
-        description_val.lower()
-        if isinstance(description_val, str)
-        else ""
-    )
+    description = description_val.lower() if isinstance(description_val, str) else ""
 
     # Check for critical keywords
     if any(kw in description for kw in _CRITICAL_KEYWORDS):
@@ -293,8 +289,8 @@ def _scan_js_deps(
         error = "npm audit timed out"
         logger.warning(error)
         return [], error
-    except Exception as e:
-        error = f"npm audit failed: {e}"
+    except OSError as e:
+        error = f"npm audit execution failed: {e}"
         logger.warning(error)
         return [], error
 
