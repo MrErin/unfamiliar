@@ -73,6 +73,7 @@ class TestBuildImportGraph:
         assert result.edges == {}
         assert result.in_degree == {}
         assert result.files == {}
+        assert result.files == {}
 
     def test_file_with_no_imports_has_zero_in_degree(self):
         """File with no imports has in_degree=0 and no edges."""
@@ -86,6 +87,7 @@ class TestBuildImportGraph:
 
         assert result.edges == {}
         assert result.in_degree == {"a.py": 0}
+        assert result.files == files
 
     def test_a_imports_b_creates_edge_and_updates_in_degree(self):
         """A imports B creates edge A->{B} and B.in_degree=1."""
@@ -109,6 +111,7 @@ class TestBuildImportGraph:
         assert "a.py" in result.edges
         assert "b.py" in result.edges["a.py"]
         assert result.in_degree.get("b.py", 0) == 1
+        assert result.files == files
 
     def test_self_import_not_added_as_edge(self):
         """Self-import (A imports A) is not added to edges."""
@@ -143,6 +146,30 @@ class TestBuildImportGraph:
 
         # External lib should not appear in edges
         assert result.edges == {}
+
+    def test_two_files_importing_same_target_accumulate_in_degree(self):
+        """When A and B both import C, C.in_degree should be 2, not 1."""
+        registry = AdapterRegistry()
+        registry.register(PythonAdapter())
+
+        parsed = {
+            "a.py": make_parsed_with_imports("a.py", [make_import("a.py", "c")]),
+            "b.py": make_parsed_with_imports("b.py", [make_import("b.py", "c")]),
+            "c.py": make_parsed_with_imports("c.py", []),
+        }
+
+        files = {
+            "a.py": make_file_info("a.py"),
+            "b.py": make_file_info("b.py"),
+            "c.py": make_file_info("c.py"),
+        }
+
+        repo_files = {"a.py", "b.py", "c.py"}
+
+        result = build_import_graph(parsed, files, registry, repo_files)
+
+        assert result.in_degree["c.py"] == 2
+        assert result.files == files
 
 
 class TestGetHubFiles:
@@ -191,6 +218,19 @@ class TestGetHubFiles:
 
         assert len(result) == 1
         assert result[0] == "a.py"
+
+    def test_default_threshold_is_3(self):
+        """get_hub_files uses threshold 3 by default. A file with in_degree=3 is a hub if no threshold is passed."""
+        graph = ImportGraph()
+        graph.in_degree = {"hub.py": 3, "not_hub.py": 2}
+        graph.files = {
+            "hub.py": make_file_info("hub.py"),
+            "not_hub.py": make_file_info("not_hub.py"),
+        }
+
+        result = get_hub_files(graph)
+
+        assert result == ["hub.py"]
 
 
 class TestGetConnectedComponents:
