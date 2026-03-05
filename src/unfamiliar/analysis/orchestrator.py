@@ -94,16 +94,12 @@ def analyze_repository(
     logger.info("Parsed %d files", len(parsed_files))
 
     # Stage 4: Collect entry points
-    all_entry_points = []
-    for parsed in parsed_files.values():
-        for ep in parsed.entry_points:
-            all_entry_points.append({
-                "file_path": ep.file_path,
-                "entry_type": ep.entry_type.value,
-                "description": ep.description,
-                "line": ep.line,
-            })
-    logger.info("Found %d entry points", len(all_entry_points))
+    entry_point_files = {
+        str(ep.file_path)
+        for parsed in parsed_files.values()
+        for ep in parsed.entry_points
+    }
+    logger.info("Found %d entry points", len(entry_point_files))
 
     # Stage 5: Build import graph
     import_graph = build_import_graph(
@@ -135,7 +131,7 @@ def analyze_repository(
         parsed_files=parsed_files,
         graph=import_graph,
         test_info=test_info,
-        entry_points=all_entry_points,
+        entry_points=entry_point_files,
     )
 
     # Compute language distribution

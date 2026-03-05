@@ -44,27 +44,22 @@ def make_parsed_file(path: str, complexity: int = 0) -> ParsedFile:
     )
 
 
-def make_entry_point_dict(file_path: str) -> dict[str, str | int]:
-    """Create an entry point dict matching score_files' expected format."""
-    return {"file_path": file_path, "entry_type": "main", "description": "Entry", "line": 1}
-
-
 class TestScoreFiles:
     """Tests for score_files function."""
 
     def test_empty_files_returns_empty_list(self):
         """score_files with empty files list returns empty list."""
-        result = score_files([], {}, ImportGraph(), TestInfo(test_files=set()), [])
+        result = score_files([], {}, ImportGraph(), TestInfo(test_files=set()), set())
         assert result == []
 
     def test_no_scoring_signals_returns_zero_score(self):
-        """File with no signals has score=0 and no reasons."""
+        """File with no signals has a score=0 and no reasons."""
         files = [make_file_info("src/utils.py")]
         parsed = {"src/utils.py": make_parsed_file("src/utils.py")}
         graph = ImportGraph()
         test_info = TestInfo(test_files=set())
 
-        result = score_files(files, parsed, graph, test_info, [])
+        result = score_files(files, parsed, graph, test_info, set())
 
         assert len(result) == 1
         assert result[0].path == "src/utils.py"
@@ -77,7 +72,7 @@ class TestScoreFiles:
         parsed = {"src/main.py": make_parsed_file("src/main.py")}
         graph = ImportGraph()
         test_info = TestInfo(test_files=set())
-        entry_points = [make_entry_point_dict("src/main.py")]
+        entry_points = {"src/main.py"}
 
         result = score_files(files, parsed, graph, test_info, entry_points)
 
@@ -93,7 +88,7 @@ class TestScoreFiles:
         graph.in_degree = {"src/hub.py": 5}
         test_info = TestInfo(test_files=set())
 
-        result = score_files(files, parsed, graph, test_info, [])
+        result = score_files(files, parsed, graph, test_info, set())
 
         assert result[0].score == 50
         assert any("hub" in r.lower() for r in result[0].reasons)
@@ -105,7 +100,7 @@ class TestScoreFiles:
         graph = ImportGraph()
         test_info = TestInfo(test_files=set())
 
-        result = score_files(files, parsed, graph, test_info, [])
+        result = score_files(files, parsed, graph, test_info, set())
 
         assert result[0].score == 30
         assert any("complex" in r.lower() for r in result[0].reasons)
@@ -117,7 +112,7 @@ class TestScoreFiles:
         graph = ImportGraph()
         test_info = TestInfo(test_files={"tests/test_main.py"})
 
-        result = score_files(files, parsed, graph, test_info, [])
+        result = score_files(files, parsed, graph, test_info, set())
 
         assert result[0].score == 20
         assert any("test" in r.lower() for r in result[0].reasons)
@@ -129,7 +124,7 @@ class TestScoreFiles:
         graph = ImportGraph()
         graph.in_degree = {"src/cli.py": 5}
         test_info = TestInfo(test_files={"src/cli.py"})
-        entry_points = [make_entry_point_dict("src/cli.py")]
+        entry_points = {"src/cli.py"}
 
         result = score_files(files, parsed, graph, test_info, entry_points)
 
@@ -150,7 +145,7 @@ class TestScoreFiles:
         }
         graph = ImportGraph()
         test_info = TestInfo(test_files=set())
-        entry_points = [make_entry_point_dict("b.py")]
+        entry_points = {"b.py"}
 
         result = score_files(files, parsed, graph, test_info, entry_points)
 
@@ -172,7 +167,7 @@ class TestScoreFiles:
         graph = ImportGraph()
         test_info = TestInfo(test_files=set())
 
-        result = score_files(files, parsed, graph, test_info, [])
+        result = score_files(files, parsed, graph, test_info, set())
 
         # All have 0 score, should be sorted by path
         assert result[0].path == "a.py"
@@ -185,7 +180,7 @@ class TestScoreFiles:
         parsed = {"src/main.py": make_parsed_file("src/main.py")}
         graph = ImportGraph()
         test_info = TestInfo(test_files=set())
-        entry_points = [make_entry_point_dict("src/main.py")]
+        entry_points = {"src/main.py"}
 
         result = score_files(files, parsed, graph, test_info, entry_points)
 
@@ -196,6 +191,62 @@ class TestScoreFiles:
         assert isinstance(sf.score, int)
         assert isinstance(sf.reasons, list)
         assert len(sf.reasons) == 1
+
+    def test_hub_boundary_in_degree_3_gets_50_points(self):
+        """File with in_degree exactly 3 (the threshold) gets hub bonus."""
+        files = [make_file_info("src/hub.py")]
+        parsed = {"src/hub.py": make_parsed_file("src/hub.py")}
+        graph = ImportGraph()
+        graph.in_degree = {"src/hub.py": 3}
+        test_info = TestInfo(test_files=set())
+
+        result = score_files(files, parsed, graph, test_info, set())
+
+        assert result[0].score == 50
+        assert any("hub" in r.lower() for r in result[0].reasons)
+
+    def test_hub_below_boundary_in_degree_2_gets_0_points(self):
+        """File with in_degree < 3 (the threshold) does not get hub bonus."""
+        files = [make_file_info("src/hub.py")]
+        parsed = {"src/hub.py": make_parsed_file("src/hub.py")}
+        graph = ImportGraph()
+        graph.in_degree = {"src/hub.py": 2}
+        test_info = TestInfo(test_files=set())
+
+        result = score_files(files, parsed, graph, test_info, set())
+
+        assert result[0].score == 0
+        assert result[0].reasons == []
+
+    def test_entry_point_plus_hub_is_additive(self):
+        """Entry point + hub bonuses are additive, not replacing"""
+        files = [make_file_info("src/main.py")]
+        parsed = {"src/main.py": make_parsed_file("src/main.py")}
+        graph = ImportGraph()
+        graph.in_degree = {"src/main.py": 3}
+        test_info = TestInfo(test_files=set())
+        entry_points = {"src/main.py"}
+
+        result = score_files(files, parsed, graph, test_info, entry_points)
+
+        # 100 (entry point) + 50 (hub) = 150
+        assert result[0].score == 150
+        assert any("entry point" in r.lower() for r in result[0].reasons)
+        assert any("hub" in r.lower() for r in result[0].reasons)
+
+    def test_file_not_in_parsed_files_gets_zero_complexity_bonus(self):
+        """A file not in parsed_files (unknown language) gets no complexity bonus."""
+        files = [make_file_info("src/utils.rb")]  # currently Ruby is not parsed
+        parsed = {}
+        graph = ImportGraph()
+        test_info = TestInfo(test_files=set())
+
+        result = score_files(files, parsed, graph, test_info, set())
+
+        assert len(result) == 1
+        assert result[0].path == "src/utils.rb"
+        assert result[0].score == 0
+        assert result[0].reasons == []
 
 
 class TestSelectKeyFiles:
@@ -270,6 +321,21 @@ class TestSelectKeyFiles:
         assert len(result) == 1
         assert result[0].path == "exists.py"
 
+    def test_default_avg_tokens_per_byte(self):
+        """select_key_files uses 0.25 as default avg_tokens_per_byte."""
+        scored = [
+            ScoredFile(path="a.py", score=100, reasons=[]),
+            ScoredFile(path="b.py", score=50, reasons=[]),
+        ]
+        files = {
+            "a.py": make_file_info("a.py", size=100),
+            "b.py": make_file_info("b.py", size=100),
+        }
+
+        result = select_key_files(scored, files, token_budget=50)
+
+        assert len(result) == 2
+
 
 # --- Property-Based Tests ---
 
@@ -309,7 +375,7 @@ def test_score_files_paths_preserved(file_infos):
     graph = ImportGraph()
     test_info = TestInfo(test_files=set())
 
-    result = score_files(file_infos, parsed, graph, test_info, [])
+    result = score_files(file_infos, parsed, graph, test_info, set())
 
     assert {sf.path for sf in result} == {f.path for f in file_infos}
 

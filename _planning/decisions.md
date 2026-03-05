@@ -32,6 +32,52 @@
 - Note that unconventional project structures will receive weaker or no hints
 - This is acceptable for MVP — hints are suggestions to the LLM, not definitive classifications
 
+## 2026-03-05 — Mutmut configuration and Hypothesis compatibility issue
+**Context:** Running mutation testing with `mutmut` to identify test coverage gaps. Encountered `RuntimeError: context has already been set` when mutmut runs tests that involve Hypothesis property-based tests.
+
+**Issue:** Mutmut and Hypothesis both use Python's `contextvars` internally. When mutmut runs tests in isolation, this causes a conflict. Tests pass under normal `pytest` but fail under `mutmut run`.
+
+**Workaround for now:**
+- Accept that mutation testing on files with Hypothesis tests will fail
+- Focus mutation testing on files without property-based tests
+- String mutations in `scoring.py` (e.g., `"test file"` → `"XXtest fileXX"`) are acknowledged as low-value noise
+
+**How to ignore specific mutations (when mutmut works):**
+```python
+# Add pragma comment to prevent mutation of a line
+reasons.append("test file")  # pragma: no mutate
+```
+
+**How to run mutmut on specific files:**
+```bash
+# Pass filename directly as positional argument (not a flag)
+.venv/bin/python -m mutmut run "src/unfamiliar/analysis/scoring.py"
+
+# Or use wildcard pattern
+.venv/bin/python -m mutmut run "scoring*"
+```
+
+**Configuration in pyproject.toml:**
+```toml
+[tool.mutmut]
+paths_to_mutate = ["src/unfamiliar/analysis/scoring.py"]
+tests_dir = ["tests/"]
+```
+
+**Exclude files from mutation in setup.cfg:**
+```ini
+[mutmut]
+do_not_mutate=
+    *__tests.py
+```
+
+**Action for later:**
+- Investigate mutmut + Hypothesis version compatibility
+- Consider isolating Hypothesis tests in separate files that mutmut can skip
+- Revisit after major test suite changes
+
+---
+
 ## 2026-03-04 — Security scanning perception risk (flagged for v1.0 release)
 **Context:** The app includes secret detection (`detect-secrets`) and CVE scanning (`pip-audit`/`npm audit`) as part of static analysis. This is a defensive feature to help users find exposed credentials in their own codebases.
 **Risk:** For a free open-source tool, "this tool scans for secrets" can sound suspicious. Users may worry about API key harvesting even though all analysis runs locally and nothing is transmitted.

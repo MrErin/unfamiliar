@@ -29,7 +29,7 @@ def score_files(
     parsed_files: dict[str, ParsedFile],
     graph: ImportGraph,
     test_info: TestInfo,
-    entry_points: list[dict[str, str | int]],
+    entry_points: set[str],
 ) -> list[ScoredFile]:
     """Score files for LLM priority selection.
 
@@ -44,14 +44,11 @@ def score_files(
         parsed_files: Parse results keyed by file path.
         graph: Import graph with centrality metrics.
         test_info: Test detection results.
-        entry_points: List of detected entry points.
+        entry_points: Set of detected entry points.
 
     Returns:
         List of ScoredFile sorted by score descending, then by path.
     """
-    # Build set of entry point files
-    entry_point_files = {ep["file_path"] for ep in entry_points}
-
     scored: list[ScoredFile] = []
 
     for file_info in files:
@@ -60,26 +57,26 @@ def score_files(
         reasons: list[str] = []
 
         # Entry point bonus
-        if path in entry_point_files:
+        if path in entry_points:
             score += FILE_PRIORITY_ENTRY_POINT
-            reasons.append("entry point")
+            reasons.append("entry point")  # pragma: no mutate
 
         # High centrality bonus
         in_degree = graph.in_degree.get(path, 0)
         if in_degree >= _HIGH_CENTRALITY_THRESHOLD:
             score += FILE_PRIORITY_HIGH_CENTRALITY
-            reasons.append(f"hub (imported by {in_degree} files)")
+            reasons.append(f"hub (imported by {in_degree} files)")  # pragma: no mutate
 
         # High complexity bonus
         parsed = parsed_files.get(path)
         if parsed and parsed.complexity >= _HIGH_COMPLEXITY_THRESHOLD:
             score += FILE_PRIORITY_HIGH_COMPLEXITY
-            reasons.append(f"complex (score: {parsed.complexity})")
+            reasons.append(f"complex (score: {parsed.complexity})")  # pragma: no mutate
 
         # Test file bonus
         if path in test_info.test_files:
             score += FILE_PRIORITY_TEST_FILE
-            reasons.append("test file")
+            reasons.append("test file")  # pragma: no mutate
 
         scored.append(ScoredFile(path=path, score=score, reasons=reasons))
 
