@@ -124,8 +124,7 @@ class TestBuildImportGraph:
         result = build_import_graph(parsed, files, registry, repo_files)
 
         # Self-import should not create edge
-        if "a.py" in result.edges:
-            assert "a.py" not in result.edges["a.py"]
+        assert "a.py" not in result.edges.get("a.py", set())
 
     def test_external_import_not_added_to_edges(self):
         """External import (not in repo_files) is not added to edges."""
