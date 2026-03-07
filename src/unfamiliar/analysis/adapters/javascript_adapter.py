@@ -15,12 +15,12 @@ import tree_sitter_javascript as tsjs
 from tree_sitter import Language, Parser
 
 from unfamiliar.analysis.adapters._treesitter_utils import (
-    get_node_text,
     calculate_complexity,
     extract_definitions,
     extract_entry_points,
     extract_es_imports,
     extract_require_imports,
+    get_node_text,
     traverse,
 )
 from unfamiliar.analysis.models import EntryPoint, ParsedFile
@@ -40,6 +40,10 @@ class JavaScriptAdapter:
 
     Supports both ES modules and CommonJS patterns.
     """
+
+    def language_name(self) -> str:
+        """Return the lowercase name of the language."""
+        return "javascript"
 
     def supported_extensions(self) -> frozenset[str]:
         """Return supported file extensions."""
@@ -66,7 +70,7 @@ class JavaScriptAdapter:
         try:
             parser = Parser(_JS_LANGUAGE)
             tree = parser.parse(content)
-        except Exception as e:
+        except (ValueError, OSError) as e:
             logger.warning("Parse error in %s: %s", path_str, e)
             return ParsedFile(
                 path=path_str,

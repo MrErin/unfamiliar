@@ -446,6 +446,16 @@ class TestPythonAdapterParseFile:
         content = b"import os\nfrom pathlib import Path\n"
         result = adapter.parse_file(Path("app.py"), content)
 
+        imp = result.imports[0]
+        assert imp.source_path == "app.py"
+        assert imp.is_relative is False
+        assert imp.names == ["os"]
+
+        imp2 = result.imports[1]
+        assert imp2.target == "pathlib"
+        assert imp2.is_relative is False
+        assert "Path" in imp2.names
+
         assert len(result.imports) == 2
         targets = [imp.target for imp in result.imports]
         assert "os" in targets
@@ -464,19 +474,25 @@ class MyClass:
 """
         result = adapter.parse_file(Path("app.py"), content)
 
-        assert len(result.definitions) >= 2
+        assert len(result.definitions) == 3
+
         func_def = next((d for d in result.definitions if d.name == "my_func"), None)
         assert func_def is not None
         assert func_def.kind == "function"
+        assert func_def.line_start == 2
+        assert func_def.line_end == 3
+        assert func_def.is_async is False
 
         class_def = next((d for d in result.definitions if d.name == "MyClass"), None)
         assert class_def is not None
         assert class_def.kind == "class"
+        assert class_def.line_start == 5
+        assert class_def.line_end == 7
 
     def test_parse_file_all_fields_populated(self):
         """parse_file populates all ParsedFile fields correctly."""
         adapter = PythonAdapter()
-        content = b"import os\ndef f(): pass\n"
+        content = b"import os\ndef f():\n    if x:\n        pass\n"
         result = adapter.parse_file(Path("app.py"), content)
 
         assert result.path == "app.py"
@@ -486,10 +502,27 @@ class MyClass:
         assert isinstance(result.definitions, list)
         assert isinstance(result.entry_points, list)
         assert isinstance(result.complexity, int)
-        assert result.complexity >= 0
+        assert result.complexity == 1
         assert isinstance(result.line_count, int)
         # 2 newlines means 3 lines
-        assert result.line_count == 3
+        assert result.line_count == 5
+
+        func_def = result.definitions[0]
+        assert func_def.line_start >= 1
+        assert func_def.line_end >= func_def.line_start
+
+    def test_parse_file_extracts_entry_points(self):
+        """parse_file extracts entry points from if __name__ == '__main__'."""
+        adapter = PythonAdapter()
+        content = b'def main():\n    pass\n\nif __name__ == "__main__":\n    main()\n'
+        result = adapter.parse_file(Path("app.py"), content)
+
+        assert len(result.entry_points) == 1
+        ep = result.entry_points[0]
+        assert ep.file_path == "app.py"
+        assert ep.entry_type == EntryType.MAIN
+        assert ep.line == 4
+        assert "__name__" in ep.description or "main" in ep.description
 
 
 class TestPythonAdapterResolveImport:
@@ -516,6 +549,63 @@ class TestPythonAdapterResolveImport:
         result = adapter.resolve_import("src/app.py", "os", repo_files)
         assert result is None
 
+    def test_resolve_import_parent_directory(self):
+        """resolve_import handles .. parent imports."""
+        adapter = PythonAdapter()
+        repo_files = {"src/utils.py", "src/subdir/app.py"}
+        result = adapter.resolve_import("src/subdir/app.py", "..utils", repo_files)
+        assert result == "src/utils.py"
+
+    def test_resolve_import_grandparent_directory(self):
+        """resolve_import handles ... grandparent imports."""
+        adapter = PythonAdapter()
+        repo_files = {"src/utils.py", "src/a/b/app.py"}
+        result = adapter.resolve_import("src/a/b/app.py", "...utils", repo_files)
+        assert result == "src/utils.py"
+
+    def test_resolve_import_package_init(self):
+        """resolve_import resolves to __init__.py for package imports."""
+        adapter = PythonAdapter()
+        repo_files = {"myapp/__init__.py", "myapp/sub.py"}
+        result = adapter.resolve_import("other/file.py", "myapp", repo_files)
+        assert result == "myapp/__init__.py"
+
+    def test_resolve_import_submodule(self):
+        """resolve_import handles submodule imports."""
+        adapter = PythonAdapter()
+        repo_files = {"myapp/utils/helpers.py", "other/file.py"}
+        result = adapter.resolve_import(
+            "other/file.py", "myapp.utils.helpers", repo_files
+        )
+        assert result == "myapp/utils/helpers.py"
+
+    def test_resolve_import_partial_match_returns_none(self):
+        """resolve_import returns None when no matching file exists."""
+        adapter = PythonAdapter()
+        repo_files = {"src/app.py"}
+        result = adapter.resolve_import("src/app.py", ".nonexistent", repo_files)
+        assert result is None
+
+    def test_resolve_import_relative_with_submodules(self):
+        """resolve_import handles single-dot relative imports with submodules."""
+        adapter = PythonAdapter()
+        repo_files = {"src/handlers/services/auth/login.py", "src/handlers/api.py"}
+        # .services from src/handlers/api.py -> src/handlers/services/...
+        result = adapter.resolve_import(
+            "src/handlers/api.py", ".services.auth.login", repo_files
+        )
+        assert result == "src/handlers/services/auth/login.py"
+
+    def test_resolve_import_parent_with_submodules(self):
+        """resolve_import handles double-dot parent imports with submodules."""
+        adapter = PythonAdapter()
+        repo_files = {"src/services/auth/login.py", "src/handlers/api.py"}
+        # ..services from src/handlers/api.py -> go up to src, then into services
+        result = adapter.resolve_import(
+            "src/handlers/api.py", "..services.auth.login", repo_files
+        )
+        assert result == "src/services/auth/login.py"
+
 
 # =============================================================================
 # AdapterRegistry Tests
@@ -531,9 +621,9 @@ class TestAdapterRegistry:
 
         languages = registry.supported_languages()
         assert len(languages) == 3
-        assert "PythonAdapter" in languages
-        assert "TypeScriptAdapter" in languages
-        assert "JavaScriptAdapter" in languages
+        assert "python" in languages
+        assert "typescript" in languages
+        assert "javascript" in languages
 
     def test_get_adapter_py_returns_python_adapter(self):
         """get_adapter returns PythonAdapter for .py files."""
@@ -587,18 +677,18 @@ class TestAdapterRegistry:
         registry = create_default_registry()
         languages = registry.supported_languages()
 
-        assert "PythonAdapter" in languages
-        assert "TypeScriptAdapter" in languages
-        assert "JavaScriptAdapter" in languages
+        assert "python" in languages
+        assert "typescript" in languages
+        assert "javascript" in languages
 
     def test_supported_languages_extensions_correct(self):
         """supported_languages returns correct extensions for each adapter."""
         registry = create_default_registry()
         languages = registry.supported_languages()
 
-        assert languages["PythonAdapter"] == frozenset({".py"})
-        assert languages["TypeScriptAdapter"] == frozenset({".ts", ".tsx"})
-        assert languages["JavaScriptAdapter"] == frozenset({".js", ".jsx"})
+        assert languages["python"] == frozenset({".py"})
+        assert languages["typescript"] == frozenset({".ts", ".tsx"})
+        assert languages["javascript"] == frozenset({".js", ".jsx"})
 
     def test_register_adds_adapter(self):
         """register adds an adapter to the registry."""
@@ -680,9 +770,9 @@ class TestPropertyBased:
             import_target = "./" + target_file.split("/")[-1].replace(".ts", "")
             result = adapter.resolve_import(filename, import_target, set(repo_files))
             if result is not None:
-                assert result in repo_files, (
-                    f"Resolved {import_target} to {result} but not in repo_files"
-                )
+                assert (
+                    result in repo_files
+                ), f"Resolved {import_target} to {result} but not in repo_files"
 
 
 # =============================================================================

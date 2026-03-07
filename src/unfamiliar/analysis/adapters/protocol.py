@@ -22,6 +22,14 @@ class LanguageAdapter(Protocol):
     and resolving imports to actual file paths within a repository.
     """
 
+    def language_name(self) -> str:
+        """Return the name of the language this adapter handles.
+
+        Returns:
+            Lowercase language name (e.g., "python", "javascript").
+        """
+        ...
+
     def supported_extensions(self) -> frozenset[str]:
         """Return file extensions this adapter handles.
 
@@ -117,6 +125,6 @@ class AdapterRegistry:
         """
         result: dict[str, frozenset[str]] = {}
         for adapter in self._adapters:
-            name = adapter.__class__.__name__
+            name = adapter.language_name()
             result[name] = adapter.supported_extensions()
         return result

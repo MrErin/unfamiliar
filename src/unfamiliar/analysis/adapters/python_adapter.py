@@ -29,6 +29,10 @@ logger = logging.getLogger(__name__)
 class PythonAdapter:
     """Language adapter for Python source files using stdlib ast."""
 
+    def language_name(self) -> str:
+        """Return the lowercase name of the language."""
+        return "python"
+
     def supported_extensions(self) -> frozenset[str]:
         """Return supported file extensions."""
         return frozenset({".py"})
@@ -52,7 +56,7 @@ class PythonAdapter:
 
         try:
             source = content.decode("utf-8", errors="replace")
-        except Exception as e:
+        except (UnicodeDecodeError, LookupError) as e:
             logger.warning("Could not decode %s: %s", path_str, e)
             return ParsedFile(path=path_str, language="python")
 
@@ -151,6 +155,7 @@ class PythonAdapter:
     def _extract_definitions(self, tree: ast.AST) -> list[FunctionDef]:
         """Extract function and class definitions from the AST."""
         definitions: list[FunctionDef] = []
+        method_nodes: set[int] = set()
 
         for node in ast.walk(tree):
             if isinstance(node, ast.ClassDef):
@@ -166,6 +171,7 @@ class PythonAdapter:
                 # Track methods defined within this class
                 for child in ast.iter_child_nodes(node):
                     if isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                        method_nodes.add(id(child))
                         is_async = isinstance(child, ast.AsyncFunctionDef)
                         definitions.append(
                             FunctionDef(
@@ -178,6 +184,10 @@ class PythonAdapter:
                         )
 
             elif isinstance(node, ast.FunctionDef):
+                # Skip if this is a method we already added
+                if id(node) in method_nodes:
+                    continue
+
                 # Top-level function (not inside a class)
                 # Check if parent is a class (we handle methods above)
                 definitions.append(
@@ -191,6 +201,9 @@ class PythonAdapter:
                 )
 
             elif isinstance(node, ast.AsyncFunctionDef):
+                # Skip if this is a method we already added
+                if id(node) in method_nodes:
+                    continue
                 definitions.append(
                     FunctionDef(
                         name=node.name,
@@ -203,9 +216,7 @@ class PythonAdapter:
 
         return definitions
 
-    def _detect_entry_points(
-        self, tree: ast.AST, file_path: str
-    ) -> list[EntryPoint]:
+    def _detect_entry_points(self, tree: ast.AST, file_path: str) -> list[EntryPoint]:
         """Detect entry points in the Python file."""
         entry_points: list[EntryPoint] = []
 
@@ -348,12 +359,12 @@ class PythonAdapter:
         if module_part:
             module_rel = module_part.replace(".", "/")
             candidates = [
-                f"{base_path}/{module_rel}.py"
-                if base_path
-                else f"{module_rel}.py",
-                f"{base_path}/{module_rel}/__init__.py"
-                if base_path
-                else f"{module_rel}/__init__.py",
+                f"{base_path}/{module_rel}.py" if base_path else f"{module_rel}.py",
+                (
+                    f"{base_path}/{module_rel}/__init__.py"
+                    if base_path
+                    else f"{module_rel}/__init__.py"
+                ),
             ]
         else:
             # from . import foo - package level
@@ -392,21 +403,3 @@ class PythonAdapter:
                     return repo_file
 
         return None
-
-
-def create_default_registry() -> AdapterRegistry:
-    """Create and populate a registry with all language adapters.
-
-    Returns:
-        AdapterRegistry with PythonAdapter, TypeScriptAdapter, and
-        JavaScriptAdapter registered.
-    """
-    from unfamiliar.analysis.adapters.javascript_adapter import JavaScriptAdapter
-    from unfamiliar.analysis.adapters.protocol import AdapterRegistry
-    from unfamiliar.analysis.adapters.typescript_adapter import TypeScriptAdapter
-
-    registry = AdapterRegistry()
-    registry.register(PythonAdapter())
-    registry.register(TypeScriptAdapter())
-    registry.register(JavaScriptAdapter())
-    return registry

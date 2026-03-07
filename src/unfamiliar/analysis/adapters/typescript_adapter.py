@@ -30,6 +30,10 @@ _TSX_LANGUAGE = Language(tsts.language_tsx())
 class TypeScriptAdapter:
     """Language adapter for TypeScript source files using tree-sitter."""
 
+    def language_name(self) -> str:
+        """Return the lowercase name of the language."""
+        return "typescript"
+
     def supported_extensions(self) -> frozenset[str]:
         """Return supported file extensions."""
         return frozenset({".ts", ".tsx"})
@@ -59,7 +63,7 @@ class TypeScriptAdapter:
         try:
             parser = Parser(language)
             tree = parser.parse(content)
-        except Exception as e:
+        except (ValueError, OSError) as e:
             logger.warning("Parse error in %s: %s", path_str, e)
             return ParsedFile(
                 path=path_str,

@@ -103,9 +103,7 @@ def _run_git_ls_files(repo_path: Path) -> list[str]:
             check=True,
         )
     except subprocess.CalledProcessError as e:
-        raise AnalysisError(
-            f"git ls-files failed in {repo_path}: {e.stderr}"
-        ) from e
+        raise AnalysisError(f"git ls-files failed in {repo_path}: {e.stderr}") from e
     except FileNotFoundError as e:
         raise AnalysisError("git executable not found") from e
 
@@ -125,9 +123,5 @@ def _classify_language(path: str, registry: AdapterRegistry) -> str:
     """
     adapter = registry.get_adapter(path)
     if adapter is not None:
-        # Use the adapter's class name without "Adapter" suffix as language name
-        name = adapter.__class__.__name__
-        if name.endswith("Adapter"):
-            name = name[:-7].lower()
-        return name
+        return adapter.language_name()
     return "unknown"
