@@ -845,4 +845,4 @@ class TestAdapterEdgeCases:
         assert isinstance(result, ParsedFile)
         # Line count may vary based on how line endings are counted
         # But should be at least 3 lines
-        assert result.line_count >= 3
+        assert result.line_count == 4

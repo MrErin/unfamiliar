@@ -171,12 +171,15 @@ def parse_js(source: str, js_parser) -> Node:
 
 
 def make_file_info(
-    path: str, size_bytes: int = 100, content_hash: str = "abc123"
+    path: str,
+    size_bytes: int = 100,
+    content_hash: str = "abc123",
+    language: str = "python",
 ) -> FileInfo:
     """Create a FileInfo dict for testing."""
     return FileInfo(
         path=path,
-        language="python",
+        language=language,
         size_bytes=size_bytes,
         content_hash=content_hash,
     )

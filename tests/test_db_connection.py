@@ -11,6 +11,15 @@ from pathlib import Path
 
 import pytest
 
+import unfamiliar.db.connection as conn_module
+from unfamiliar.db import (
+    CampaignRepository,
+    ChainRepository,
+    FileSnapshotRepository,
+    MissionRepository,
+    ModuleRepository,
+    open_campaign_db,
+)
 from unfamiliar.db.connection import (
     DatabaseError,
     get_schema_version,
@@ -80,6 +89,38 @@ class TestOpenDatabase:
         assert isinstance(conn2, sqlite3.Connection)
         conn2.close()
 
+    def test_raises_database_error_when_mkdir_fails(self, tmp_path: Path, monkeypatch):
+        """open_database wraps OSError from mkdir in DatabaseError."""
+        db_path = tmp_path / "subdir" / "test.db"
+
+        def raise_oserror(*args, **kwargs):
+            raise OSError("Permission denied")
+
+        monkeypatch.setattr(Path, "mkdir", raise_oserror)
+
+        with pytest.raises(DatabaseError) as exc_info:
+            open_database(db_path)
+
+        assert "Cannot create database directory" in str(exc_info.value)
+        assert isinstance(exc_info.value.__cause__, OSError)
+
+    def test_raises_database_error_when_connect_fails(
+        self, tmp_path: Path, monkeypatch
+    ):
+        """open_database wraps sqlite3.Error from connect in DatabaseError."""
+        db_path = tmp_path / "test.db"
+
+        def raise_sqlite_error(*args, **kwargs):
+            raise sqlite3.Error("unable to open database file")
+
+        monkeypatch.setattr(sqlite3, "connect", raise_sqlite_error)
+
+        with pytest.raises(DatabaseError) as exc_info:
+            open_database(db_path)
+
+        assert "Cannot open database" in str(exc_info.value)
+        assert isinstance(exc_info.value.__cause__, sqlite3.Error)
+
 
 class TestInitDatabase:
     """Tests for init_database function."""
@@ -131,6 +172,20 @@ class TestInitDatabase:
         count = cursor.fetchone()[0]
         assert count == 1
 
+    def test_raises_database_error_when_schema_fails(self, monkeypatch):
+        """init_database wraps sqlite3.Error from executescript in DatabaseError."""
+        conn = sqlite3.connect(":memory:")
+
+        monkeypatch.setattr(conn_module, "SCHEMA_SQL", "INVALID SQL SYNTAX !!!")
+
+        with pytest.raises(DatabaseError) as exc_info:
+            init_database(conn)
+
+        assert "Failed to initialize database schema" in str(exc_info.value)
+        assert isinstance(exc_info.value.__cause__, sqlite3.Error)
+
+        conn.close()
+
 
 class TestGetSchemaVersion:
     """Tests for get_schema_version function."""
@@ -170,3 +225,77 @@ class TestDatabaseError:
             raise DatabaseError("Test error message")
 
         assert str(exc_info.value) == "Test error message"
+
+
+class TestOpenCampaignDb:
+    """Tests for open_campaign_db function."""
+
+    def test_returns_all_repositories(self, tmp_path: Path):
+        """open_campaign_db returns connection and all 5 repositories."""
+        campaign_dir = tmp_path / "campaign"
+        campaign_dir.mkdir()
+
+        result = open_campaign_db(campaign_dir)
+
+        conn, campaign_repo, module_repo, mission_repo, chain_repo, snapshot_repo = (
+            result
+        )
+
+        # Verify connection
+        assert isinstance(conn, sqlite3.Connection)
+
+        # Verify all repositories are correct types
+        assert isinstance(campaign_repo, CampaignRepository)
+        assert isinstance(module_repo, ModuleRepository)
+        assert isinstance(mission_repo, MissionRepository)
+        assert isinstance(chain_repo, ChainRepository)
+        assert isinstance(snapshot_repo, FileSnapshotRepository)
+
+        conn.close()
+
+    def test_enables_foreign_keys(self, tmp_path: Path):
+        """open_campaign_db connection has foreign keys enabled."""
+        campaign_dir = tmp_path / "campaign"
+        campaign_dir.mkdir()
+
+        conn, *_ = open_campaign_db(campaign_dir)
+
+        result = conn.execute("PRAGMA foreign_keys").fetchone()[0]
+        assert result == 1
+        conn.close()
+
+    def test_sets_schema_version(self, tmp_path: Path):
+        """open_campaign_db initializes schema with version."""
+        campaign_dir = tmp_path / "campaign"
+        campaign_dir.mkdir()
+
+        conn, *_ = open_campaign_db(campaign_dir)
+
+        version = conn.execute(
+            "SELECT value FROM meta WHERE key = 'schema_version'"
+        ).fetchone()[0]
+        assert version == "1.0"
+        conn.close()
+
+    def test_creates_database_file(self, tmp_path: Path):
+        """open_campaign_db creates campaign.db in campaign directory."""
+        campaign_dir = tmp_path / "campaign"
+        campaign_dir.mkdir()
+
+        conn, *_ = open_campaign_db(campaign_dir)
+
+        db_path = campaign_dir / "campaign.db"
+        assert db_path.exists()
+        conn.close()
+
+    def test_creates_repo_path_marker(self, tmp_path: Path):
+        """open_campaign_db creates .repo_path marker when repo_path provided."""
+        campaign_dir = tmp_path / "campaign"
+        campaign_dir.mkdir()
+
+        conn, *_ = open_campaign_db(campaign_dir, repo_path="/path/to/repo")
+
+        marker = campaign_dir / ".repo_path"
+        assert marker.exists()
+        assert marker.read_text() == "/path/to/repo"
+        conn.close()

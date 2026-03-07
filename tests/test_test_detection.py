@@ -174,6 +174,33 @@ class TestDetectTests:
 
         assert "tests/test_main.py" not in result.untested_files
 
+    def test_coverage_xml_sets_enhanced_tier(self, tmp_path: Path):
+        """With coverage.xml, tier is 'enhanced'."""
+        files = [
+            make_file_info("src/main.py"),
+            make_file_info("src/utils.py"),
+        ]
+        parsed = {f.path: make_parsed_file(f.path) for f in files}
+
+        xml_content = """<?xml version="1.0"?>
+<coverage>
+  <packages>
+    <package>
+      <classes>
+        <class filename="src/main.py" line-rate="0.75"/>
+        <class filename="src/utils.py" line-rate="0.50"/>
+      </classes>
+    </package>
+  </packages>
+</coverage>
+"""
+        (tmp_path / "coverage.xml").write_text(xml_content)
+
+        result = detect_tests(files, parsed, tmp_path)
+
+        assert result.tier == "enhanced"
+        assert result.coverage_summary == {"src/main.py": 0.75, "src/utils.py": 0.50}
+
 
 class TestParseCoverageXml:
     """Tests for _parse_coverage_xml helper function."""
