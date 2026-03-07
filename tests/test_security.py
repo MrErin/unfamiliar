@@ -399,7 +399,7 @@ class TestScanVulnerabilities:
         # Should not raise exception
         assert "requirements.txt" in manifests_scanned
         assert len(errors) == 1
-        assert "pip-audit not found" in errors[0]
+        assert errors[0] == "pip-audit not found, skipping Python vulnerability scan"
         assert findings == []
 
     def test_mock_pip_audit_returns_one_vulnerability(self, tmp_path: Path) -> None:
@@ -478,6 +478,7 @@ class TestScanVulnerabilities:
         # Assert ALL fields on VulnerabilityFinding
         finding = findings[0]
         assert finding.package_name == "vulnerable-dep"
+        assert finding.installed_version == "unknown"
         assert finding.ecosystem == "javascript"
         assert finding.severity == "high"
         assert finding.vulnerability_id == "12345"  # Extracted from URL
@@ -579,7 +580,7 @@ class TestScanVulnerabilities:
             findings, manifests_scanned, errors = scan_vulnerabilities(tmp_path)
         assert "requirements.txt" in manifests_scanned
         assert len(errors) == 1
-        assert "timed out" in errors[0].lower()
+        assert "pip-audit timed out" in errors[0]
         assert findings == []
 
     def test_npm_not_found_adds_error(self, tmp_path: Path) -> None:
@@ -605,12 +606,14 @@ class TestScanVulnerabilities:
         # Should have npm error
         npm_errors = [e for e in errors if "npm" in e.lower()]
         assert len(npm_errors) == 1
+        assert npm_errors[0] == "npm not found, skipping JavaScript vulnerability scan"
 
     @pytest.mark.parametrize(
         "description,expected_severity",
         [
             ("Allows remote code execution via crafted input", "critical"),
             ("SQL injection vulnerability in query parameter", "high"),
+            ("Some random issue with no keywords", "moderate"),
         ],
     )
     def test_severity_from_description_keywords(
@@ -767,3 +770,112 @@ class TestScanVulnerabilities:
 
         assert npm_call is not None, "npm audit was not called"
         assert npm_call[1].get("cwd") == tmp_path
+
+    def test_pip_audit_oserror_adds_error(self, tmp_path: Path) -> None:
+        """OSError during pip-audit execution adds error message."""
+        requirements_txt = tmp_path / "requirements.txt"
+        requirements_txt.write_text("pkg==1.0.0\n")
+
+        with patch("subprocess.run", side_effect=OSError("Permission denied")):
+            findings, manifests_scanned, errors = scan_vulnerabilities(tmp_path)
+
+        assert "requirements.txt" in manifests_scanned
+        assert len(errors) == 1
+        assert "pip-audit execution failed" in errors[0]
+        assert "Permission denied" in errors[0]
+        assert findings == []
+
+    def test_pip_audit_no_cve_alias_uses_vuln_id(self, tmp_path: Path) -> None:
+        """When no CVE alias present, vulnerability_id uses original vuln id."""
+        requirements_txt = tmp_path / "requirements.txt"
+        requirements_txt.write_text("pkg==1.0.0\n")
+
+        pip_audit_output = [
+            {
+                "name": "pkg",
+                "version": "1.0.0",
+                "vulns": [
+                    {
+                        "id": "PYSEC-2023-999",
+                        "description": "Some issue",
+                        "fix_versions": [],
+                        "aliases": [],
+                    }
+                ],
+            }
+        ]
+
+        mock_result = MagicMock()
+        mock_result.stdout = json.dumps(pip_audit_output)
+        mock_result.returncode = 1
+
+        with patch("subprocess.run", return_value=mock_result):
+            findings, manifests_scanned, errors = scan_vulnerabilities(tmp_path)
+
+        assert len(findings) == 1
+        assert findings[0].vulnerability_id == "PYSEC-2023-999"
+
+    def test_npm_audit_no_title_uses_vuln_id_as_description(
+        self, tmp_path: Path
+    ) -> None:
+        """When advisory has no title or overview, description falls back to vuln_id."""
+        package_json = tmp_path / "package.json"
+        package_json.write_text('{"name": "test"}\n')
+        package_lock = tmp_path / "package-lock.json"
+        package_lock.write_text('{"lockfileVersion": 2}\n')
+
+        npm_audit_output = {
+            "vulnerabilities": {
+                "dep": {
+                    "severity": "moderate",
+                    "via": [
+                        {
+                            "url": "https://npmjs.com/advisories/12345",
+                        }
+                    ],
+                    "fixAvailable": False,
+                }
+            }
+        }
+
+        mock_result = MagicMock()
+        mock_result.stdout = json.dumps(npm_audit_output)
+        mock_result.returncode = 1
+
+        with patch("subprocess.run", return_value=mock_result):
+            findings, manifests_scanned, errors = scan_vulnerabilities(tmp_path)
+
+        assert len(findings) == 1
+        assert findings[0].description == "12345"
+
+    def test_npm_audit_fix_available_dict_no_version(self, tmp_path: Path) -> None:
+        """fixAvailable as dict without version key results in empty fix_version."""
+        package_json = tmp_path / "package.json"
+        package_json.write_text('{"name": "test"}\n')
+        package_lock = tmp_path / "package-lock.json"
+        package_lock.write_text('{"lockfileVersion": 2}\n')
+
+        npm_output = {
+            "vulnerabilities": {
+                "dep": {
+                    "severity": "high",
+                    "via": [
+                        {
+                            "url": "https://npmjs.com/advisories/1234",
+                            "title": "Some vuln",
+                        }
+                    ],
+                    "fixAvailable": {"name": "dep"},  # Dict but no "version" key
+                }
+            }
+        }
+
+        mock_result = MagicMock()
+        mock_result.stdout = json.dumps(npm_output)
+        mock_result.returncode = 1
+
+        with patch("subprocess.run", return_value=mock_result):
+            findings, _, _ = scan_vulnerabilities(tmp_path)
+
+        assert len(findings) == 1
+        assert findings[0].fix_version == ""
