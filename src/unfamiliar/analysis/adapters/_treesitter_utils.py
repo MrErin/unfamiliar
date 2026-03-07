@@ -47,10 +47,10 @@ def traverse(root: Node) -> Generator[Node, None, None]:
                 break
 
 
-
-
-def _get_node_text(node: Node) -> str:
+def get_node_text(node: Node) -> str:
     """Safely get text content from a node."""
+    if node is None:
+        return ""
     text = node.text
     if text is None:
         return ""
@@ -122,14 +122,14 @@ def _extract_import_names(import_clause: Node) -> list[str]:
     for child in import_clause.children:
         if child.type == "identifier":
             # import x from 'module'
-            names.append(_get_node_text(child))
+            names.append(get_node_text(child))
         elif child.type == "named_imports":
             # import { a, b } from 'module'
             for spec in child.children:
                 if spec.type == "import_specifier":
                     name_node = spec.child_by_field_name("name")
                     if name_node:
-                        names.append(_get_node_text(name_node))
+                        names.append(get_node_text(name_node))
         elif child.type == "namespace_import":
             # import * as x from 'module'
             names.append("*")
@@ -155,7 +155,7 @@ def extract_require_imports(root: Node, source_path: str) -> list[ParsedImport]:
     for node in traverse(root):
         if node.type == "call_expression":
             func = node.child_by_field_name("function")
-            if func and _get_node_text(func) == "require":
+            if func and get_node_text(func) == "require":
                 args = node.child_by_field_name("arguments")
                 if args:
                     for arg in args.children:
@@ -178,7 +178,7 @@ def extract_require_imports(root: Node, source_path: str) -> list[ParsedImport]:
 
 def _get_string_content(node: Node) -> str | None:
     """Extract the content of a string literal node (without quotes)."""
-    text = _get_node_text(node)
+    text = get_node_text(node)
     if len(text) >= 2 and text[0] in ('"', "'", "`"):
         return text[1:-1]
     return text if text else None
@@ -207,7 +207,7 @@ def extract_definitions(root: Node) -> list[FunctionDef]:
         if node.type in ("class_declaration", "abstract_class_declaration"):
             name_node = node.child_by_field_name("name")
             if name_node:
-                class_name = _get_node_text(name_node)
+                class_name = get_node_text(name_node)
 
                 definitions.append(
                     FunctionDef(
@@ -231,7 +231,7 @@ def extract_definitions(root: Node) -> list[FunctionDef]:
         elif node.type in ("function_declaration", "generator_function_declaration"):
             name_node = node.child_by_field_name("name")
             if name_node:
-                func_name = _get_node_text(name_node)
+                func_name = get_node_text(name_node)
                 is_async = _has_async_modifier(node)
 
                 definitions.append(
@@ -250,7 +250,7 @@ def extract_definitions(root: Node) -> list[FunctionDef]:
             value_node = node.child_by_field_name("value")
 
             if name_node and value_node and value_node.type == "arrow_function":
-                var_name = _get_node_text(name_node)
+                var_name = get_node_text(name_node)
                 is_async = _has_async_modifier(value_node)
 
                 definitions.append(
@@ -272,7 +272,7 @@ def _extract_method(node: Node, class_name: str) -> FunctionDef | None:
     if not name_node:
         return None
 
-    method_name = _get_node_text(name_node)
+    method_name = get_node_text(name_node)
     is_async = _has_async_modifier(node)
 
     return FunctionDef(
@@ -316,11 +316,11 @@ def extract_entry_points(root: Node, file_path: str) -> list[EntryPoint]:
             value_node = node.child_by_field_name("value")
 
             if name_node and value_node and value_node.type == "call_expression":
-                var_name = _get_node_text(name_node)
+                var_name = get_node_text(name_node)
                 func = value_node.child_by_field_name("function")
 
                 if func:
-                    func_name = _get_node_text(func)
+                    func_name = get_node_text(func)
                     if func_name in ("express", "fastify", "Fastify"):
                         entry_points.append(
                             EntryPoint(
@@ -344,7 +344,7 @@ def extract_entry_points(root: Node, file_path: str) -> list[EntryPoint]:
         if node.type == "new_expression":
             constructor = node.child_by_field_name("constructor")
             if constructor:
-                ctor_name = _get_node_text(constructor)
+                ctor_name = get_node_text(constructor)
                 if ctor_name == "Koa":
                     entry_points.append(
                         EntryPoint(
@@ -363,8 +363,8 @@ def extract_entry_points(root: Node, file_path: str) -> list[EntryPoint]:
                 prop = func.child_by_field_name("property")
 
                 if obj and prop:
-                    obj_name = _get_node_text(obj)
-                    prop_name = _get_node_text(prop)
+                    obj_name = get_node_text(obj)
+                    prop_name = get_node_text(prop)
 
                     if prop_name == "listen" and obj_name in ("app", "server"):
                         entry_points.append(
@@ -378,25 +378,23 @@ def extract_entry_points(root: Node, file_path: str) -> list[EntryPoint]:
 
         # Check for default export in index file
         if node.type == "export_statement" and is_index:
-            for child in node.children:
-                if child.type == "export_clause":
-                    for clause_child in child.children:
-                        if clause_child.type == "export_default":
-                            entry_points.append(
-                                EntryPoint(
-                                    file_path=file_path,
-                                    entry_type=EntryType.MAIN,
-                                    description="Default export in index file",
-                                    line=node.start_point.row + 1,
-                                )
-                            )
-                            break
+            # Check if any child is the "default" keyword
+            has_default = any(child.type == "default" for child in node.children)
+            if has_default:
+                entry_points.append(
+                    EntryPoint(
+                        file_path=file_path,
+                        entry_type=EntryType.MAIN,
+                        description="Default export in index file",
+                        line=node.start_point.row + 1,
+                    )
+                )
 
         # Check for require.main === module pattern (CommonJS entry)
         if node.type == "if_statement":
             condition = node.child_by_field_name("condition")
             if condition:
-                condition_text = _get_node_text(condition)
+                condition_text = get_node_text(condition)
                 if "require.main" in condition_text and "module" in condition_text:
                     entry_points.append(
                         EntryPoint(
@@ -448,7 +446,7 @@ def calculate_complexity(root: Node) -> int:
             # Count && and ||
             op = node.child_by_field_name("operator")
             if op:
-                op_text = _get_node_text(op)
+                op_text = get_node_text(op)
                 if op_text in ("&&", "||"):
                     complexity += 1
 

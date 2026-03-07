@@ -78,6 +78,55 @@ do_not_mutate=
 
 ---
 
+## 2026-03-06 — Clustering produces too many singletons on sparse import graphs
+**Context:** First real-world test of `analyze_repository()` on an external codebase (134 files). The clustering algorithm produced 103 modules, with 97 being singletons.
+
+**Findings:**
+- 97 singleton modules (files with no import connections)
+- Only 54 import edges across 134 files (0.40 edges per file)
+- 1 meaningful cluster of 21 files, plus 2 clusters of 3-6 files
+- Label propagation works correctly but can't group files that don't import each other
+
+**Root cause:** The algorithm relies entirely on import graph connectivity. Isolated files (no imports, or only external imports like `import os`) have no neighbors to merge with, so they remain singletons.
+
+**Impact for MVP:**
+- Not a bug — the algorithm is correctly detecting sparse structure
+- Singletons as "modules" are noise for LLM consumption
+- Top scored files were correct: `conftest.py`, `app.py`, `database.py` (entry points and hubs)
+
+**Short-term fix (MVP):** Filter output to only expose clusters with 3+ files to LLM:
+```python
+real_modules = [m for m in result.modules if m.file_count >= 3]
+```
+
+**Future improvements (v1.1+):**
+- Add directory-based fallback clustering for isolated files (group `backend/handlers/*.py` even without imports)
+- Consider file naming patterns as weak clustering signal
+- Expose "cohesion score" (edges per file) in `AnalysisResult` so LLM can contextualize module quality
+- Make `min_module_size` configurable per-repo
+
+**Action:** Document in v1.0 README that module detection is import-based and works best on cohesive codebases with internal dependencies.
+
+---
+
+## 2026-03-07 — Language adapter naming conventions
+**Context:** The project supports multiple languages via adapter pattern. Each adapter implements `AdapterProtocol` and provides parsed file structure.
+**Decision:**
+- **File naming:** `{language}_adapter.py` (e.g., `python_adapter.py`, `javascript_adapter.py`, `typescript_adapter.py`)
+- **Internal helpers:** `_treesitter_utils.py` for tree-sitter utilities shared by JS/TS adapters
+- **Parser selection:**
+  - Python → stdlib `ast` module (no external dependency)
+  - JavaScript/TypeScript → tree-sitter (handles ES modules, CommonJS, JSX patterns that stdlib `ast` can't parse)
+**Rationale:**
+- Python's stdlib `ast` is mature and requires no external dependencies
+- JS/TS have complex module syntax (ES6, CommonJS, JSX) that benefits from tree-sitter's robust parsing
+- Underscore prefix on `_treesitter_utils.py` signals "internal use" — it to import from adapters but not from user code
+**Adding new languages:**
+Create new `{language}_adapter.py` file. If using tree-sitter, add shared utilities to `_treesitter_utils.py` or create new `_{language}_utils.py` for language-specific helpers.
+**Action for README:** Document supported languages and their parser choices. Note that Python uses stdlib while JS/TS require tree-sitter grammars.
+
+---
+
 ## 2026-03-04 — Security scanning perception risk (flagged for v1.0 release)
 **Context:** The app includes secret detection (`detect-secrets`) and CVE scanning (`pip-audit`/`npm audit`) as part of static analysis. This is a defensive feature to help users find exposed credentials in their own codebases.
 **Risk:** For a free open-source tool, "this tool scans for secrets" can sound suspicious. Users may worry about API key harvesting even though all analysis runs locally and nothing is transmitted.

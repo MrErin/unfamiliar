@@ -15,7 +15,7 @@ import tree_sitter_javascript as tsjs
 from tree_sitter import Language, Parser
 
 from unfamiliar.analysis.adapters._treesitter_utils import (
-    _get_node_text,
+    get_node_text,
     calculate_complexity,
     extract_definitions,
     extract_entry_points,
@@ -125,7 +125,7 @@ class JavaScriptAdapter:
             if node.type == "assignment_expression":
                 left = node.child_by_field_name("left")
                 if left:
-                    left_text = _get_node_text(left)
+                    left_text = get_node_text(left)
 
                     # Check for module.exports = ...
                     if left_text == "module.exports":

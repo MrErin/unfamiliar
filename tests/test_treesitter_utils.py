@@ -7,14 +7,85 @@ extract_entry_points, and calculate_complexity functions.
 from __future__ import annotations
 
 from unfamiliar.analysis.adapters._treesitter_utils import (
+    _get_string_content,
     calculate_complexity,
     extract_definitions,
     extract_entry_points,
     extract_es_imports,
     extract_require_imports,
+    get_node_text,
     traverse,
 )
 from unfamiliar.constants import EntryType
+
+
+class TestGetNodeText:
+    """Tests for _get_node_text internal helper."""
+
+    def test_null_node_returns_empty_string(self):
+        """Passing None should return an empty string, not crash."""
+        result = get_node_text(None)
+        assert result == ""
+
+    def test_valid_node_returns_text(self, js_parser):
+        """Passing a valid node should return its text."""
+        source = "const foo = 'bar';"
+        root = js_parser.parse(source.encode()).root_node
+
+        child = root.children[0]
+        result = get_node_text(child)
+
+        assert result == "const foo = 'bar';"
+
+
+class TestGetStringContent:
+    """Tests for _get_string_content internal helper."""
+
+    def test_single_quotes(self, js_parser):
+        """Single-quoted string returns content without quotes"""
+        source = "'hello world'"
+        root = js_parser.parse(source.encode()).root_node
+
+        string_node = root.children[0]
+        result = _get_string_content(string_node)
+
+        assert result == "hello world"
+
+    def test_double_quotes(self, js_parser):
+        """Double-quoted string returns content without quotes"""
+        source = '"hello world"'
+        root = js_parser.parse(source.encode()).root_node
+
+        string_node = root.children[0]
+        result = _get_string_content(string_node)
+
+        assert result == "hello world"
+
+    def test_backtick_template(self, js_parser):
+        """Template literal returns content without backticks"""
+
+        source = "`hello world`"
+        root = js_parser.parse(source.encode()).root_node
+
+        string_node = root.children[0]
+        result = _get_string_content(string_node)
+
+        assert result == "hello world"
+
+    def test_empty_string_returns_empty(self, js_parser):
+        """Empty string literal returns empty content"""
+        source = '""'
+        root = js_parser.parse(source.encode()).root_node
+
+        string_node = root.children[0]
+        result = _get_string_content(string_node)
+
+        assert result == ""
+
+    def test_null_node_returns_none(self):
+        """Null node returns None, not crash"""
+        result = _get_string_content(None)
+        assert result is None
 
 
 class TestTraverse:
@@ -137,6 +208,8 @@ class TestExtractRequireImports:
         assert len(imports) == 1
         assert imports[0].is_relative is True
         assert imports[0].target == "./path"
+        assert imports[0].source_path == "test.js"
+        assert imports[0].names == []
 
     def test_external_require(self, js_parser):
         """require('express') is not relative."""
@@ -147,6 +220,9 @@ class TestExtractRequireImports:
 
         assert len(imports) == 1
         assert imports[0].is_relative is False
+        assert imports[0].target == "express"
+        assert imports[0].source_path == "test.js"
+        assert imports[0].names == []
 
     def test_dynamic_require_not_captured(self, js_parser):
         """require(variable) is not captured."""
@@ -183,7 +259,8 @@ class TestExtractDefinitions:
         assert d.name == "foo"
         assert d.kind == "function"
         assert d.is_async is False
-        assert d.line_start >= 1
+        assert d.line_start == 1
+        assert d.line_end == 1
 
     def test_arrow_function_variable(self, js_parser):
         """Arrow function assigned to variable extracts exactly 1 FunctionDef."""
@@ -195,6 +272,9 @@ class TestExtractDefinitions:
         assert len(defs) == 1
         assert defs[0].name == "foo"
         assert defs[0].kind == "function"
+        assert defs[0].line_start == 1
+        assert defs[0].line_end == 1
+        assert defs[0].is_async is False
 
     def test_class_with_methods(self, js_parser):
         """Class with 2 methods extracts exactly 3 FunctionDefs: 1 class + 2 methods."""
@@ -209,10 +289,31 @@ class Foo {
         defs = extract_definitions(root)
 
         assert len(defs) == 3
-        kinds = {d.kind for d in defs}
-        assert kinds == {"class", "method"}
-        names = {d.name for d in defs}
-        assert names == {"Foo", "Foo.method1", "Foo.method2"}
+        defs = sorted(defs, key=lambda d: d.line_start)
+
+        # First definition: the class (lines 2-5)
+        class_def = defs[0]
+        assert class_def.name == "Foo"
+        assert class_def.kind == "class"
+        assert class_def.is_async is False
+        assert class_def.line_start == 2
+        assert class_def.line_end == 5
+
+        #     Second definition: method1 (line 3)
+        method1_def = defs[1]
+        assert method1_def.name == "Foo.method1"
+        assert method1_def.kind == "method"
+        assert method1_def.is_async is False
+        assert method1_def.line_start == 3
+        assert method1_def.line_end == 3
+
+        #    Third definition: method2 (line 4)
+        method2 = defs[2]
+        assert method2.name == "Foo.method2"
+        assert method2.kind == "method"
+        assert method2.is_async is False
+        assert method2.line_start == 4
+        assert method2.line_end == 4
 
     def test_async_function(self, js_parser):
         """async function has is_async=True and exactly 1 definition."""
@@ -224,6 +325,9 @@ class Foo {
         assert len(defs) == 1
         assert defs[0].name == "foo"
         assert defs[0].is_async is True
+        assert defs[0].line_start == 1
+        assert defs[0].line_end == 1
+        assert defs[0].kind == "function"
 
     def test_no_definitions_empty_list(self, js_parser):
         """const assignment to a literal value returns no definitions."""
@@ -248,6 +352,8 @@ class TestExtractEntryPoints:
         assert len(entries) == 1
         assert entries[0].entry_type == EntryType.API_ROUTE
         assert entries[0].file_path == "src/app.js"
+        assert entries[0].description == "Express/Fastify app creation: app"
+        assert entries[0].line == 1
 
     def test_app_listen(self, js_parser):
         """app.listen(3000) creates exactly 1 API_ROUTE entry point."""
@@ -258,6 +364,9 @@ class TestExtractEntryPoints:
 
         assert len(entries) == 1
         assert entries[0].entry_type == EntryType.API_ROUTE
+        assert entries[0].file_path == "src/app.js"
+        assert entries[0].description == "app.listen() call"
+        assert entries[0].line == 1
 
     def test_require_main_module_pattern(self, js_parser):
         """if (require.main === module) creates exactly 1 MAIN entry point."""
@@ -268,6 +377,9 @@ class TestExtractEntryPoints:
 
         assert len(entries) == 1
         assert entries[0].entry_type == EntryType.MAIN
+        assert entries[0].file_path == "src/app.js"
+        assert entries[0].description == "if (require.main === module) pattern"
+        assert entries[0].line == 1
 
     def test_non_index_file_no_default_export_entry(self, js_parser):
         """Non-index file with default export has no entry points."""
@@ -277,6 +389,19 @@ class TestExtractEntryPoints:
         entries = extract_entry_points(root, "src/component.js")
 
         assert entries == []
+
+    def test_index_file_default_export_creates_main_entry(self, js_parser):
+        """Default export in index.js creates MAIN entry point."""
+        source = "export default { foo: 1 };"
+        root = js_parser.parse(source.encode()).root_node
+
+        entries = extract_entry_points(root, "src/index.js")
+
+        assert len(entries) == 1
+        assert entries[0].entry_type == EntryType.MAIN
+        assert entries[0].file_path == "src/index.js"
+        assert entries[0].description == "Default export in index file"
+        assert entries[0].line == 1
 
 
 class TestCalculateComplexity:
