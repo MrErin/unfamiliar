@@ -29,7 +29,6 @@ _PROVIDER_ENV_VARS: dict[str, str] = {
 }
 _GENERIC_ENV_VAR = "UNFAMILIAR_API_KEY"
 
-_BASE_DIR = Path.home() / ".unfamiliar"
 _CONFIG_FILENAME = "config.toml"
 _CAMPAIGNS_DIR = "campaigns"
 
@@ -67,13 +66,21 @@ class APIKeyError(Exception):
     """Raised when an API key cannot be resolved for the given provider."""
 
 
-def load_config(config_path: Path | None = None) -> UnfamiliarConfig:
+def load_config(
+    config_path: Path | None = None,
+    base_dir: Path | None = None,
+) -> UnfamiliarConfig:
     """Load configuration from TOML file.
 
     Creates the ~/.unfamiliar/ directory and a default config file if they
     don't exist. Returns defaults if the config file is missing or empty.
+
+    Args:
+        config_path: Explicit path to config file. Overrides base_dir.
+        base_dir: Base directory for unfamiliar data. Defaults to ~/.unfamiliar.
     """
-    path = config_path or (_BASE_DIR / _CONFIG_FILENAME)
+    _base = base_dir or (Path.home() / ".unfamiliar")
+    path = config_path or (_base / _CONFIG_FILENAME)
 
     if not path.parent.exists():
         path.parent.mkdir(parents=True, mode=0o700)
@@ -140,14 +147,22 @@ def resolve_api_key(provider: str, config: UnfamiliarConfig) -> str:
     )
 
 
-def get_campaign_dir(repo_path: Path) -> Path:
+def get_campaign_dir(
+    repo_path: Path,
+    base_dir: Path | None = None,
+) -> Path:
     """Return the campaign storage directory for a given repository.
 
     Format: ~/.unfamiliar/campaigns/<repo-name>-<hash>/
     Hash is first 6 characters of SHA-256 of the absolute repo path.
     Appends -1, -2, etc. on hash collision with a different repo path.
+
+    Args:
+        repo_path: Path to the repository.
+        base_dir: Base directory for unfamiliar data. Defaults to ~/.unfamiliar.
     """
-    campaigns_base = _BASE_DIR / _CAMPAIGNS_DIR
+    _base = base_dir or (Path.home() / ".unfamiliar")
+    campaigns_base = _base / _CAMPAIGNS_DIR
     campaigns_base.mkdir(parents=True, exist_ok=True)
 
     absolute_path = str(repo_path.resolve())

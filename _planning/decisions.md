@@ -135,3 +135,19 @@ Create new `{language}_adapter.py` file. If using tree-sitter, add shared utilit
 - Consider making security scanning opt-in or adding `--skip-security` flag
 - Add a note in README explicitly stating no data leaves the user's machine
 **Phase to address:** v1.0 polish/release phase (after MVP complete)
+
+---
+
+## 2026-03-07 — _BASE_DIR removed; config functions accept injectable base_dir
+**Context:** Phase 5.5 technical debt cleanup. `_BASE_DIR = Path.home() / ".unfamiliar"` was a module-level constant evaluated at import time, making `load_config()` and `get_campaign_dir()` untestable without patching `Path.home()`.
+**Decision:** Remove `_BASE_DIR`. Add `base_dir: Path | None = None` parameter to both functions. Default computed at call time: `Path.home() / ".unfamiliar"`.
+**Rationale:** Additive change — all existing callers pass no `base_dir` and get identical behavior. Tests can now pass `tmp_path` directly instead of monkeypatching module internals. Deferred the more structural split (Issue #4, extracting `campaign_storage.py`) to a future phase.
+**Impact:** `test_config.py` updated to use `base_dir=` param instead of `monkeypatch.setattr("unfamiliar.config._BASE_DIR", ...)`. No CLI changes needed.
+
+---
+
+## 2026-03-07 — Parser caching strategy for tree-sitter adapters
+**Context:** Phase 5.5 performance improvement. `Parser(language)` was re-created on every `parse_file()` call in JS and TS adapters.
+**Decision:** Cache parsers as instance attributes in `__init__()`. JS adapter caches one parser. TS adapter caches two (one for `.ts`, one for `.tsx` since they use different Language objects).
+**Rationale:** Tree-sitter `Parser` is stateless between `parse()` calls and safe to reuse. Instance-level caching (not module-level) keeps parsers tied to adapter lifecycle and avoids global state.
+**Impact:** No behavioral change. Reduces object allocation for large repositories.

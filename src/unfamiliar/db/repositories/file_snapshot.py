@@ -6,7 +6,7 @@ Supports upsert for re-analysis scenarios.
 
 from __future__ import annotations
 
-import contextlib
+import logging
 import sqlite3
 from datetime import datetime, timezone
 
@@ -14,6 +14,8 @@ from pydantic import TypeAdapter
 
 from unfamiliar.db.connection import DatabaseError
 from unfamiliar.models import FileSnapshot
+
+logger = logging.getLogger(__name__)
 
 # Type adapter for parsing database rows into models
 _snapshot_adapter = TypeAdapter(FileSnapshot)
@@ -147,8 +149,10 @@ def _row_to_snapshot(row: sqlite3.Row) -> FileSnapshot:
 
     last_analyzed = None
     if row["last_analyzed"]:
-        with contextlib.suppress(ValueError):
+        try:
             last_analyzed = datetime.fromisoformat(row["last_analyzed"])
+        except ValueError:
+            logger.warning("Could not parse last_analyzed: %r", row["last_analyzed"])
 
     return _snapshot_adapter.validate_python(
         {

@@ -9,7 +9,7 @@ from __future__ import annotations
 import logging
 import xml.etree.ElementTree as ET
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Literal
 
 from unfamiliar.analysis.models import TestInfo
 
@@ -97,7 +97,7 @@ def detect_tests(
     untested_files = all_source_files - set(source_to_tests.keys())
 
     # Tier 2: Check for coverage reports
-    tier: str = "basic"
+    tier: Literal["basic", "enhanced"] = "basic"
     coverage_xml = repo_path / "coverage.xml"
     coverage_db = repo_path / ".coverage"
 
@@ -118,7 +118,7 @@ def detect_tests(
         test_files=test_files,
         source_to_tests=source_to_tests,
         untested_files=untested_files,
-        tier=tier,  # type: ignore[arg-type]
+        tier=tier,
         coverage_summary=coverage_summary,
     )
 

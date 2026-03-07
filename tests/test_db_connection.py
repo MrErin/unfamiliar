@@ -155,12 +155,28 @@ class TestInitDatabase:
         assert version == "1.0"
 
     def test_idempotent_double_init(self, db_conn: sqlite3.Connection):
-        """Calling init_database twice on same connection raises no error."""
+        """Calling init_database twice leaves DB in valid state."""
         # First init already done by fixture
         init_database(db_conn)  # Second call should be safe
 
         version = get_schema_version(db_conn)
         assert version == "1.0"
+
+        # All tables still exist
+        cursor = db_conn.execute(
+            "SELECT name FROM sqlite_master WHERE type='table' ORDER BY name"
+        )
+        tables = {row[0] for row in cursor.fetchall()}
+        tables.discard("sqlite_sequence")
+        assert "campaign" in tables
+        assert "mission" in tables
+        assert "meta" in tables
+
+        # No duplicate meta entries
+        cursor = db_conn.execute(
+            "SELECT COUNT(*) FROM meta WHERE key = 'schema_version'"
+        )
+        assert cursor.fetchone()[0] == 1
 
     def test_meta_has_exactly_one_schema_version_row(self, db_conn: sqlite3.Connection):
         """After double-init, meta table has exactly one schema_version row."""

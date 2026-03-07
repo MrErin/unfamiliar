@@ -41,6 +41,9 @@ class JavaScriptAdapter:
     Supports both ES modules and CommonJS patterns.
     """
 
+    def __init__(self) -> None:
+        self._parser = Parser(_JS_LANGUAGE)
+
     def language_name(self) -> str:
         """Return the lowercase name of the language."""
         return "javascript"
@@ -68,8 +71,7 @@ class JavaScriptAdapter:
         line_count = content.count(b"\n") + 1 if content else 0
 
         try:
-            parser = Parser(_JS_LANGUAGE)
-            tree = parser.parse(content)
+            tree = self._parser.parse(content)
         except (ValueError, OSError) as e:
             logger.warning("Parse error in %s: %s", path_str, e)
             return ParsedFile(

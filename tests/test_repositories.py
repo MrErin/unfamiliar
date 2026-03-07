@@ -15,6 +15,7 @@ from unfamiliar.constants import (
     InvestigationCategory,
     MissionDifficulty,
     MissionStatus,
+    Theme,
 )
 from unfamiliar.models import (
     Briefing,
@@ -774,3 +775,367 @@ class TestFileSnapshotRepository:
         # Exact 1 row for same (campaign_id, file_path)
         assert len(results) == 1
         assert results[0].file_hash == "new_hash"
+
+
+# =============================================================================
+# GAP-005: MissionRepository.get_missions_for_module
+# =============================================================================
+
+
+class TestMissionRepositoryGetMissionsForModule:
+    """Tests for MissionRepository.get_missions_for_module()."""
+
+    def test_returns_linked_mission_ids(
+        self, sample_campaign: Campaign, all_repos: sqlite3.Connection
+    ):
+        """get_missions_for_module returns IDs of missions linked to a module."""
+        module = Module(
+            campaign_id=sample_campaign.id,
+            name="core",
+            path="src/core.py",
+            description="Core module",
+        )
+        created_module = all_repos.module_repo.create(module)
+
+        missions = [
+            Mission(
+                campaign_id=sample_campaign.id,
+                title=f"Mission {i}",
+                title_plain=f"Mission {i}",
+                description="",
+                category=InvestigationCategory.ARCHITECTURE,
+                difficulty=MissionDifficulty.QUICK,
+                time_estimate_minutes=15,
+                completion_condition="",
+            )
+            for i in range(2)
+        ]
+        created_missions = all_repos.mission_repo.create_many(missions)
+
+        links = [
+            ModuleMissionLink(
+                module_id=created_module.id,
+                mission_id=m.id,
+                is_primary=True,
+            )
+            for m in created_missions
+        ]
+        all_repos.mission_repo.link_modules(created_missions[0].id, [links[0]])
+        all_repos.mission_repo.link_modules(created_missions[1].id, [links[1]])
+
+        result = all_repos.mission_repo.get_missions_for_module(created_module.id)
+
+        assert len(result) == 2
+        assert created_missions[0].id in result
+        assert created_missions[1].id in result
+
+    def test_returns_empty_for_unlinked_module(
+        self, sample_campaign: Campaign, all_repos: sqlite3.Connection
+    ):
+        """get_missions_for_module returns empty list for module with no links."""
+        module = Module(
+            campaign_id=sample_campaign.id,
+            name="orphan",
+            path="src/orphan.py",
+            description="No missions",
+        )
+        created_module = all_repos.module_repo.create(module)
+
+        result = all_repos.mission_repo.get_missions_for_module(created_module.id)
+
+        assert result == []
+
+
+# =============================================================================
+# GAP-006: FileSnapshotRepository.get_by_path
+# =============================================================================
+
+
+class TestFileSnapshotGetByPath:
+    """Tests for FileSnapshotRepository.get_by_path()."""
+
+    def test_returns_correct_snapshot(
+        self, sample_campaign: Campaign, all_repos: sqlite3.Connection
+    ):
+        """get_by_path returns the snapshot matching campaign and path."""
+        snapshots = [
+            FileSnapshot(
+                campaign_id=sample_campaign.id,
+                file_path="src/main.py",
+                file_hash="abc123",
+                last_analyzed=datetime.now(),
+            ),
+            FileSnapshot(
+                campaign_id=sample_campaign.id,
+                file_path="src/utils.py",
+                file_hash="def456",
+                last_analyzed=datetime.now(),
+            ),
+        ]
+        all_repos.file_snapshot_repo.create_many(snapshots)
+
+        result = all_repos.file_snapshot_repo.get_by_path(
+            sample_campaign.id, "src/main.py"
+        )
+
+        assert result is not None
+        assert result.file_path == "src/main.py"
+        assert result.file_hash == "abc123"
+        assert result.campaign_id == sample_campaign.id
+
+    def test_returns_none_for_nonexistent_path(
+        self, sample_campaign: Campaign, all_repos: sqlite3.Connection
+    ):
+        """get_by_path returns None when no snapshot matches."""
+        result = all_repos.file_snapshot_repo.get_by_path(
+            sample_campaign.id, "nonexistent.py"
+        )
+
+        assert result is None
+
+    def test_returns_correct_campaign_snapshot(
+        self, all_repos: sqlite3.Connection
+    ):
+        """get_by_path scopes correctly to campaign_id."""
+        # Create two campaigns
+        campaign_a = all_repos.campaign_repo.create(
+            Campaign(repo_path="/tmp/repo_a")
+        )
+        campaign_b = all_repos.campaign_repo.create(
+            Campaign(repo_path="/tmp/repo_b")
+        )
+
+        # Same path in different campaigns
+        all_repos.file_snapshot_repo.create_many([
+            FileSnapshot(
+                campaign_id=campaign_a.id,
+                file_path="src/main.py",
+                file_hash="hash_a",
+                last_analyzed=datetime.now(),
+            ),
+        ])
+        all_repos.file_snapshot_repo.create_many([
+            FileSnapshot(
+                campaign_id=campaign_b.id,
+                file_path="src/main.py",
+                file_hash="hash_b",
+                last_analyzed=datetime.now(),
+            ),
+        ])
+
+        result_a = all_repos.file_snapshot_repo.get_by_path(
+            campaign_a.id, "src/main.py"
+        )
+        result_b = all_repos.file_snapshot_repo.get_by_path(
+            campaign_b.id, "src/main.py"
+        )
+
+        assert result_a.file_hash == "hash_a"
+        assert result_b.file_hash == "hash_b"
+
+
+# =============================================================================
+# GAP-004: CampaignRepository.update() and ModuleRepository.update()
+# =============================================================================
+
+
+class TestCampaignRepositoryGenericUpdate:
+    """Tests for CampaignRepository.update() (generic full-record update)."""
+
+    def test_update_changes_fields(self, all_repos: sqlite3.Connection):
+        """update() persists changed fields."""
+        campaign = Campaign(repo_path="/tmp/test")
+        created = all_repos.campaign_repo.create(campaign)
+
+        created.status = CampaignStatus.ACTIVE
+        created.theme = Theme.FILM_NOIR
+        all_repos.campaign_repo.update(created)
+
+        result = all_repos.campaign_repo.get(created.id)
+        assert result.status == CampaignStatus.ACTIVE
+        assert result.theme == Theme.FILM_NOIR
+
+    def test_update_preserves_unchanged_fields(self, all_repos: sqlite3.Connection):
+        """update() does not alter fields that weren't changed."""
+        campaign = Campaign(repo_path="/tmp/test_preserve")
+        created = all_repos.campaign_repo.create(campaign)
+        original_repo_path = created.repo_path
+
+        created.status = CampaignStatus.CLOSED
+        all_repos.campaign_repo.update(created)
+
+        result = all_repos.campaign_repo.get(created.id)
+        assert result.repo_path == original_repo_path
+
+    def test_update_changes_updated_at(self, all_repos: sqlite3.Connection):
+        """update() advances the updated_at timestamp."""
+        campaign = Campaign(repo_path="/tmp/test_ts")
+        created = all_repos.campaign_repo.create(campaign)
+        original_updated = created.updated_at
+
+        created.status = CampaignStatus.ACTIVE
+        all_repos.campaign_repo.update(created)
+
+        result = all_repos.campaign_repo.get(created.id)
+        assert result.updated_at >= original_updated
+
+
+class TestModuleRepositoryUpdate:
+    """Tests for ModuleRepository.update()."""
+
+    def test_update_changes_category_relevance(
+        self, sample_campaign: Campaign, all_repos: sqlite3.Connection
+    ):
+        """update() persists category_relevance changes."""
+        module = Module(
+            campaign_id=sample_campaign.id,
+            name="core",
+            path="core.py",
+            description="Core module",
+            category_relevance=[],
+        )
+        created = all_repos.module_repo.create(module)
+
+        created.category_relevance = [
+            InvestigationCategory.ARCHITECTURE,
+            InvestigationCategory.TESTING,
+        ]
+        all_repos.module_repo.update(created)
+
+        result = all_repos.module_repo.get_by_path(sample_campaign.id, "core.py")
+        assert result is not None
+        assert InvestigationCategory.ARCHITECTURE in result.category_relevance
+        assert InvestigationCategory.TESTING in result.category_relevance
+
+    def test_update_preserves_unchanged_fields(
+        self, sample_campaign: Campaign, all_repos: sqlite3.Connection
+    ):
+        """update() does not alter fields that weren't changed."""
+        module = Module(
+            campaign_id=sample_campaign.id,
+            name="stable",
+            path="stable.py",
+            description="Original desc",
+        )
+        created = all_repos.module_repo.create(module)
+
+        created.file_count = 42
+        all_repos.module_repo.update(created)
+
+        result = all_repos.module_repo.get_by_path(sample_campaign.id, "stable.py")
+        assert result.name == "stable"
+        assert result.description == "Original desc"
+        assert result.file_count == 42
+
+
+# =============================================================================
+# GAP-007: ChainRepository CRUD gaps
+# =============================================================================
+
+
+class TestChainRepositoryCrudGaps:
+    """Tests for ChainRepository.create_many(), get(), get_by_campaign()."""
+
+    def test_create_many_returns_all_with_ids(
+        self, sample_campaign: Campaign, all_repos: sqlite3.Connection
+    ):
+        """create_many returns all chains with IDs set."""
+        chains = [
+            MissionChain(
+                campaign_id=sample_campaign.id,
+                name=f"Chain {i}",
+                name_plain=f"Chain {i}",
+                description=f"Description {i}",
+                category=InvestigationCategory.ARCHITECTURE,
+                sort_order=i,
+            )
+            for i in range(3)
+        ]
+        results = all_repos.chain_repo.create_many(chains)
+
+        assert len(results) == 3
+        for chain in results:
+            assert chain.id is not None
+            assert chain.id > 0
+            assert chain.campaign_id == sample_campaign.id
+
+    def test_create_many_preserves_fields(
+        self, sample_campaign: Campaign, all_repos: sqlite3.Connection
+    ):
+        """create_many preserves all input fields."""
+        chains = [
+            MissionChain(
+                campaign_id=sample_campaign.id,
+                name="Alpha Path",
+                name_plain="Alpha Path",
+                description="First path",
+                category=InvestigationCategory.TESTING,
+                sort_order=0,
+            ),
+        ]
+        results = all_repos.chain_repo.create_many(chains)
+
+        assert results[0].name == "Alpha Path"
+        assert results[0].name_plain == "Alpha Path"
+        assert results[0].description == "First path"
+        assert results[0].category == InvestigationCategory.TESTING
+        assert results[0].sort_order == 0
+
+    def test_get_returns_chain_by_id(
+        self, sample_campaign: Campaign, all_repos: sqlite3.Connection
+    ):
+        """get() returns the correct chain by ID."""
+        chain = MissionChain(
+            campaign_id=sample_campaign.id,
+            name="Target",
+            name_plain="Target",
+            description="Find me",
+            category=InvestigationCategory.ARCHITECTURE,
+        )
+        created = all_repos.chain_repo.create(chain)
+
+        result = all_repos.chain_repo.get(created.id)
+
+        assert result is not None
+        assert result.id == created.id
+        assert result.name == "Target"
+        assert result.description == "Find me"
+        assert result.campaign_id == sample_campaign.id
+
+    def test_get_returns_none_for_nonexistent(
+        self, all_repos: sqlite3.Connection
+    ):
+        """get() returns None for nonexistent ID."""
+        result = all_repos.chain_repo.get(999)
+        assert result is None
+
+    def test_get_by_campaign_returns_ordered(
+        self, sample_campaign: Campaign, all_repos: sqlite3.Connection
+    ):
+        """get_by_campaign returns chains ordered by sort_order."""
+        chains = [
+            MissionChain(
+                campaign_id=sample_campaign.id,
+                name=f"Chain {i}",
+                name_plain=f"Chain {i}",
+                description="",
+                category=InvestigationCategory.ARCHITECTURE,
+                sort_order=2 - i,  # Reverse order to test sorting
+            )
+            for i in range(3)
+        ]
+        all_repos.chain_repo.create_many(chains)
+
+        results = all_repos.chain_repo.get_by_campaign(sample_campaign.id)
+
+        assert len(results) == 3
+        # Should be sorted by sort_order ascending
+        assert results[0].sort_order <= results[1].sort_order
+        assert results[1].sort_order <= results[2].sort_order
+
+    def test_get_by_campaign_empty(
+        self, sample_campaign: Campaign, all_repos: sqlite3.Connection
+    ):
+        """get_by_campaign returns empty list when no chains exist."""
+        results = all_repos.chain_repo.get_by_campaign(sample_campaign.id)
+        assert results == []

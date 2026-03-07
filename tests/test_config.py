@@ -7,9 +7,6 @@ Uses tmp_path for config files, monkeypatch for env vars and home directory.
 
 from __future__ import annotations
 
-import hashlib
-import os
-import stat
 import sys
 from pathlib import Path
 
@@ -174,18 +171,14 @@ class TestResolveApiKey:
 class TestGetCampaignDir:
     """Tests for get_campaign_dir function."""
 
-    def test_returns_path_with_repo_name_and_hash(self, tmp_path: Path, monkeypatch):
+    def test_returns_path_with_repo_name_and_hash(self, tmp_path: Path):
         """Campaign dir has format <repo_name>-<hash>."""
-        # Patch _BASE_DIR to use tmp_path
-        monkeypatch.setattr(
-            "unfamiliar.config._BASE_DIR",
-            tmp_path / ".unfamiliar",
-        )
+        base_dir = tmp_path / ".unfamiliar"
 
         repo_path = tmp_path / "myproject"
         repo_path.mkdir()
 
-        result = get_campaign_dir(repo_path)
+        result = get_campaign_dir(repo_path, base_dir=base_dir)
 
         assert result.parent.name == "campaigns"
         assert result.name.startswith("myproject-")
@@ -193,72 +186,59 @@ class TestGetCampaignDir:
         parts = result.name.split("-")
         assert len(parts[-1]) == 6
 
-    def test_hash_is_deterministic(self, tmp_path: Path, monkeypatch):
+    def test_hash_is_deterministic(self, tmp_path: Path):
         """Same repo path always produces same hash."""
-        monkeypatch.setattr(
-            "unfamiliar.config._BASE_DIR",
-            tmp_path / ".unfamiliar",
-        )
+        base_dir = tmp_path / ".unfamiliar"
 
         repo_path = tmp_path / "myproject"
         repo_path.mkdir()
 
-        result1 = get_campaign_dir(repo_path)
-        result2 = get_campaign_dir(repo_path)
+        result1 = get_campaign_dir(repo_path, base_dir=base_dir)
+        result2 = get_campaign_dir(repo_path, base_dir=base_dir)
 
         assert result1 == result2
 
-    def test_hash_matches_expected_value(self, tmp_path: Path, monkeypatch):
-        """Hash is first 6 chars of SHA-256 of absolute path."""
-        monkeypatch.setattr(
-            "unfamiliar.config._BASE_DIR",
-            tmp_path / ".unfamiliar",
-        )
+    def test_different_repos_produce_different_dirs(self, tmp_path: Path):
+        """Different repo paths produce different campaign directories."""
+        base_dir = tmp_path / ".unfamiliar"
 
-        repo_path = tmp_path / "myproject"
-        repo_path.mkdir()
+        repo_a = tmp_path / "project_a"
+        repo_a.mkdir()
+        repo_b = tmp_path / "project_b"
+        repo_b.mkdir()
 
-        result = get_campaign_dir(repo_path)
+        result_a = get_campaign_dir(repo_a, base_dir=base_dir)
+        result_b = get_campaign_dir(repo_b, base_dir=base_dir)
 
-        # Compute expected hash
-        absolute_path = str(repo_path.resolve())
-        expected_hash = hashlib.sha256(absolute_path.encode()).hexdigest()[:6]
+        assert result_a != result_b
 
-        assert expected_hash in result.name
-
-    def test_creates_campaigns_directory(self, tmp_path: Path, monkeypatch):
+    def test_creates_campaigns_directory(self, tmp_path: Path):
         """Campaigns directory is created if it doesn't exist."""
         base_dir = tmp_path / ".unfamiliar"
-        monkeypatch.setattr("unfamiliar.config._BASE_DIR", base_dir)
 
         repo_path = tmp_path / "myproject"
         repo_path.mkdir()
 
-        result = get_campaign_dir(repo_path)
+        get_campaign_dir(repo_path, base_dir=base_dir)
 
         assert (base_dir / "campaigns").exists()
 
-    def test_reuses_existing_dir_with_matching_marker(
-        self, tmp_path: Path, monkeypatch
-    ):
+    def test_reuses_existing_dir_with_matching_marker(self, tmp_path: Path):
         """Existing dir with matching .repo_path marker is reused."""
-        monkeypatch.setattr(
-            "unfamiliar.config._BASE_DIR",
-            tmp_path / ".unfamiliar",
-        )
+        base_dir = tmp_path / ".unfamiliar"
 
         repo_path = tmp_path / "myproject"
         repo_path.mkdir()
 
         # First call creates the dir
-        result1 = get_campaign_dir(repo_path)
+        result1 = get_campaign_dir(repo_path, base_dir=base_dir)
 
         # Create marker file
         result1.mkdir(parents=True, exist_ok=True)
         (result1 / ".repo_path").write_text(str(repo_path.resolve()))
 
         # Second call should return same dir
-        result2 = get_campaign_dir(repo_path)
+        result2 = get_campaign_dir(repo_path, base_dir=base_dir)
 
         assert result1 == result2
 

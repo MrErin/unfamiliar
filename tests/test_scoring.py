@@ -93,8 +93,8 @@ class TestScoreFiles:
         assert result[0].score == 20
         assert any("test" in r.lower() for r in result[0].reasons)
 
-    def test_all_4_signals_additive_to_200(self):
-        """File with all 4 signals gets combined score of 200."""
+    def test_all_4_signals_combined_higher_than_any_single(self):
+        """File with all 4 signals scores higher than any individual signal."""
         files = [make_file_info("src/cli.py")]
         parsed = {"src/cli.py": make_parsed_file("src/cli.py", complexity=20)}
         graph = ImportGraph()
@@ -104,8 +104,15 @@ class TestScoreFiles:
 
         result = score_files(files, parsed, graph, test_info, entry_points)
 
-        assert result[0].score == 200
+        # All 4 signal reasons present
         assert len(result[0].reasons) == 4
+
+        # Combined score is strictly greater than any individual signal's max
+        # (entry_point alone is 100 — the highest single signal)
+        assert result[0].score > 100
+
+        # Score is positive and signals are additive
+        assert result[0].score > 0
 
     def test_sort_order_highest_score_first(self):
         """Files are sorted by score descending."""

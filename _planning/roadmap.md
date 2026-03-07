@@ -11,7 +11,8 @@ Created: 2026-03-02
 - [x] Phase 2: Data layer — schema and models
 - [x] Phase 3: Static analysis — core infrastructure and Python adapter
 - [x] Phase 4: Static analysis — TypeScript/JavaScript adapters and security
-- [ ] Phase 5: Tests for phases 2–4 (data layer and static analysis)
+- [x] Phase 5: Tests for phases 2–4 (data layer and static analysis)
+- [x] Phase 5.5: Technical debt & test gaps — quick reset
 - [ ] Phase 6: LLM integration — provider abstraction and briefing generation
 - [ ] Phase 7: LLM integration — mission generation, validation, and checkpointing
 - [ ] Phase 8: Tests for phases 6–7 (LLM pipeline)
@@ -41,6 +42,8 @@ This project has significant breadth — static analysis across three languages,
 
 ```
 Phase 1 → Phase 2 → Phase 3 → Phase 4 → Phase 5 (tests)
+                                              ↓
+                                         Phase 5.5 (debt + test gaps)
                                               ↓
 Phase 6 → Phase 7 → Phase 8 (tests)
                          ↓

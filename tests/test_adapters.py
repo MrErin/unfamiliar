@@ -846,3 +846,86 @@ class TestAdapterEdgeCases:
         # Line count may vary based on how line endings are counted
         # But should be at least 3 lines
         assert result.line_count == 4
+
+
+# =============================================================================
+# PythonAdapter._detect_app_type Tests (GAP-003)
+# =============================================================================
+
+
+class TestPythonAdapterDetectAppType:
+    """Tests for PythonAdapter entry point detection via _detect_app_type."""
+
+    def test_flask_app_detected(self):
+        """Flask(__name__) is detected as API_ROUTE entry point."""
+        adapter = PythonAdapter()
+        content = b"from flask import Flask\napp = Flask(__name__)\n"
+        result = adapter.parse_file(Path("server.py"), content)
+
+        assert len(result.entry_points) >= 1
+        flask_eps = [
+            ep for ep in result.entry_points if ep.entry_type == EntryType.API_ROUTE
+        ]
+        assert len(flask_eps) == 1
+        assert "app" in flask_eps[0].description.lower()
+
+    def test_fastapi_app_detected(self):
+        """FastAPI() is detected as API_ROUTE entry point."""
+        adapter = PythonAdapter()
+        content = b"from fastapi import FastAPI\napp = FastAPI()\n"
+        result = adapter.parse_file(Path("main.py"), content)
+
+        api_eps = [
+            ep for ep in result.entry_points if ep.entry_type == EntryType.API_ROUTE
+        ]
+        assert len(api_eps) == 1
+
+    def test_typer_app_detected(self):
+        """typer.Typer() is detected as CLI entry point."""
+        adapter = PythonAdapter()
+        content = b"import typer\napp = typer.Typer()\n"
+        result = adapter.parse_file(Path("cli.py"), content)
+
+        cli_eps = [
+            ep for ep in result.entry_points if ep.entry_type == EntryType.CLI
+        ]
+        assert len(cli_eps) == 1
+
+    def test_django_urlpatterns_not_detected_as_app(self):
+        """Plain assignment (not a recognized constructor) returns no app entry."""
+        adapter = PythonAdapter()
+        content = b"urlpatterns = [path('/', views.index)]\n"
+        result = adapter.parse_file(Path("urls.py"), content)
+
+        # urlpatterns is not detected via _detect_app_type (it's an assignment
+        # to a list, not a recognized constructor call)
+        app_eps = [
+            ep
+            for ep in result.entry_points
+            if ep.entry_type in (EntryType.API_ROUTE, EntryType.CLI)
+        ]
+        assert len(app_eps) == 0
+
+    def test_no_app_type_for_plain_python(self):
+        """Plain Python with no app patterns produces no app entry points."""
+        adapter = PythonAdapter()
+        content = b"def add(a, b):\n    return a + b\n"
+        result = adapter.parse_file(Path("utils.py"), content)
+
+        app_eps = [
+            ep
+            for ep in result.entry_points
+            if ep.entry_type in (EntryType.API_ROUTE, EntryType.CLI)
+        ]
+        assert len(app_eps) == 0
+
+    def test_flask_with_attribute_access_detected(self):
+        """flask.Flask(__name__) via attribute access is detected."""
+        adapter = PythonAdapter()
+        content = b"import flask\napp = flask.Flask(__name__)\n"
+        result = adapter.parse_file(Path("app.py"), content)
+
+        api_eps = [
+            ep for ep in result.entry_points if ep.entry_type == EntryType.API_ROUTE
+        ]
+        assert len(api_eps) == 1

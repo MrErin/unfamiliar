@@ -1,14 +1,36 @@
 # Project State
 
 ## Current Phase
-Phase: 5
-Status: review
-Last Updated: 2026-03-03
+Phase: 5.5
+Status: complete
+Last Updated: 2026-03-07
 
 ## Requirements Location
 `_planning/requirements.md`
 
 ## Session Log
+### 2026-03-07 (Build Session — Phase 5.5)
+- Completed: Phase 5.5 — technical debt and test gap reset (13 tasks)
+- **Tech debt fixed:**
+  - Issue 10: Fixed `tier` type annotation → `Literal["basic", "enhanced"]`, removed `# type: ignore`
+  - Issue 12: Replaced `contextlib.suppress(ValueError)` with logged warning in `file_snapshot.py`
+  - Issue 13: Cached `Parser()` at instance level in JS and TS adapters (`__init__` constructors)
+  - Issue 2: Removed `_BASE_DIR` module-level constant; `load_config()` and `get_campaign_dir()` accept injectable `base_dir` param
+- **Test smells fixed:**
+  - SMELL-001: Added structural assertions to `test_idempotent_double_init` (tables intact, no duplicate meta rows)
+  - SMELL-002: Replaced mirror test `test_all_4_signals_additive_to_200` with behavioral `test_all_4_signals_combined_higher_than_any_single`
+  - SMELL-004: Replaced tautological hash test with behavioral `test_different_repos_produce_different_dirs`
+- **Test gaps filled:**
+  - GAP-003: Added 6 tests for `PythonAdapter._detect_app_type` (Flask, FastAPI, Typer, attribute access, Django non-match, plain code)
+  - GAP-004: Added 5 tests for `CampaignRepository.update()` and `ModuleRepository.update()` (field changes, preservation, timestamps)
+  - GAP-005: Added 2 tests for `MissionRepository.get_missions_for_module()` (linked missions, empty case)
+  - GAP-006: Added 3 tests for `FileSnapshotRepository.get_by_path()` (found, not found, cross-campaign scoping)
+  - GAP-007: Added 6 tests for `ChainRepository` gaps: `create_many()`, `get()`, `get_by_campaign()` (with field assertions, ordering, empty case)
+- Updated: `test_config.py` tests now use injectable `base_dir` param instead of patching `_BASE_DIR`
+- Linting: All modified source and test files pass ruff (pre-existing TC003 issues in 2 test files noted, not introduced)
+- Artifacts: plan.md, ua_testing.md, user_feedback.md, phase_summary.md created
+- Status: Complete. Ready for Phase 6.
+
 ### 2026-03-03 (Review Session — Phase 5)
 - Fixed: `connection.py` chmod bug — `Path("")` from `:memory:` DB resolved to cwd, stripping execute bit
 - Fixed: `test_scoring.py` — entry_points type mismatch (EntryPoint objects vs list[dict]), missing token_budget arg, sort order test wiring
