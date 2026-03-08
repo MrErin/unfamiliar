@@ -1,0 +1,187 @@
+"""Retry utilities for LLM API calls.
+
+Provides exponential backoff retry logic for transient errors while
+immediately failing on authentication errors.
+"""
+
+from __future__ import annotations
+
+import logging
+import random
+import time
+from typing import TYPE_CHECKING, TypeVar
+
+from unfamiliar.llm.exceptions import AuthenticationError
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
+
+logger = logging.getLogger(__name__)
+
+T = TypeVar("T")
+
+# HTTP status codes that indicate transient errors (should retry)
+_TRANSIENT_STATUS_CODES = {429, 500, 502, 503, 504}
+
+# HTTP status codes that indicate auth errors (immediate fail)
+_AUTH_STATUS_CODES = {401, 403}
+
+# Default retry configuration
+_DEFAULT_MAX_ATTEMPTS = 5
+_DEFAULT_BASE_DELAY = 1.0
+
+
+def with_llm_retry(
+    fn: Callable[..., T],
+    *args: object,
+    max_attempts: int = _DEFAULT_MAX_ATTEMPTS,
+    base_delay: float = _DEFAULT_BASE_DELAY,
+    **kwargs: object,
+) -> T:
+    """Execute a function with exponential backoff retry on transient LLM errors.
+
+    Args:
+        fn: The function to call (typically an LLM chain's .invoke()).
+        *args: Positional arguments to pass to fn.
+        max_attempts: Maximum number of attempts (1 = no retries).
+        base_delay: Base delay in seconds for exponential backoff.
+        **kwargs: Keyword arguments to pass to fn.
+
+    Returns:
+        The return value of fn on success.
+
+    Raises:
+        AuthenticationError: Immediately on 401/403 errors (no retry).
+        Exception: The last exception after max_attempts exhausted.
+    """
+    last_error: Exception | None = None
+
+    for attempt in range(1, max_attempts + 1):
+        try:
+            return fn(*args, **kwargs)
+        except Exception as exc:
+            last_error = exc
+
+            # Check for authentication errors - fail immediately
+            if _is_auth_error(exc):
+                logger.error(
+                    "Authentication failed for LLM call. Check your API key."
+                )
+                raise AuthenticationError(
+                    "LLM API authentication failed. Check your API key configuration."
+                ) from exc
+
+            # Check if this is a transient error worth retrying
+            if not _is_transient_error(exc):
+                logger.error(
+                    "Non-transient error in LLM call (attempt %d/%d): %s",
+                    attempt,
+                    max_attempts,
+                    exc,
+                )
+                raise
+
+            # Log retry attempt
+            if attempt < max_attempts:
+                delay = _calculate_delay(attempt, base_delay)
+                logger.warning(
+                    "Transient error in LLM call (attempt %d/%d). "
+                    "Retrying in %.2fs: %s",
+                    attempt,
+                    max_attempts,
+                    delay,
+                    exc,
+                )
+                time.sleep(delay)
+            else:
+                logger.error(
+                    "LLM call failed after %d attempts: %s",
+                    max_attempts,
+                    exc,
+                )
+
+    # Should never reach here, but satisfy type checker
+    if last_error is not None:
+        raise last_error
+    raise RuntimeError("Unexpected state: no error recorded")
+
+
+def _is_auth_error(exc: Exception) -> bool:
+    """Check if an exception indicates an authentication failure."""
+    # Check for HTTP status code in various exception types
+    status_code = _extract_status_code(exc)
+    if status_code is not None:
+        return status_code in _AUTH_STATUS_CODES
+
+    # Check for common auth error message patterns
+    error_str = str(exc).lower()
+    auth_patterns = ["unauthorized", "forbidden", "invalid api key", "api key"]
+    return any(pattern in error_str for pattern in auth_patterns)
+
+
+def _is_transient_error(exc: Exception) -> bool:
+    """Check if an exception indicates a transient error worth retrying."""
+    # Check for HTTP status code
+    status_code = _extract_status_code(exc)
+    if status_code is not None:
+        return status_code in _TRANSIENT_STATUS_CODES
+
+    # Check for connection-related errors
+    error_type = type(exc).__name__.lower()
+    connection_patterns = [
+        "connectionerror",
+        "timeout",
+        "network",
+        "connecttimeout",
+        "readtimeout",
+    ]
+    if any(pattern in error_type for pattern in connection_patterns):
+        return True
+
+    # Check for rate limiting or overload in message
+    error_str = str(exc).lower()
+    transient_patterns = [
+        "rate limit",
+        "overloaded",
+        "too many requests",
+        "temporarily unavailable",
+        "service unavailable",
+    ]
+    return any(pattern in error_str for pattern in transient_patterns)
+
+
+def _extract_status_code(exc: Exception) -> int | None:
+    """Extract HTTP status code from various exception types."""
+    # LangChain/LangGraph exceptions may have status_code attribute
+    if hasattr(exc, "status_code"):
+        return exc.status_code  # type: ignore[no-any-return]
+
+    # HTTPx/httpcore exceptions
+    if hasattr(exc, "response") and hasattr(exc.response, "status_code"):
+        return exc.response.status_code  # type: ignore[no-any-return]
+
+    # Some exceptions store it in .code
+    if hasattr(exc, "code"):
+        try:
+            return int(exc.code)  # type: ignore[arg-type]
+        except (TypeError, ValueError):
+            pass
+
+    return None
+
+
+def _calculate_delay(attempt: int, base_delay: float) -> float:
+    """Calculate delay with exponential backoff and jitter.
+
+    Formula: base_delay * 2^(attempt-1) + random(0, 1)
+
+    Args:
+        attempt: Current attempt number (1-indexed).
+        base_delay: Base delay in seconds.
+
+    Returns:
+        Delay in seconds before the next attempt.
+    """
+    exponential_delay = base_delay * (2 ** (attempt - 1))
+    jitter = random.random()  # 0.0 to 1.0 seconds
+    return exponential_delay + jitter

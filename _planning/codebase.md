@@ -55,10 +55,20 @@ unfamiliar/
 │   │   │   ├── import_graph.py  # build_import_graph, get_hub_files
 │   │   │   └── clustering.py    # detect_modules via label propagation
 │   │   └── security/        # Secret detection, CVE scanning (Phase 4)
-│   ├── llm/                 # LLM integration
-│   │   ├── providers/       # Provider abstraction (Anthropic, GLM)
+│   ├── llm/                 # LLM integration (Phase 6)
+│   │   ├── __init__.py      # Public API exports
+│   │   ├── exceptions.py    # Exception hierarchy (LLMError, ProviderError, etc.)
+│   │   ├── retry.py         # Exponential backoff retry utilities
+│   │   ├── context.py       # AnalysisResult → LLM context transformer
+│   │   ├── providers/       # Provider abstraction
+│   │   │   ├── __init__.py  # create_chat_model export
+│   │   │   └── factory.py   # create_chat_model() for Anthropic, GLM
 │   │   ├── briefing/        # Codebase briefing generation
-│   │   └── missions/        # Mission generation and validation
+│   │   │   ├── __init__.py  # generate_briefing, BriefingResult exports
+│   │   │   ├── schemas.py   # BriefingResponse, ModuleDescription
+│   │   │   ├── prompts.py   # BRIEFING_PROMPT template
+│   │   │   └── generator.py # generate_briefing() orchestrator
+│   │   └── missions/        # Mission generation and validation (Phase 7)
 │   ├── campaign/            # Campaign lifecycle orchestration
 │   ├── tui/                 # Textual TUI application
 │   │   ├── screens/         # Screen definitions
@@ -81,6 +91,7 @@ unfamiliar/
 | `db/schema.py` | Complete DDL for 11 tables with indexes. Schema version "1.0". |
 | `analysis/__init__.py` | `analyze_repository()`, `AnalysisResult`, `AnalysisError` entry points. |
 | `analysis/adapters/__init__.py` | `create_default_registry()`, `PythonAdapter` for parsing. |
+| `llm/__init__.py` | `create_chat_model()`, `generate_briefing()`, exceptions for LLM layer. |
 
 ## CLI Commands
 
@@ -146,7 +157,7 @@ Core entities implemented in Phase 2:
 ## Dependencies
 
 ### Runtime
-- langchain-core, langchain-anthropic, langgraph
+- langchain, langchain-core, langchain-anthropic, langchain-community, langgraph
 - textual, typer[all]
 - pydantic, pydantic-settings
 - tree-sitter, detect-secrets, pip-audit
@@ -218,4 +229,70 @@ Scoring criteria (additive):
 | High centrality | +50 | in-degree >= 3 (hub file) |
 | High complexity | +30 | Cyclomatic complexity >= 15 |
 | Test file | +20 | Matches test naming convention |
+
+## LLM Integration Layer (Phase 6)
+
+### Entry Point
+
+```python
+from unfamiliar.llm import create_chat_model, generate_briefing, BriefingResult
+from unfamiliar.config import load_config
+
+config = load_config()
+model = create_chat_model(config)
+result = generate_briefing(analysis_result, model)
+```
+
+### Provider Factory
+
+`create_chat_model(config)` creates LangChain chat models:
+- **Anthropic**: Uses `init_chat_model()` with `claude-sonnet-4-5-20250929`
+- **GLM (Zhipu)**: Uses `ChatZhipuAI` from langchain-community with `glm-4`
+- Default settings: temperature=0.2, max_tokens=4096, max_retries=2
+
+### Context Builder
+
+`build_briefing_context(analysis, token_budget)` transforms AnalysisResult into LLM-ready text:
+- **Repository Overview**: Languages, file count, repo path
+- **Entry Points**: Grouped by file with line numbers
+- **Module Structure**: Detected clusters with category hints
+- **Import Graph**: Hub files and edge counts
+- **Test Coverage**: Test files and coverage data
+- **Security Findings**: Secrets and vulnerabilities
+- **Key File Contents**: High-priority files within token budget
+
+### Briefing Generation
+
+`generate_briefing(analysis, model, token_budget)` produces structured output:
+- Single LLM call via `.with_structured_output(BriefingResponse)`
+- Retry handling with exponential backoff for transient errors
+- Immediate fail on authentication errors
+
+### Exception Hierarchy
+
+```
+LLMError (base)
+├── ProviderError        — Unknown provider, missing API key
+├── AuthenticationError  — 401/403 from provider
+├── BriefingGenerationError — Generation failed after retries
+└── TokenBudgetExceededError — Context too large (future)
+```
+
+### LLM Package Structure
+
+```
+llm/
+├── __init__.py           # Public API exports
+├── exceptions.py         # Exception hierarchy
+├── retry.py              # with_llm_retry() exponential backoff
+├── context.py            # build_briefing_context()
+├── providers/
+│   ├── __init__.py       # create_chat_model export
+│   └── factory.py        # create_chat_model() implementation
+└── briefing/
+    ├── __init__.py       # generate_briefing, BriefingResult exports
+    ├── schemas.py        # BriefingResponse, ModuleDescription
+    ├── prompts.py        # BRIEFING_PROMPT template
+    └── generator.py      # generate_briefing() implementation
+```
 

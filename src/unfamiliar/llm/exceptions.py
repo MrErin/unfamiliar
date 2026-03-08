@@ -1,0 +1,55 @@
+"""Exception hierarchy for LLM integration errors.
+
+All LLM-related errors inherit from LLMError for easy catching.
+Each exception includes actionable context in the message.
+"""
+
+
+class LLMError(Exception):
+    """Base exception for all LLM-related errors."""
+
+    pass
+
+
+class ProviderError(LLMError):
+    """Raised when a provider cannot be initialized or is unknown.
+
+    Common causes:
+    - Unknown provider name in config
+    - Missing API key for the provider
+    - Provider package not installed
+    """
+
+    pass
+
+
+class AuthenticationError(LLMError):
+    """Raised when the LLM provider returns a 401 or 403 error.
+
+    This indicates an invalid or expired API key. The user should
+    check their API key configuration.
+    """
+
+    pass
+
+
+class BriefingGenerationError(LLMError):
+    """Raised when briefing generation fails after retries.
+
+    Includes the number of attempts made before failure.
+    """
+
+    def __init__(self, message: str, attempts: int = 1) -> None:
+        self.attempts = attempts
+        super().__init__(f"{message} (after {attempts} attempt(s))")
+
+
+class TokenBudgetExceededError(LLMError):
+    """Raised when the context exceeds the configured token budget.
+
+    This is a future-proofing exception for when we add strict
+    budget enforcement. Currently, the context builder truncates
+    gracefully instead.
+    """
+
+    pass

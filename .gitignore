@@ -65,3 +65,4 @@ technical_debt.md
 test_audit.md
 mutants/
 .mutmut-cache/
+.jcodemunch-index
