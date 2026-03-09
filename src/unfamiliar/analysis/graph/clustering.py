@@ -24,19 +24,34 @@ _MAX_ITERATIONS = 50
 # Category hints based on path/keyword patterns
 _CATEGORY_PATTERNS: dict[InvestigationCategory, list[str]] = {
     InvestigationCategory.TESTING: [
-        "test_", "_test.py", "tests/", "__tests__/", "spec/",
+        "test_",
+        "_test.py",
+        "tests/",
+        "__tests__/",
+        "spec/",
     ],
     InvestigationCategory.ARCHITECTURE: [
-        "main.py", "__init__.py", "app.py", "server.py",
+        "main.py",
+        "__init__.py",
+        "app.py",
+        "server.py",
     ],
     InvestigationCategory.DEPENDENCIES: [
-        "requirements", "setup.py", "pyproject.toml",
+        "requirements",
+        "setup.py",
+        "pyproject.toml",
     ],
     InvestigationCategory.TECHNICAL_DEBT: [
-        "todo", "fixme", "hack", "deprecated",
+        "todo",
+        "fixme",
+        "hack",
+        "deprecated",
     ],
     InvestigationCategory.DOMAIN_BUSINESS_LOGIC: [
-        "service", "handler", "processor", "manager",
+        "service",
+        "handler",
+        "processor",
+        "manager",
     ],
     InvestigationCategory.DATA_FLOW: ["pipeline", "stream", "flow", "etl"],
     InvestigationCategory.CONVENTIONS: ["config", "settings", "constants"],
@@ -263,7 +278,12 @@ def _infer_category_hints(files: list[str]) -> list[InvestigationCategory]:
 
     # Security relevance check
     security_keywords = [
-        "auth", "security", "password", "token", "secret", "credential",
+        "auth",
+        "security",
+        "password",
+        "token",
+        "secret",
+        "credential",
     ]
     for file_path in files:
         file_lower = file_path.lower()
