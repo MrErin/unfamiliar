@@ -6,6 +6,7 @@ the database and returns all repositories in a single call.
 
 from __future__ import annotations
 
+import logging
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
@@ -14,6 +15,8 @@ from unfamiliar.db.repositories import (
     CampaignRepository,
     ChainRepository,
     FileSnapshotRepository,
+    MissionFileRefRepository,
+    MissionLinkRepository,
     MissionRepository,
     ModuleRepository,
 )
@@ -21,6 +24,8 @@ from unfamiliar.db.repositories import (
 if TYPE_CHECKING:
     import sqlite3
     from pathlib import Path
+
+logger = logging.getLogger(__name__)
 
 __all__ = [
     "CampaignDB",
@@ -52,6 +57,8 @@ class CampaignDB:
     campaign_repo: CampaignRepository
     module_repo: ModuleRepository
     mission_repo: MissionRepository
+    mission_file_ref_repo: MissionFileRefRepository
+    mission_link_repo: MissionLinkRepository
     chain_repo: ChainRepository
     snapshot_repo: FileSnapshotRepository
 
@@ -107,9 +114,9 @@ def open_campaign_db(
             try:
                 marker_path.write_text(repo_path)
                 marker_path.chmod(0o600)
-            except OSError:
+            except OSError as exc:
                 # Non-fatal - marker file is for convenience only
-                pass
+                logger.debug("Could not write .repo_math marker: %s", exc)
 
     # Create all repositories
     return CampaignDB(
@@ -117,6 +124,8 @@ def open_campaign_db(
         campaign_repo=CampaignRepository(conn),
         module_repo=ModuleRepository(conn),
         mission_repo=MissionRepository(conn),
+        mission_file_ref_repo=MissionFileRefRepository(conn),
+        mission_link_repo=MissionLinkRepository(conn),
         chain_repo=ChainRepository(conn),
         snapshot_repo=FileSnapshotRepository(conn),
     )

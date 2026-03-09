@@ -25,6 +25,8 @@ from unfamiliar.db.repositories import (
     CampaignRepository,
     ChainRepository,
     FileSnapshotRepository,
+    MissionFileRefRepository,
+    MissionLinkRepository,
     MissionRepository,
     ModuleRepository,
 )
@@ -45,7 +47,18 @@ settings.register_profile(
 )
 settings.load_profile("mutmut")
 
-# --- Database Fixtures ---
+Repos = namedtuple(
+    "Repos",
+    [
+        "campaign_repo",
+        "module_repo",
+        "mission_repo",
+        "mission_file_ref_repo",
+        "mission_link_repo",
+        "chain_repo",
+        "file_snapshot_repo",
+    ],
+)
 
 
 @pytest.fixture
@@ -70,22 +83,15 @@ def all_repos(db_conn):
 
     Returns:
         namedtuple with campaign_repo, module_repo, mission_repo,
-        chain_repo, and file_snapshot_repo.
+        mission_file_ref_repo, mission_link_repo, chain_repo,
+        and file_snapshot_repo.
     """
-    Repos = namedtuple(
-        "Repos",
-        [
-            "campaign_repo",
-            "module_repo",
-            "mission_repo",
-            "chain_repo",
-            "file_snapshot_repo",
-        ],
-    )
     return Repos(
         campaign_repo=CampaignRepository(db_conn),
         module_repo=ModuleRepository(db_conn),
         mission_repo=MissionRepository(db_conn),
+        mission_file_ref_repo=MissionFileRefRepository(db_conn),
+        mission_link_repo=MissionLinkRepository(db_conn),
         chain_repo=ChainRepository(db_conn),
         file_snapshot_repo=FileSnapshotRepository(db_conn),
     )
