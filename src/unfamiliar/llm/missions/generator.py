@@ -10,7 +10,7 @@ import logging
 from typing import TYPE_CHECKING
 
 from unfamiliar.constants import DEFAULT_TOKEN_BUDGET, InvestigationCategory
-from unfamiliar.llm.exceptions import MissionGenerationError
+from unfamiliar.llm.exceptions import AuthenticationError, MissionGenerationError
 from unfamiliar.llm.missions.context import (
     build_mission_context,
     build_module_descriptions,
@@ -110,14 +110,15 @@ def generate_category_missions(
             return result
 
         response = with_llm_retry(invoke_chain, max_attempts=5)
-
-    except Exception as exc:
+    except AuthenticationError as exc:
         logger.error(
             "Mission generation failed for %s after %d attempts: %s",
             category.value,
             attempts,
             exc,
         )
+        raise
+    except Exception as exc:
         raise MissionGenerationError(
             f"Failed to generate missions: {exc}",
             category=category.value,

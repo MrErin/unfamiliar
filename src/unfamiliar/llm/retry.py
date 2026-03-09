@@ -64,9 +64,7 @@ def with_llm_retry(
 
             # Check for authentication errors - fail immediately
             if _is_auth_error(exc):
-                logger.error(
-                    "Authentication failed for LLM call. Check your API key."
-                )
+                logger.error("Authentication failed for LLM call. Check your API key.")
                 raise AuthenticationError(
                     "LLM API authentication failed. Check your API key configuration."
                 ) from exc
@@ -165,6 +163,7 @@ def _extract_status_code(exc: Exception) -> int | None:
         try:
             return int(exc.code)  # type: ignore[arg-type]
         except (TypeError, ValueError):
+            # Code exists but isn't an int-convertible value
             pass
 
     return None

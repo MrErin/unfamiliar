@@ -18,7 +18,7 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 # Token estimation: approximately 4 characters per token for English/code
-_CHARS_PER_TOKEN = 4
+CHARS_PER_TOKEN = 4
 
 
 def build_briefing_context(
@@ -262,13 +262,13 @@ def _build_file_contents_section(
             continue
 
         # Estimate tokens for this file
-        file_tokens = len(content) // _CHARS_PER_TOKEN
+        file_tokens = len(content) // CHARS_PER_TOKEN
 
         # Check if this file alone exceeds remaining budget
         remaining = content_budget - tokens_used
         if file_tokens > remaining:
             # Truncate to fit
-            max_chars = remaining * _CHARS_PER_TOKEN
+            max_chars = remaining * CHARS_PER_TOKEN
             content = content[:max_chars] + "\n... [truncated]"
 
         # Add to key contents

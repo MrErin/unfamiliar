@@ -10,10 +10,9 @@ import logging
 from typing import TYPE_CHECKING
 
 from unfamiliar.constants import DEFAULT_TOKEN_BUDGET, InvestigationCategory
-from unfamiliar.llm.context import _CHARS_PER_TOKEN
+from unfamiliar.llm.context import CHARS_PER_TOKEN
 
 if TYPE_CHECKING:
-
     from unfamiliar.analysis.models import AnalysisResult
     from unfamiliar.llm.briefing.generator import BriefingResult
 
@@ -189,7 +188,7 @@ def _build_category_specific_context(
     # Add security context if relevant findings exist
     if analysis.security.secrets or analysis.security.vulnerabilities:
         security_section = _build_security_findings_context(analysis)
-        security_tokens = len(security_section) // _CHARS_PER_TOKEN
+        security_tokens = len(security_section) // CHARS_PER_TOKEN
         if tokens_used + security_tokens < token_budget:
             lines.append(security_section)
 
@@ -226,7 +225,8 @@ def _build_testing_context(analysis: AnalysisResult) -> str:
         lines.append("\n### High-Priority Untested Files")
         # Show untested files that are in the top scored files
         untested_scored = [
-            sf.path for sf in analysis.scored_files[:30]
+            sf.path
+            for sf in analysis.scored_files[:30]
             if sf.path in test_info.untested_files
         ]
         for path in untested_scored[:10]:
@@ -291,9 +291,9 @@ def _build_debt_context(analysis: AnalysisResult) -> str:
     ]
     if large_files:
         lines.append("\n### Large Files (>300 lines)")
-        for path, lines_count in sorted(
-            large_files, key=lambda x: x[1], reverse=True
-        )[:10]:
+        for path, lines_count in sorted(large_files, key=lambda x: x[1], reverse=True)[
+            :10
+        ]:
             lines.append(f"- {path}: {lines_count} lines")
 
     # Files with many definitions (potential god objects)
@@ -304,9 +304,7 @@ def _build_debt_context(analysis: AnalysisResult) -> str:
     ]
     if many_defs:
         lines.append("\n### Files with Many Definitions")
-        for path, def_count in sorted(
-            many_defs, key=lambda x: x[1], reverse=True
-        )[:10]:
+        for path, def_count in sorted(many_defs, key=lambda x: x[1], reverse=True)[:10]:
             lines.append(f"- {path}: {def_count} definitions")
 
     return "\n".join(lines)
@@ -364,10 +362,16 @@ def _build_data_flow_context(analysis: AnalysisResult) -> str:
 
     # Files with data transformation indicators
     data_keywords = [
-        "transform", "convert", "parse", "serialize", "validate", "process"
+        "transform",
+        "convert",
+        "parse",
+        "serialize",
+        "validate",
+        "process",
     ]
     data_files = [
-        sf.path for sf in analysis.scored_files[:30]
+        sf.path
+        for sf in analysis.scored_files[:30]
         if any(kw in sf.path.lower() for kw in data_keywords)
     ]
     if data_files:
@@ -420,28 +424,62 @@ def _get_category_keywords(category: InvestigationCategory) -> list[str]:
     """Get keywords for identifying category-relevant files."""
     keywords_map: dict[InvestigationCategory, list[str]] = {
         InvestigationCategory.ARCHITECTURE: [
-            "main", "app", "server", "config", "settings", "init",
+            "main",
+            "app",
+            "server",
+            "config",
+            "settings",
+            "init",
         ],
         InvestigationCategory.DOMAIN_BUSINESS_LOGIC: [
-            "service", "handler", "controller", "processor", "manager",
-            "logic", "business", "domain",
+            "service",
+            "handler",
+            "controller",
+            "processor",
+            "manager",
+            "logic",
+            "business",
+            "domain",
         ],
         InvestigationCategory.DATA_FLOW: [
-            "transform", "convert", "parse", "serialize", "validate",
-            "pipeline", "flow", "stream",
+            "transform",
+            "convert",
+            "parse",
+            "serialize",
+            "validate",
+            "pipeline",
+            "flow",
+            "stream",
         ],
         InvestigationCategory.DEPENDENCIES: [
-            "requirements", "package", "setup", "pyproject", "cargo",
-            "gem", "composer",
+            "requirements",
+            "package",
+            "setup",
+            "pyproject",
+            "cargo",
+            "gem",
+            "composer",
         ],
         InvestigationCategory.CONVENTIONS: [
-            "style", "lint", "format", "convention", "pattern",
+            "style",
+            "lint",
+            "format",
+            "convention",
+            "pattern",
         ],
         InvestigationCategory.TESTING: [
-            "test", "spec", "conftest", "mock", "fixture",
+            "test",
+            "spec",
+            "conftest",
+            "mock",
+            "fixture",
         ],
         InvestigationCategory.TECHNICAL_DEBT: [
-            "todo", "fixme", "hack", "deprecated", "legacy",
+            "todo",
+            "fixme",
+            "hack",
+            "deprecated",
+            "legacy",
         ],
     }
     return keywords_map.get(category, [])

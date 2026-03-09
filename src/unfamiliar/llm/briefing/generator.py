@@ -13,8 +13,8 @@ from typing import TYPE_CHECKING
 from unfamiliar.constants import DEFAULT_TOKEN_BUDGET
 from unfamiliar.llm.briefing.prompts import BRIEFING_PROMPT
 from unfamiliar.llm.briefing.schemas import BriefingResponse, ModuleDescription
-from unfamiliar.llm.context import _CHARS_PER_TOKEN, build_briefing_context
-from unfamiliar.llm.exceptions import BriefingGenerationError
+from unfamiliar.llm.context import CHARS_PER_TOKEN, build_briefing_context
+from unfamiliar.llm.exceptions import AuthenticationError, BriefingGenerationError
 from unfamiliar.llm.retry import with_llm_retry
 
 if TYPE_CHECKING:
@@ -69,7 +69,7 @@ def generate_briefing(
 
     # Build the context string
     context = build_briefing_context(analysis, token_budget)
-    context_tokens = len(context) // _CHARS_PER_TOKEN
+    context_tokens = len(context) // CHARS_PER_TOKEN
     logger.info(
         "Built context with %d estimated tokens from %d files",
         context_tokens,
@@ -93,6 +93,7 @@ def generate_briefing(
     # Call LLM with retry handling
     attempts = 0
     try:
+
         def invoke_chain() -> BriefingResponse:
             nonlocal attempts
             attempts += 1
@@ -105,8 +106,10 @@ def generate_briefing(
 
         response = with_llm_retry(invoke_chain, max_attempts=5)
 
-    except Exception as exc:
+    except AuthenticationError as exc:
         logger.error("Briefing generation failed after %d attempts: %s", attempts, exc)
+        raise
+    except Exception as exc:
         raise BriefingGenerationError(
             f"Failed to generate briefing: {exc}",
             attempts=attempts,
