@@ -243,16 +243,16 @@ print("Category order verified:", [c.value for c in CATEGORY_ORDER])
 
 ## Phase Completion Checklist
 
-- [ ] All imports work without errors
-- [ ] Exception hierarchy is correct
-- [ ] Schema models instantiate correctly
-- [ ] Validation removes invalid file paths
-- [ ] Validation clamps line numbers to bounds
-- [ ] Prerequisite cycle detection works
-- [ ] Root mission creation works
-- [ ] CATEGORY_ORDER matches requirements
-- [ ] `ruff check src/unfamiliar/llm/` passes with zero errors
-- [ ] All Python files compile successfully
+- [x] All imports work without errors
+- [x] Exception hierarchy is correct
+- [x] Schema models instantiate correctly
+- [x] Validation removes invalid file paths
+- [x] Validation clamps line numbers to bounds
+- [x] Prerequisite cycle detection works
+- [x] Root mission creation works
+- [x] CATEGORY_ORDER matches requirements
+- [x] `ruff check src/unfamiliar/llm/` passes with zero errors
+- [x] All Python files compile successfully
 
 ## Known Limitations
 

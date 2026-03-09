@@ -81,9 +81,11 @@ class MissionRepository:
                     1 if mission.security_tag else 0,
                     mission.standard_tag,
                     str(mission.status),
-                    str(mission.completion_method)
-                    if mission.completion_method
-                    else None,
+                    (
+                        str(mission.completion_method)
+                        if mission.completion_method
+                        else None
+                    ),
                     mission.narrative_intro,
                     mission.narrative_outro,
                     now,
@@ -92,7 +94,12 @@ class MissionRepository:
             )
             self._conn.commit()
             return _mission_adapter.validate_python(
-                {**mission.model_dump(), "id": cursor.lastrowid, "created_at": now, "updated_at": now}
+                {
+                    **mission.model_dump(),
+                    "id": cursor.lastrowid,
+                    "created_at": now,
+                    "updated_at": now,
+                }
             )
         except sqlite3.Error as exc:
             raise DatabaseError("Failed to create mission") from exc
@@ -188,9 +195,7 @@ class MissionRepository:
         ).fetchall()
         return [_row_to_mission(row) for row in rows]
 
-    def get_by_status(
-        self, campaign_id: int, status: MissionStatus
-    ) -> list[Mission]:
+    def get_by_status(self, campaign_id: int, status: MissionStatus) -> list[Mission]:
         """Fetch missions filtered by status.
 
         Args:
@@ -268,9 +273,7 @@ class MissionRepository:
 
     # --- File References ---
 
-    def add_file_refs(
-        self, mission_id: int, refs: list[MissionFileRef]
-    ) -> None:
+    def add_file_refs(self, mission_id: int, refs: list[MissionFileRef]) -> None:
         """Add file references to a mission.
 
         Args:
@@ -329,9 +332,7 @@ class MissionRepository:
 
     # --- Prerequisites ---
 
-    def add_prerequisites(
-        self, dependent_id: int, prerequisite_ids: list[int]
-    ) -> None:
+    def add_prerequisites(self, dependent_id: int, prerequisite_ids: list[int]) -> None:
         """Add prerequisite relationships to a mission.
 
         Args:
@@ -391,9 +392,7 @@ class MissionRepository:
 
     # --- Module-Mission Links ---
 
-    def link_modules(
-        self, mission_id: int, links: list[ModuleMissionLink]
-    ) -> None:
+    def link_modules(self, mission_id: int, links: list[ModuleMissionLink]) -> None:
         """Link modules to a mission.
 
         Args:
@@ -407,8 +406,7 @@ class MissionRepository:
             return
 
         rows = [
-            (link.module_id, mission_id, 1 if link.is_primary else 0)
-            for link in links
+            (link.module_id, mission_id, 1 if link.is_primary else 0) for link in links
         ]
 
         try:
@@ -471,9 +469,11 @@ def _row_to_mission(row: sqlite3.Row) -> Mission:
             "security_tag": bool(row["security_tag"]),
             "standard_tag": row["standard_tag"],
             "status": MissionStatus(row["status"]),
-            "completion_method": CompletionMethod(row["completion_method"])
-            if row["completion_method"]
-            else None,
+            "completion_method": (
+                CompletionMethod(row["completion_method"])
+                if row["completion_method"]
+                else None
+            ),
             "narrative_intro": row["narrative_intro"],
             "narrative_outro": row["narrative_outro"],
             "created_at": row["created_at"],

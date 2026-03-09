@@ -7,7 +7,7 @@ Uses tmp_path for file-based tests, mocks subprocess for git commands.
 from __future__ import annotations
 
 import subprocess
-from pathlib import Path
+from typing import TYPE_CHECKING
 from unittest.mock import patch
 
 import pytest
@@ -19,6 +19,9 @@ from unfamiliar.analysis.discovery import (
     _run_git_ls_files,
     discover_files,
 )
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 
 class TestClassifyLanguage:

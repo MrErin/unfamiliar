@@ -8,6 +8,7 @@ All fields asserted. Exact count assertions.
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
+from xml.etree.ElementTree import ParseError
 
 import pytest
 
@@ -269,7 +270,7 @@ class TestParseCoverageXml:
         coverage_path = tmp_path / "coverage.xml"
         coverage_path.write_text("not valid xml <")
 
-        with pytest.raises(Exception):  # ET.ParseError or similar
+        with pytest.raises(ParseError):  # ET.ParseError or similar
             _parse_coverage_xml(coverage_path)
 
     def test_file_with_zero_coverage(self, tmp_path: Path):

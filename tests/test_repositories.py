@@ -6,8 +6,8 @@ Uses in-memory SQLite via db_conn fixture. All fields asserted.
 
 from __future__ import annotations
 
-import sqlite3
 from datetime import datetime
+from typing import TYPE_CHECKING
 
 from unfamiliar.constants import (
     CampaignStatus,
@@ -28,6 +28,9 @@ from unfamiliar.models import (
     Module,
     ModuleMissionLink,
 )
+
+if TYPE_CHECKING:
+    import sqlite3
 
 # =============================================================================
 # CampaignRepository Tests
@@ -893,35 +896,33 @@ class TestFileSnapshotGetByPath:
 
         assert result is None
 
-    def test_returns_correct_campaign_snapshot(
-        self, all_repos: sqlite3.Connection
-    ):
+    def test_returns_correct_campaign_snapshot(self, all_repos: sqlite3.Connection):
         """get_by_path scopes correctly to campaign_id."""
         # Create two campaigns
-        campaign_a = all_repos.campaign_repo.create(
-            Campaign(repo_path="/tmp/repo_a")
-        )
-        campaign_b = all_repos.campaign_repo.create(
-            Campaign(repo_path="/tmp/repo_b")
-        )
+        campaign_a = all_repos.campaign_repo.create(Campaign(repo_path="/tmp/repo_a"))
+        campaign_b = all_repos.campaign_repo.create(Campaign(repo_path="/tmp/repo_b"))
 
         # Same path in different campaigns
-        all_repos.file_snapshot_repo.create_many([
-            FileSnapshot(
-                campaign_id=campaign_a.id,
-                file_path="src/main.py",
-                file_hash="hash_a",
-                last_analyzed=datetime.now(),
-            ),
-        ])
-        all_repos.file_snapshot_repo.create_many([
-            FileSnapshot(
-                campaign_id=campaign_b.id,
-                file_path="src/main.py",
-                file_hash="hash_b",
-                last_analyzed=datetime.now(),
-            ),
-        ])
+        all_repos.file_snapshot_repo.create_many(
+            [
+                FileSnapshot(
+                    campaign_id=campaign_a.id,
+                    file_path="src/main.py",
+                    file_hash="hash_a",
+                    last_analyzed=datetime.now(),
+                ),
+            ]
+        )
+        all_repos.file_snapshot_repo.create_many(
+            [
+                FileSnapshot(
+                    campaign_id=campaign_b.id,
+                    file_path="src/main.py",
+                    file_hash="hash_b",
+                    last_analyzed=datetime.now(),
+                ),
+            ]
+        )
 
         result_a = all_repos.file_snapshot_repo.get_by_path(
             campaign_a.id, "src/main.py"
@@ -1102,9 +1103,7 @@ class TestChainRepositoryCrudGaps:
         assert result.description == "Find me"
         assert result.campaign_id == sample_campaign.id
 
-    def test_get_returns_none_for_nonexistent(
-        self, all_repos: sqlite3.Connection
-    ):
+    def test_get_returns_none_for_nonexistent(self, all_repos: sqlite3.Connection):
         """get() returns None for nonexistent ID."""
         result = all_repos.chain_repo.get(999)
         assert result is None

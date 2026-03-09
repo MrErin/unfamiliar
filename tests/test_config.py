@@ -8,7 +8,7 @@ Uses tmp_path for config files, monkeypatch for env vars and home directory.
 from __future__ import annotations
 
 import sys
-from pathlib import Path
+from typing import TYPE_CHECKING
 
 import pytest
 
@@ -21,6 +21,9 @@ from unfamiliar.config import (
     load_config,
     resolve_api_key,
 )
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 
 class TestLoadConfig:

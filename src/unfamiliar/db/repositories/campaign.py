@@ -77,7 +77,12 @@ class CampaignRepository:
             )
             self._conn.commit()
             return _campaign_adapter.validate_python(
-                {**campaign.model_dump(), "id": cursor.lastrowid, "created_at": now, "updated_at": now}
+                {
+                    **campaign.model_dump(),
+                    "id": cursor.lastrowid,
+                    "created_at": now,
+                    "updated_at": now,
+                }
             )
         except sqlite3.IntegrityError as exc:
             raise DatabaseError(
@@ -116,9 +121,7 @@ class CampaignRepository:
         ).fetchone()
         return _row_to_campaign(row) if row else None
 
-    def update_status(
-        self, campaign_id: int, status: CampaignStatus
-    ) -> None:
+    def update_status(self, campaign_id: int, status: CampaignStatus) -> None:
         """Update only the status field of a campaign.
 
         Args:
@@ -210,7 +213,12 @@ class CampaignRepository:
             )
             self._conn.commit()
             return _briefing_adapter.validate_python(
-                {**briefing.model_dump(), "id": cursor.lastrowid, "created_at": now, "updated_at": now}
+                {
+                    **briefing.model_dump(),
+                    "id": cursor.lastrowid,
+                    "created_at": now,
+                    "updated_at": now,
+                }
             )
         except sqlite3.IntegrityError as exc:
             raise DatabaseError(

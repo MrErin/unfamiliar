@@ -70,7 +70,12 @@ class ChainRepository:
             )
             self._conn.commit()
             return _chain_adapter.validate_python(
-                {**chain.model_dump(), "id": cursor.lastrowid, "created_at": now, "updated_at": now}
+                {
+                    **chain.model_dump(),
+                    "id": cursor.lastrowid,
+                    "created_at": now,
+                    "updated_at": now,
+                }
             )
         except sqlite3.Error as exc:
             raise DatabaseError("Failed to create chain") from exc
@@ -156,9 +161,7 @@ class ChainRepository:
         ).fetchall()
         return [_row_to_chain(row) for row in rows]
 
-    def add_missions(
-        self, chain_id: int, links: list[ChainMissionLink]
-    ) -> None:
+    def add_missions(self, chain_id: int, links: list[ChainMissionLink]) -> None:
         """Add missions to a chain in order.
 
         Args:

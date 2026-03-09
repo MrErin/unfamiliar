@@ -73,7 +73,12 @@ class ModuleRepository:
             )
             self._conn.commit()
             return _module_adapter.validate_python(
-                {**module.model_dump(), "id": cursor.lastrowid, "created_at": now, "updated_at": now}
+                {
+                    **module.model_dump(),
+                    "id": cursor.lastrowid,
+                    "created_at": now,
+                    "updated_at": now,
+                }
             )
         except sqlite3.Error as exc:
             raise DatabaseError("Failed to create module") from exc

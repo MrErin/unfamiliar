@@ -6,12 +6,15 @@ Uses mocking to isolate pipeline stages and avoid subprocess calls.
 
 from __future__ import annotations
 
-from pathlib import Path
+from typing import TYPE_CHECKING
 from unittest.mock import MagicMock, patch
 
 from tests.conftest import make_file_info
 from unfamiliar.analysis.models import ImportGraph, TestInfo
 from unfamiliar.analysis.orchestrator import analyze_repository
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 
 class TestAnalyzeRepository:

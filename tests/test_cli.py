@@ -6,13 +6,16 @@ Tests error handling and validation — commands are placeholders.
 
 from __future__ import annotations
 
-from pathlib import Path
+from typing import TYPE_CHECKING
 from unittest.mock import patch
 
 from typer.testing import CliRunner
 
 from unfamiliar import __version__
 from unfamiliar.cli import app
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 runner = CliRunner()
 
