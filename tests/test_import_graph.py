@@ -23,7 +23,7 @@ from unfamiliar.analysis.graph.import_graph import (
     get_connected_components,
     get_hub_files,
 )
-from unfamiliar.analysis.models import FileInfo, ParsedFile, ParsedImport
+from unfamiliar.analysis.models import ParsedFile, ParsedImport
 
 # --- Test Helpers ---
 

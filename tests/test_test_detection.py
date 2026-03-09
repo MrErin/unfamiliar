@@ -12,7 +12,7 @@ from typing import TYPE_CHECKING
 import pytest
 
 from tests.conftest import make_file_info, make_parsed_file
-from unfamiliar.analysis.models import FileInfo, ParsedFile, ParsedImport
+from unfamiliar.analysis.models import ParsedFile, ParsedImport
 from unfamiliar.analysis.testing import (
     _is_test_file,
     _parse_coverage_xml,

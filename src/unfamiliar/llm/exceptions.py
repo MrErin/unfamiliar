@@ -44,6 +44,21 @@ class BriefingGenerationError(LLMError):
         super().__init__(f"{message} (after {attempts} attempt(s))")
 
 
+class MissionGenerationError(LLMError):
+    """Raised when mission generation fails for a specific category.
+
+    Includes the category name and number of attempts made before failure.
+    """
+
+    def __init__(
+        self, message: str, category: str = "", attempts: int = 1
+    ) -> None:
+        self.category = category
+        self.attempts = attempts
+        detail = f"category '{category}'" if category else "mission generation"
+        super().__init__(f"{message} ({detail}, after {attempts} attempt(s))")
+
+
 class TokenBudgetExceededError(LLMError):
     """Raised when the context exceeds the configured token budget.
 

@@ -14,7 +14,7 @@ Created: 2026-03-02
 - [x] Phase 5: Tests for phases 2–4 (data layer and static analysis)
 - [x] Phase 5.5: Technical debt & test gaps — quick reset
 - [x] Phase 6: LLM integration — provider abstraction and briefing generation
-- [ ] Phase 7: LLM integration — mission generation, validation, and checkpointing
+- [x] Phase 7: LLM integration — mission generation, validation, and checkpointing
 - [ ] Phase 8: Tests for phases 6–7 (LLM pipeline)
 - [ ] Phase 9: Campaign orchestration and CLI commands
 - [ ] Phase 10: TUI — layout, widgets, and command routing

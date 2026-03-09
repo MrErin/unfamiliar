@@ -10,7 +10,6 @@ from __future__ import annotations
 import ast
 import logging
 from pathlib import Path
-from typing import TYPE_CHECKING
 
 from unfamiliar.analysis.models import (
     EntryPoint,
@@ -19,9 +18,6 @@ from unfamiliar.analysis.models import (
     ParsedImport,
 )
 from unfamiliar.constants import EntryType
-
-if TYPE_CHECKING:
-    from unfamiliar.analysis.adapters.protocol import AdapterRegistry
 
 logger = logging.getLogger(__name__)
 
