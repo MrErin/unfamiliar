@@ -120,50 +120,66 @@ class MissionRepository:
             return []
 
         now = datetime.now(timezone.utc).isoformat()
-        rows = [
-            (
-                m.campaign_id,
-                m.title,
-                m.title_plain,
-                m.description,
-                str(m.category),
-                str(m.difficulty),
-                m.time_estimate_minutes,
-                m.completion_condition,
-                1 if m.security_tag else 0,
-                m.standard_tag,
-                str(m.status),
-                str(m.completion_method) if m.completion_method else None,
-                m.narrative_intro,
-                m.narrative_outro,
-                now,
-                now,
-            )
-            for m in missions
-        ]
+        results = []
 
         try:
-            self._conn.executemany(
-                """
-                INSERT INTO mission (
-                    campaign_id, title, title_plain, description, category,
-                    difficulty, time_estimate_minutes, completion_condition,
-                    security_tag, standard_tag, status, completion_method,
-                    narrative_intro, narrative_outro, created_at, updated_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                """,
-                rows,
-            )
+            for m in missions:
+                cursor = self._conn.execute(
+                    """
+                    INSERT INTO mission (
+                        campaign_id, title, title_plain, description, category,
+                        difficulty, time_estimate_minutes, completion_condition,
+                        security_tag, standard_tag, status, completion_method,
+                        narrative_intro, narrative_outro, created_at, updated_at
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    RETURNING id, created_at, updated_at
+                    """,
+                    (
+                        m.campaign_id,
+                        m.title,
+                        m.title_plain,
+                        m.description,
+                        str(m.category),
+                        str(m.difficulty),
+                        m.time_estimate_minutes,
+                        m.completion_condition,
+                        1 if m.security_tag else 0,
+                        m.standard_tag,
+                        str(m.status),
+                        str(m.completion_method) if m.completion_method else None,
+                        m.narrative_intro,
+                        m.narrative_outro,
+                        now,
+                        now,
+                    ),
+                )
+                row = cursor.fetchone()
+                results.append(
+                    Mission(
+                        id=row["id"],
+                        campaign_id=m.campaign_id,
+                        title=m.title,
+                        title_plain=m.title_plain,
+                        description=m.description,
+                        category=m.category,
+                        difficulty=m.difficulty,
+                        time_estimate_minutes=m.time_estimate_minutes,
+                        completion_condition=m.completion_condition,
+                        security_tag=m.security_tag,
+                        standard_tag=m.standard_tag,
+                        status=m.status,
+                        completion_method=m.completion_method,
+                        narrative_intro=m.narrative_intro,
+                        narrative_outro=m.narrative_outro,
+                        created_at=row["created_at"],
+                        updated_at=row["updated_at"],
+                    )
+                )
             self._conn.commit()
-
-            # Fetch all inserted missions with their ids
-            campaign_id = missions[0].campaign_id
-            inserted = self.get_by_campaign(campaign_id)
-            # Match by title_plain to preserve order
-            title_to_mission = {m.title_plain: m for m in inserted}
-            return [title_to_mission.get(m.title_plain, m) for m in missions]
         except sqlite3.Error as exc:
+            self._conn.rollback()
             raise DatabaseError("Failed to create missions") from exc
+        return results
 
     def get(self, mission_id: int) -> Mission | None:
         """Fetch a mission by id.

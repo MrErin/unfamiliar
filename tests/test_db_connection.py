@@ -252,10 +252,12 @@ class TestOpenCampaignDb:
         campaign_dir.mkdir()
 
         result = open_campaign_db(campaign_dir)
-
-        conn, campaign_repo, module_repo, mission_repo, chain_repo, snapshot_repo = (
-            result
-        )
+        conn = result.conn
+        campaign_repo = result.campaign_repo
+        module_repo = result.module_repo
+        mission_repo = result.mission_repo
+        chain_repo = result.chain_repo
+        snapshot_repo = result.snapshot_repo
 
         # Verify connection
         assert isinstance(conn, sqlite3.Connection)
@@ -274,7 +276,8 @@ class TestOpenCampaignDb:
         campaign_dir = tmp_path / "campaign"
         campaign_dir.mkdir()
 
-        conn, *_ = open_campaign_db(campaign_dir)
+        db = open_campaign_db(campaign_dir)
+        conn = db.conn
 
         result = conn.execute("PRAGMA foreign_keys").fetchone()[0]
         assert result == 1
@@ -285,7 +288,8 @@ class TestOpenCampaignDb:
         campaign_dir = tmp_path / "campaign"
         campaign_dir.mkdir()
 
-        conn, *_ = open_campaign_db(campaign_dir)
+        db = open_campaign_db(campaign_dir)
+        conn = db.conn
 
         version = conn.execute(
             "SELECT value FROM meta WHERE key = 'schema_version'"
@@ -298,7 +302,8 @@ class TestOpenCampaignDb:
         campaign_dir = tmp_path / "campaign"
         campaign_dir.mkdir()
 
-        conn, *_ = open_campaign_db(campaign_dir)
+        db = open_campaign_db(campaign_dir)
+        conn = db.conn
 
         db_path = campaign_dir / "campaign.db"
         assert db_path.exists()
@@ -309,9 +314,24 @@ class TestOpenCampaignDb:
         campaign_dir = tmp_path / "campaign"
         campaign_dir.mkdir()
 
-        conn, *_ = open_campaign_db(campaign_dir, repo_path="/path/to/repo")
+        db = open_campaign_db(campaign_dir, repo_path="/path/to/repo")
+        conn = db.conn
 
         marker = campaign_dir / ".repo_path"
         assert marker.exists()
         assert marker.read_text() == "/path/to/repo"
         conn.close()
+
+    def test_context_manager_closes_connection(self, tmp_path: Path):
+        """CampaignDB closes connection on context exit"""
+        campaign_dir = tmp_path / "campaign"
+        campaign_dir.mkdir()
+
+        with open_campaign_db(campaign_dir) as db:
+            conn = db.conn
+            #             Connection should be open
+            assert conn.execute("SELECT 1").fetchone()[0] == 1
+
+        #         Connection should be closed after exiting context
+        with pytest.raises(sqlite3.ProgrammingError):
+            conn.execute("SELECT 1")

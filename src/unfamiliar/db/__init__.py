@@ -6,8 +6,8 @@ the database and returns all repositories in a single call.
 
 from __future__ import annotations
 
-import sqlite3  # noqa: TCH003
-from pathlib import Path  # noqa: TCH003
+from dataclasses import dataclass
+from typing import TYPE_CHECKING
 
 from unfamiliar.db.connection import DatabaseError, init_database, open_database
 from unfamiliar.db.repositories import (
@@ -18,7 +18,12 @@ from unfamiliar.db.repositories import (
     ModuleRepository,
 )
 
+if TYPE_CHECKING:
+    import sqlite3
+    from pathlib import Path
+
 __all__ = [
+    "CampaignDB",
     "CampaignRepository",
     "ChainRepository",
     "DatabaseError",
@@ -29,17 +34,40 @@ __all__ = [
 ]
 
 
+@dataclass(frozen=True)
+class CampaignDB:
+    """Container for an open campaign database and its repositories
+
+    Provides named access to the connection and all repositories
+    Supports context manager protocol for automatic connection cleanup
+
+    Usage:
+        with open_campaign_db(campaign_dir) as db:
+            campaign = db.campaigns.create(Campaign(...))
+            missions = db.missions.get_by_campaign(campaign.id)
+        # Connection automatically closed, even on exception
+    """
+
+    conn: sqlite3.Connection
+    campaign_repo: CampaignRepository
+    module_repo: ModuleRepository
+    mission_repo: MissionRepository
+    chain_repo: ChainRepository
+    snapshot_repo: FileSnapshotRepository
+
+    def __enter__(self) -> CampaignDB:
+        """Enter context manager, returning self"""
+        return self
+
+    def __exit__(self, *args: object) -> None:
+        """Exit context manager, closing the connection"""
+        self.conn.close()
+
+
 def open_campaign_db(
     campaign_dir: Path,
     repo_path: str | None = None,
-) -> tuple[
-    sqlite3.Connection,
-    CampaignRepository,
-    ModuleRepository,
-    MissionRepository,
-    ChainRepository,
-    FileSnapshotRepository,
-]:
+) -> CampaignDB:
     """Open/initialize a campaign database and return all repositories.
 
     This is the primary entry point for the db package. It:
@@ -55,17 +83,16 @@ def open_campaign_db(
                    .repo_path marker doesn't exist, it will be created.
 
     Returns:
-        A tuple of (connection, campaign_repo, module_repo, mission_repo,
-                    chain_repo, file_snapshot_repo)
+        A CampaignDB dataclass with named fields for the connection
+        and all repositories. Use as a context manager for automatic cleanup
 
     Raises:
         DatabaseError: If the directory doesn't exist or isn't writable.
 
     Example:
-        >>> conn, campaign_repo, module_repo, mission_repo, chain_repo, \\
-        ...     snapshot_repo = open_campaign_db(campaign_dir, repo_path=str(repo))
-        >>> campaign = campaign_repo.create(Campaign(repo_path=str(repo)))
-        >>> conn.close()
+        >>> with open_campaign_db(campaign_dir, repo_path=str(repo)) as db:
+        ...     campaign = db.campaign_repo.create(Campaign(repo_path=str(repo)))
+        ...     missions = db.mission_repo.get_by_campaign(campaign.id)
     """
     db_path = campaign_dir / "campaign.db"
 
@@ -85,11 +112,11 @@ def open_campaign_db(
                 pass
 
     # Create all repositories
-    return (
-        conn,
-        CampaignRepository(conn),
-        ModuleRepository(conn),
-        MissionRepository(conn),
-        ChainRepository(conn),
-        FileSnapshotRepository(conn),
+    return CampaignDB(
+        conn=conn,
+        campaign_repo=CampaignRepository(conn),
+        module_repo=ModuleRepository(conn),
+        mission_repo=MissionRepository(conn),
+        chain_repo=ChainRepository(conn),
+        snapshot_repo=FileSnapshotRepository(conn),
     )

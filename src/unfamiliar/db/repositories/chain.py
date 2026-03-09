@@ -96,40 +96,48 @@ class ChainRepository:
             return []
 
         now = datetime.now(timezone.utc).isoformat()
-        rows = [
-            (
-                c.campaign_id,
-                c.name,
-                c.name_plain,
-                c.description,
-                str(c.category),
-                c.sort_order,
-                now,
-                now,
-            )
-            for c in chains
-        ]
+        results = []
 
         try:
-            self._conn.executemany(
-                """
+            for c in chains:
+                cursor = self._conn.execute(
+                    """
                 INSERT INTO mission_chain (
                     campaign_id, name, name_plain, description, category,
                     sort_order, created_at, updated_at
                 ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                    RETURNING id, created_at, updated_at
                 """,
-                rows,
-            )
+                    (
+                        c.campaign_id,
+                        c.name,
+                        c.name_plain,
+                        c.description,
+                        str(c.category),
+                        c.sort_order,
+                        now,
+                        now,
+                    ),
+                )
+                row = cursor.fetchone()
+                results.append(
+                    MissionChain(
+                        id=row["id"],
+                        campaign_id=c.campaign_id,
+                        name=c.name,
+                        name_plain=c.name_plain,
+                        description=c.description,
+                        category=c.category,
+                        sort_order=c.sort_order,
+                        created_at=row["created_at"],
+                        updated_at=row["updated_at"],
+                    )
+                )
             self._conn.commit()
-
-            # Fetch all inserted chains with their ids
-            campaign_id = chains[0].campaign_id
-            inserted = self.get_by_campaign(campaign_id)
-            # Match by name_plain to preserve order
-            name_to_chain = {c.name_plain: c for c in inserted}
-            return [name_to_chain.get(c.name_plain, c) for c in chains]
         except sqlite3.Error as exc:
+            self._conn.rollback()
             raise DatabaseError("Failed to create chains") from exc
+        return results
 
     def get(self, chain_id: int) -> MissionChain | None:
         """Fetch a chain by id.

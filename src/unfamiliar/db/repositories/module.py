@@ -102,42 +102,50 @@ class ModuleRepository:
             return []
 
         now = datetime.now(timezone.utc).isoformat()
-        rows = [
-            (
-                m.campaign_id,
-                m.name,
-                m.path,
-                m.description,
-                m.file_count,
-                _serialize_categories(m.category_relevance),
-                1 if m.security_relevant else 0,
-                now,
-                now,
-            )
-            for m in modules
-        ]
+        results = []
 
         try:
-            self._conn.executemany(
-                """
+            for m in modules:
+                cursor = self._conn.execute(
+                    """
                 INSERT INTO module (
                     campaign_id, name, path, description, file_count,
                     category_relevance, security_relevant, created_at, updated_at
                 ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    RETURNING id, created_at, updated_at
                 """,
-                rows,
-            )
+                    (
+                        m.campaign_id,
+                        m.name,
+                        m.path,
+                        m.description,
+                        m.file_count,
+                        _serialize_categories(m.category_relevance),
+                        1 if m.security_relevant else 0,
+                        now,
+                        now,
+                    ),
+                )
+                row = cursor.fetchone()
+                results.append(
+                    Module(
+                        id=row["id"],
+                        campaign_id=m.campaign_id,
+                        name=m.name,
+                        path=m.path,
+                        description=m.description,
+                        file_count=m.file_count,
+                        category_relevance=m.category_relevance,
+                        security_relevant=m.security_relevant,
+                        created_at=row["created_at"],
+                        updated_at=row["updated_at"],
+                    )
+                )
             self._conn.commit()
-
-            # Fetch all inserted modules with their ids
-            # SQLite's lastrowid returns the last insert, so we query back
-            campaign_id = modules[0].campaign_id
-            inserted = self.get_by_campaign(campaign_id)
-            # Match by path to preserve order
-            path_to_module = {m.path: m for m in inserted}
-            return [path_to_module.get(m.path, m) for m in modules]
         except sqlite3.Error as exc:
+            self._conn.rollback()
             raise DatabaseError("Failed to create modules") from exc
+        return results
 
     def get(self, module_id: int) -> Module | None:
         """Fetch a module by id.

@@ -236,15 +236,11 @@ class TestModuleRepository:
         for result in results:
             assert result.id is not None
 
-    def test_create_many_duplicate_path_failure_mode(
+    def test_create_many_duplicate_path_no_longer_fragile(
         self, sample_campaign: Campaign, all_repos: sqlite3.Connection
     ):
-        """create_many with duplicate paths documents the known fragility.
-
-        Known fragility: documented in decisions.md
-        create_many re-fetches by path to assign ids. When two modules share a
-        path, path_to_module only retains one entry. Both returned modules
-        resolve to the same database row and therefore have the same id.
+        """create_many correctly assigns unique IDs even with duplicate
+        paths
         """
         modules = [
             Module(
@@ -263,8 +259,8 @@ class TestModuleRepository:
         results = all_repos.module_repo.create_many(modules)
 
         assert len(results) == 2
-        # Known fragility: both results point to the same database row
-        assert results[0].id == results[1].id
+        assert results[0].id == 1
+        assert results[1].id == 2
 
     def test_get_by_campaign_returns_ordered_by_path(
         self, sample_campaign: Campaign, all_repos: sqlite3.Connection
