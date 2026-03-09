@@ -25,10 +25,6 @@ from unfamiliar.analysis.adapters.protocol import AdapterRegistry
 from unfamiliar.analysis.models import ParsedFile
 from unfamiliar.constants import EntryType
 
-# =============================================================================
-# TypeScriptAdapter Tests
-# =============================================================================
-
 
 class TestTypeScriptAdapterCanHandle:
     """Test TypeScriptAdapter.can_handle() extension detection."""
@@ -216,11 +212,6 @@ class TestTypeScriptAdapterResolveImport:
         assert result == "src/mod.ts"
 
 
-# =============================================================================
-# JavaScriptAdapter Tests
-# =============================================================================
-
-
 class TestJavaScriptAdapterCanHandle:
     """Test JavaScriptAdapter.can_handle() extension detection."""
 
@@ -365,11 +356,6 @@ class TestJavaScriptAdapterResolveImport:
         repo_files = {"src/app.js"}
         result = adapter.resolve_import("src/app.js", "express", repo_files)
         assert result is None
-
-
-# =============================================================================
-# PythonAdapter Tests
-# =============================================================================
 
 
 class TestPythonAdapterCanHandle:
@@ -607,11 +593,6 @@ class TestPythonAdapterResolveImport:
         assert result == "src/services/auth/login.py"
 
 
-# =============================================================================
-# AdapterRegistry Tests
-# =============================================================================
-
-
 class TestAdapterRegistry:
     """Test AdapterRegistry registration and dispatch."""
 
@@ -710,11 +691,6 @@ class TestAdapterRegistry:
         assert isinstance(result, TypeScriptAdapter)
 
 
-# =============================================================================
-# Property-Based Tests
-# =============================================================================
-
-
 # Predefined test cases for adapter dispatch
 _ADAPTER_TEST_CASES = [
     ("file.py", "PythonAdapter"),
@@ -770,14 +746,9 @@ class TestPropertyBased:
             import_target = "./" + target_file.split("/")[-1].replace(".ts", "")
             result = adapter.resolve_import(filename, import_target, set(repo_files))
             if result is not None:
-                assert (
-                    result in repo_files
-                ), f"Resolved {import_target} to {result} but not in repo_files"
-
-
-# =============================================================================
-# Edge Cases and Negative Tests
-# =============================================================================
+                assert result in repo_files, (
+                    f"Resolved {import_target} to {result} but not in repo_files"
+                )
 
 
 class TestAdapterEdgeCases:
@@ -848,11 +819,6 @@ class TestAdapterEdgeCases:
         assert result.line_count == 4
 
 
-# =============================================================================
-# PythonAdapter._detect_app_type Tests (GAP-003)
-# =============================================================================
-
-
 class TestPythonAdapterDetectAppType:
     """Tests for PythonAdapter entry point detection via _detect_app_type."""
 
@@ -886,9 +852,7 @@ class TestPythonAdapterDetectAppType:
         content = b"import typer\napp = typer.Typer()\n"
         result = adapter.parse_file(Path("cli.py"), content)
 
-        cli_eps = [
-            ep for ep in result.entry_points if ep.entry_type == EntryType.CLI
-        ]
+        cli_eps = [ep for ep in result.entry_points if ep.entry_type == EntryType.CLI]
         assert len(cli_eps) == 1
 
     def test_django_urlpatterns_not_detected_as_app(self):

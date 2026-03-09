@@ -691,11 +691,6 @@ class TestChainRepository:
         assert chains[0] == created_chain.id
 
 
-# =============================================================================
-# FileSnapshotRepository Tests
-# =============================================================================
-
-
 class TestFileSnapshotRepository:
     """Tests for FileSnapshotRepository operations."""
 
@@ -904,11 +899,6 @@ class TestFileSnapshotGetByPath:
         assert result_b.file_hash == "hash_b"
 
 
-# =============================================================================
-# GAP-004: CampaignRepository.update() and ModuleRepository.update()
-# =============================================================================
-
-
 class TestCampaignRepositoryGenericUpdate:
     """Tests for CampaignRepository.update() (generic full-record update)."""
 
@@ -996,11 +986,6 @@ class TestModuleRepositoryUpdate:
         assert result.name == "stable"
         assert result.description == "Original desc"
         assert result.file_count == 42
-
-
-# =============================================================================
-# GAP-007: ChainRepository CRUD gaps
-# =============================================================================
 
 
 class TestChainRepositoryCrudGaps:

@@ -49,11 +49,6 @@ def make_secrets_mock(
     return mock_secrets_collection, mock_default_settings
 
 
-# ==============================================================================
-# scan_for_secrets tests
-# ==============================================================================
-
-
 class TestScanForSecrets:
     """Tests for scan_for_secrets function."""
 
@@ -248,7 +243,7 @@ class TestScanForSecrets:
 
         mock_secrets_collection = MagicMock()
         mock_secrets_collection.scan_file = MagicMock(
-            side_effect=[Exception("encoding error"), None]
+            side_effect=[OSError("encoding error"), None]
         )
 
         mock_secrets_collection.json.return_value = {
@@ -281,11 +276,6 @@ class TestScanForSecrets:
 
         assert len(result) == 1
         assert result[0].file_path == "clean.py"
-
-
-# ==============================================================================
-# scan_vulnerabilities tests
-# ==============================================================================
 
 
 class TestScanVulnerabilities:
@@ -399,7 +389,7 @@ class TestScanVulnerabilities:
         # Should not raise exception
         assert "requirements.txt" in manifests_scanned
         assert len(errors) == 1
-        assert errors[0] == "pip-audit not found, skipping Python vulnerability scan"
+        assert errors[0] == "pip-audit not found, skipping vulnerability scan"
         assert findings == []
 
     def test_mock_pip_audit_returns_one_vulnerability(self, tmp_path: Path) -> None:
@@ -606,7 +596,7 @@ class TestScanVulnerabilities:
         # Should have npm error
         npm_errors = [e for e in errors if "npm" in e.lower()]
         assert len(npm_errors) == 1
-        assert npm_errors[0] == "npm not found, skipping JavaScript vulnerability scan"
+        assert npm_errors[0] == "npm audit not found, skipping vulnerability scan"
 
     @pytest.mark.parametrize(
         "description,expected_severity",

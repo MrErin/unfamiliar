@@ -79,6 +79,39 @@ def scan_vulnerabilities(
     return findings, manifests_scanned, errors
 
 
+def _run_audit_subprocess(
+    cmd: list[str],
+    timeout: int,
+    cwd: Path | None,
+    tool_label: str,
+) -> tuple[str, str | None]:
+    """Run an audit subprocess with standard error handling.
+
+    Returns (stout, None) on success, ("", error_message) on failure.
+    """
+    try:
+        result = subprocess.run(
+            cmd,
+            capture_output=True,
+            text=True,
+            timeout=timeout,
+            cwd=cwd,
+        )
+        return result.stdout, None
+    except FileNotFoundError:
+        error = f"{tool_label} not found, skipping vulnerability scan"
+        logger.debug(error)
+        return "", error
+    except subprocess.TimeoutExpired:
+        error = f"{tool_label} timed out"
+        logger.warning(error)
+        return "", error
+    except OSError as e:
+        error = f"{tool_label} execution failed: {e}"
+        logger.warning(error)
+        return "", error
+
+
 def _scan_requirements_txt(
     manifest_path: Path,
 ) -> tuple[list[VulnerabilityFinding], str | None]:
@@ -90,38 +123,22 @@ def _scan_requirements_txt(
     Returns:
         Tuple of (findings, error_message).
     """
-    try:
-        result = subprocess.run(
-            [
-                "pip-audit",
-                "-r",
-                str(manifest_path),
-                "-f",
-                "json",
-                "--progress-spinner=off",
-            ],
-            capture_output=True,
-            text=True,
-            timeout=120,
-        )
-
-        # pip-audit exits non-zero when vulnerabilities found
-        # Parse stdout regardless of exit code
-        findings = _parse_pip_audit_output(result.stdout)
-        return findings, None
-
-    except FileNotFoundError:
-        error = "pip-audit not found, skipping Python vulnerability scan"
-        logger.debug(error)
+    stdout, error = _run_audit_subprocess(
+        cmd=[
+            "pip-audit",
+            "-r",
+            str(manifest_path),
+            "-f",
+            "json",
+            "--progress-spinner=off",
+        ],
+        timeout=120,
+        cwd=None,
+        tool_label="pip-audit",
+    )
+    if error:
         return [], error
-    except subprocess.TimeoutExpired:
-        error = "pip-audit timed out"
-        logger.warning(error)
-        return [], error
-    except OSError as e:
-        error = f"pip-audit execution failed: {e}"
-        logger.warning(error)
-        return [], error
+    return _parse_pip_audit_output(stdout), None
 
 
 def _scan_pyproject_toml(
@@ -137,36 +154,21 @@ def _scan_pyproject_toml(
     Returns:
         Tuple of (findings, error_message).
     """
-    try:
-        result = subprocess.run(
-            [
-                "pip-audit",
-                "--locked",
-                "-f",
-                "json",
-                "--progress-spinner=off",
-            ],
-            capture_output=True,
-            text=True,
-            timeout=120,
-            cwd=repo_path,
-        )
-
-        findings = _parse_pip_audit_output(result.stdout)
-        return findings, None
-
-    except FileNotFoundError:
-        error = "pip-audit not found, skipping Python vulnerability scan"
-        logger.debug(error)
+    stdout, error = _run_audit_subprocess(
+        [
+            "pip-audit",
+            "--locked",
+            "-f",
+            "json",
+            "--progress-spinner=off",
+        ],
+        timeout=120,
+        cwd=repo_path,
+        tool_label="pip-audit",
+    )
+    if error:
         return [], error
-    except subprocess.TimeoutExpired:
-        error = "pip-audit timed out"
-        logger.warning(error)
-        return [], error
-    except OSError as e:
-        error = f"pip-audit execution failed: {e}"
-        logger.warning(error)
-        return [], error
+    return _parse_pip_audit_output(stdout), None
 
 
 def _parse_pip_audit_output(output: str) -> list[VulnerabilityFinding]:
@@ -267,32 +269,17 @@ def _scan_js_deps(
     Returns:
         Tuple of (findings, error_message).
     """
-    try:
-        result = subprocess.run(
-            ["npm", "audit", "--json"],
-            capture_output=True,
-            text=True,
-            timeout=120,
-            cwd=project_dir,
-        )
-
+    stdout, error = _run_audit_subprocess(
+        ["npm", "audit", "--json"],
+        timeout=120,
+        cwd=project_dir,
+        tool_label="npm audit",
+    )
+    if error:
+        return [], error
         # npm audit exits non-zero when vulnerabilities found
-        # Parse stdout regardless of exit code
-        findings = _parse_npm_audit_output(result.stdout)
-        return findings, None
-
-    except FileNotFoundError:
-        error = "npm not found, skipping JavaScript vulnerability scan"
-        logger.debug(error)
-        return [], error
-    except subprocess.TimeoutExpired:
-        error = "npm audit timed out"
-        logger.warning(error)
-        return [], error
-    except OSError as e:
-        error = f"npm audit execution failed: {e}"
-        logger.warning(error)
-        return [], error
+    # Parse stdout regardless of exit code
+    return _parse_npm_audit_output(stdout), None
 
 
 def _parse_npm_audit_output(output: str) -> list[VulnerabilityFinding]:

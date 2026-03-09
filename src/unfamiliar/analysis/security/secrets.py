@@ -82,12 +82,15 @@ def scan_for_secrets(
             for file_to_scan in files_to_scan:
                 try:
                     secrets.scan_file(file_to_scan)
-                except Exception as e:
+                except (OSError, ValueError) as e:
                     logger.debug("Could not scan %s: %s", file_to_scan, e)
                     continue
-    except Exception as e:
+                except Exception:
+                    raise
+    except (OSError, RuntimeError) as e:
         logger.warning("Secret scanning failed: %s", e)
-        return []
+    except Exception:
+        raise
 
     # Convert results to SecretFinding objects
     try:
