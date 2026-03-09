@@ -6,8 +6,7 @@ extract_entry_points, and calculate_complexity functions.
 
 from __future__ import annotations
 
-from unfamiliar.analysis.adapters._treesitter_utils import (
-    _get_string_content,
+from unfamiliar.analysis.adapters import (
     calculate_complexity,
     extract_definitions,
     extract_entry_points,
@@ -16,6 +15,7 @@ from unfamiliar.analysis.adapters._treesitter_utils import (
     get_node_text,
     traverse,
 )
+from unfamiliar.analysis.adapters._ts_imports import _get_string_content
 from unfamiliar.constants import EntryType
 
 

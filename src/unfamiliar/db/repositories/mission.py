@@ -18,7 +18,7 @@ from unfamiliar.constants import (
     MissionStatus,
 )
 from unfamiliar.db.connection import DatabaseError
-from unfamiliar.models import Mission, MissionFileRef, ModuleMissionLink
+from unfamiliar.models import Mission
 
 # Type adapters for parsing database rows into models
 _mission_adapter = TypeAdapter(Mission)
