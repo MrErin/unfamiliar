@@ -4,18 +4,7 @@ All enum values map directly to the requirements document. Values marked
 with 'v1.1' are defined for forward compatibility but not used in MVP.
 """
 
-import sys
-
-if sys.version_info >= (3, 11):
-    from enum import StrEnum
-else:
-    from enum import Enum
-
-    class StrEnum(str, Enum):
-        """Backport of StrEnum for Python 3.10."""
-
-        def __str__(self) -> str:
-            return str(self.value)
+from enum import StrEnum
 
 
 class InvestigationCategory(StrEnum):

@@ -151,3 +151,18 @@ Create new `{language}_adapter.py` file. If using tree-sitter, add shared utilit
 **Decision:** Cache parsers as instance attributes in `__init__()`. JS adapter caches one parser. TS adapter caches two (one for `.ts`, one for `.tsx` since they use different Language objects).
 **Rationale:** Tree-sitter `Parser` is stateless between `parse()` calls and safe to reuse. Instance-level caching (not module-level) keeps parsers tied to adapter lifecycle and avoids global state.
 **Impact:** No behavioral change. Reduces object allocation for large repositories.
+
+---
+
+## 2026-03-10 — Python version upgraded from 3.10 to 3.11 (post-Phase 7)
+**Context:** After completing Phase 7, the project's minimum Python version was upgraded from 3.10 to 3.11.
+**Changes made:**
+- `pyproject.toml`: Updated `requires-python`, `target-version` (ruff), `python_version` (mypy)
+- `mutants/pyproject.toml`: Same updates, removed conditional `tomli` dependency
+- `src/unfamiliar/constants.py`: Removed StrEnum backport, now uses stdlib `from enum import StrEnum`
+- `src/unfamiliar/config.py`: Removed tomli fallback, now uses stdlib `import tomllib`
+**Rationale:**
+- StrEnum is in stdlib as of 3.11 (no need for backport)
+- tomllib is in stdlib as of 3.11 (no need for tomli conditional dependency)
+- Simplifies codebase, removes version checks
+**Documentation still referencing 3.10:** README.md, `_planning/codebase.md`, `_planning/requirements.md`, and phase 1 planning docs. These are historical/documentation only and don't affect runtime.

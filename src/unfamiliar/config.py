@@ -11,16 +11,12 @@ import hashlib
 import os
 import stat
 import sys
+import tomllib
 from pathlib import Path
 
 from pydantic import BaseModel, Field
 
 from unfamiliar.constants import DEFAULT_PROVIDER, DEFAULT_THEME, DEFAULT_TOKEN_BUDGET
-
-if sys.version_info >= (3, 11):
-    import tomllib
-else:
-    import tomli as tomllib
 
 # Provider-specific env var names
 _PROVIDER_ENV_VARS: dict[str, str] = {
@@ -186,9 +182,7 @@ def get_campaign_dir(
         if _campaign_matches_repo(candidate, absolute_path):
             return candidate
 
-    raise ConfigError(
-        f"Too many campaign directory hash collisions for '{repo_name}'"
-    )
+    raise ConfigError(f"Too many campaign directory hash collisions for '{repo_name}'")
 
 
 def _campaign_matches_repo(campaign_dir: Path, repo_absolute_path: str) -> bool:
