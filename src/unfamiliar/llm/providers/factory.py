@@ -39,7 +39,7 @@ class ProviderConfig:
 # Provider configurations keyed by user-facing name
 _PROVIDERS: dict[str, ProviderConfig] = {
     "anthropic": ProviderConfig("anthropic", "claude-sonnet-4-5-2025-929"),
-    "glm": ProviderConfig("zhipuai", "glm-5"),
+    "glm": ProviderConfig("zhipuai", "glm-4"),  # GLM handled separately
 }
 
 # Shared default parameters for all providers
@@ -49,7 +49,7 @@ _DEFAULT_MAX_RETRIES = 2
 
 
 def create_chat_model(config: UnfamiliarConfig) -> BaseChatModel:
-    """Create a LangChain chat model from user configuration
+    """Create a LangChain chat model from user configuration.
 
     Args:
         config: User configuration containing provider selection and API keys
@@ -67,10 +67,9 @@ def create_chat_model(config: UnfamiliarConfig) -> BaseChatModel:
     # Validate provider exists
     if provider not in _PROVIDERS:
         raise ProviderError(
-            f"Unknown provider: '{config.provider}'."
+            f"Unknown provider: '{config.provider}'. "
             f"Supported providers: {', '.join(_PROVIDERS.keys())}"
         )
-    provider_config = _PROVIDERS[provider]
 
     # Resolve API key
     from unfamiliar.config import resolve_api_key
@@ -83,28 +82,59 @@ def create_chat_model(config: UnfamiliarConfig) -> BaseChatModel:
             f"Set the appropriate environment variable or add it to the config."
         ) from exc
 
-    # Create model with explicit api_key parameter
+    # Create model - GLM needs special handling (not supported by init_chat_model)
     try:
-        model = init_chat_model(
-            model=provider_config.default_model,
-            model_provider=provider_config.langchain_id,
-            api_key=api_key,
-            temperature=_DEFAULT_TEMPERATURE,
-            max_tokens=_DEFAULT_MAX_TOKENS,
-            max_retries=_DEFAULT_MAX_RETRIES,
-        )
-        logger.info(
-            "Created %s chat model: %s (temperature=%.1f, max_tokens=%d)",
-            provider,
-            provider_config.default_model,
-            _DEFAULT_TEMPERATURE,
-            _DEFAULT_MAX_TOKENS,
-        )
-        return model
+        if provider == "glm":
+            return _create_glm_model(api_key)
+        else:
+            return _create_standard_model(provider, _PROVIDERS[provider], api_key)
     except ImportError as exc:
         raise ProviderError(
-            f"Failed to initialize {provider} provider."
+            f"Failed to initialize {provider} provider. "
             f"Ensure the required package is installed: {exc}"
         ) from exc
     except (ValueError, TypeError) as exc:
         raise ProviderError(f"Failed to initialize {provider} provider: {exc}") from exc
+
+
+def _create_standard_model(
+    provider: str,
+    provider_config: ProviderConfig,
+    api_key: str,
+) -> BaseChatModel:
+    """Create a model using LangChain's init_chat_model (for supported providers)."""
+    model = init_chat_model(
+        model=provider_config.default_model,
+        model_provider=provider_config.langchain_id,
+        api_key=api_key,
+        temperature=_DEFAULT_TEMPERATURE,
+        max_tokens=_DEFAULT_MAX_TOKENS,
+        max_retries=_DEFAULT_MAX_RETRIES,
+    )
+    logger.info(
+        "Created %s chat model: %s (temperature=%.1f, max_tokens=%d)",
+        provider,
+        provider_config.default_model,
+        _DEFAULT_TEMPERATURE,
+        _DEFAULT_MAX_TOKENS,
+    )
+    return model
+
+
+def _create_glm_model(api_key: str) -> BaseChatModel:
+    """Create a GLM/Zhipu model using langchain-community's ChatZhipuAI."""
+    from langchain_community.chat_models import ChatZhipuAI
+
+    # glm-4-flash is more widely available and works better with free tier
+    model = ChatZhipuAI(
+        model="glm-4-flash",
+        zhipuai_api_key=api_key,
+        temperature=_DEFAULT_TEMPERATURE,
+        # Don't set max_tokens - let the API use its defaults
+        # Some GLM models don't accept this parameter
+    )
+    logger.info(
+        "Created glm chat model: glm-4-flash (temperature=%.1f)",
+        _DEFAULT_TEMPERATURE,
+    )
+    return model

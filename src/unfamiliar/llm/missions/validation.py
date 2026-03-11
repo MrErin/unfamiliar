@@ -174,6 +174,13 @@ def validate_file_refs(
                 f"Fixed line_start in {ref.file_path}: 0 → 1 (lines are 1-indexed)"
             )
 
+        # Fix: line_end = 0 → 1 (lines are 1-indexed)
+        if line_end is not None and line_end < 1:
+            line_end = 1
+            warnings.append(
+                f"Fixed line_end in {ref.file_path}: 0 → 1 (lines are 1-indexed)"
+            )
+
         # Fix: line_start > line_end → swap
         if (
             line_start is not None

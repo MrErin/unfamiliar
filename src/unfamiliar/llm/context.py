@@ -20,6 +20,9 @@ logger = logging.getLogger(__name__)
 # Token estimation: approximately 4 characters per token for English/code
 CHARS_PER_TOKEN = 4
 
+# Maximum file size to include in full (larger files get truncated)
+MAX_FILE_CHARS = 10_000  # ~2500 tokens max per file
+
 
 def build_briefing_context(
     analysis: AnalysisResult,
@@ -29,12 +32,13 @@ def build_briefing_context(
 
     Args:
         analysis: Complete AnalysisResult from analyze_repository().
-        token_budget: Maximum tokens for key file contents.
+        token_budget: Maximum tokens for the entire context.
 
     Returns:
         A structured text document suitable for LLM consumption.
     """
     sections: list[str] = []
+    max_chars = token_budget * CHARS_PER_TOKEN
 
     # Section 1: Repository Overview
     sections.append(_build_repository_overview(analysis))
@@ -57,13 +61,28 @@ def build_briefing_context(
     if analysis.security.secrets or analysis.security.vulnerabilities:
         sections.append(_build_security_section(analysis))
 
-    # Section 7: Key File Contents
-    key_content, signatures = _build_file_contents_section(analysis, token_budget)
+    # Calculate remaining budget for file contents
+    current_chars = sum(len(s) for s in sections)
+    remaining_budget = max(0, token_budget - (current_chars // CHARS_PER_TOKEN) - 500)  # Reserve 500 for formatting
+
+    # Section 7: Key File Contents (budget-aware)
+    key_content, signatures = _build_file_contents_section(analysis, remaining_budget)
     sections.append(key_content)
     if signatures:
         sections.append(signatures)
 
-    return "\n\n".join(sections)
+    # Combine and enforce hard cap (but keep at least repo overview)
+    result = "\n\n".join(sections)
+    if len(result) > max_chars and max_chars > 500:
+        result = result[:max_chars] + "\n\n... [context truncated to fit token budget]"
+        logger.warning(
+            "Context truncated from %d to %d chars to fit %d token budget",
+            len("\n\n".join(sections)),
+            max_chars,
+            token_budget,
+        )
+
+    return result
 
 
 def _build_repository_overview(analysis: AnalysisResult) -> str:
@@ -125,11 +144,11 @@ def _build_modules_section(analysis: AnalysisResult) -> str:
 
         # List files (limit for readability)
         if module.files:
-            display_files = module.files[:10]
+            display_files = module.files[:5]
             for f in display_files:
                 lines.append(f"  - {f}")
-            if len(module.files) > 10:
-                lines.append(f"  - ... and {len(module.files) - 10} more files")
+            if len(module.files) > 5:
+                lines.append(f"  - ... and {len(module.files) - 5} more files")
 
     return "\n".join(lines)
 
@@ -169,10 +188,10 @@ def _build_test_coverage_section(analysis: AnalysisResult) -> str:
 
     if test_info.test_files:
         lines.append("\n## Test Files")
-        for tf in sorted(test_info.test_files)[:15]:
+        for tf in sorted(test_info.test_files)[:8]:
             lines.append(f"- {tf}")
-        if len(test_info.test_files) > 15:
-            lines.append(f"- ... and {len(test_info.test_files) - 15} more")
+        if len(test_info.test_files) > 8:
+            lines.append(f"- ... and {len(test_info.test_files) - 8} more")
 
     if test_info.coverage_summary and test_info.tier == "enhanced":
         lines.append("\n## Coverage Highlights")
@@ -194,27 +213,26 @@ def _build_security_section(analysis: AnalysisResult) -> str:
 
     if analysis.security.secrets:
         lines.append(f"\n## Potential Secrets ({len(analysis.security.secrets)})")
-        for secret in analysis.security.secrets[:10]:
+        for secret in analysis.security.secrets[:5]:
             lines.append(
                 f"- {secret.file_path}:{secret.line_number} - {secret.secret_type}"
             )
-            lines.append(f"  {secret.description}")
-        if len(analysis.security.secrets) > 10:
+        if len(analysis.security.secrets) > 5:
             lines.append(
-                f"- ... and {len(analysis.security.secrets) - 10} more findings"
+                f"- ... and {len(analysis.security.secrets) - 5} more findings"
             )
 
     if analysis.security.vulnerabilities:
         vuln_count = len(analysis.security.vulnerabilities)
         lines.append(f"\n## Dependency Vulnerabilities ({vuln_count})")
-        for vuln in analysis.security.vulnerabilities[:10]:
+        for vuln in analysis.security.vulnerabilities[:5]:
             lines.append(
                 f"- {vuln.package_name} {vuln.installed_version}: "
                 f"{vuln.vulnerability_id} ({vuln.severity})"
             )
-        if len(analysis.security.vulnerabilities) > 10:
+        if len(analysis.security.vulnerabilities) > 5:
             lines.append(
-                f"- ... and {len(analysis.security.vulnerabilities) - 10} more"
+                f"- ... and {len(analysis.security.vulnerabilities) - 5} more"
             )
 
     if analysis.security.scan_errors:
@@ -261,8 +279,12 @@ def _build_file_contents_section(
             logger.debug("Could not read %s: %s", scored.path, e)
             continue
 
-        # Estimate tokens for this file
-        file_tokens = len(content) // CHARS_PER_TOKEN
+        # Truncate large files
+        if len(content) > MAX_FILE_CHARS:
+            content = content[:MAX_FILE_CHARS] + "\n... [file truncated]"
+            file_tokens = MAX_FILE_CHARS // CHARS_PER_TOKEN
+        else:
+            file_tokens = len(content) // CHARS_PER_TOKEN
 
         # Check if this file alone exceeds remaining budget
         remaining = content_budget - tokens_used

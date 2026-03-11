@@ -18,7 +18,10 @@ from typing import TYPE_CHECKING
 import pytest
 from hypothesis import HealthCheck, settings
 
-from unfamiliar.analysis.models import FileInfo, ParsedFile
+from unfamiliar.analysis.models import (
+    FileInfo,
+    ParsedFile,
+)
 from unfamiliar.constants import CampaignStatus
 from unfamiliar.db.connection import init_database
 from unfamiliar.db.repositories import (
@@ -205,4 +208,178 @@ def make_parsed_file(
         entry_points=[],
         complexity=complexity,
         line_count=10,
+    )
+
+
+# LLM Test Fixtures and Helpers
+
+
+def make_analysis_result(**overrides):
+    """Create a minimal valid AnalysisResult with sensible defaults.
+
+    All nested structures (ImportGraph, TestInfo, SecurityResult) are
+    initialized with empty defaults suitable for unit testing.
+
+    Args:
+        **overrides: Any field to override from defaults.
+
+    Returns:
+        AnalysisResult with empty lists and stub nested objects.
+    """
+    from unfamiliar.analysis.models import (
+        AnalysisResult,
+        ImportGraph,
+        SecurityResult,
+        TestInfo,
+    )
+
+    defaults = {
+        "files": [],
+        "parsed_files": {},
+        "import_graph": ImportGraph(),
+        "modules": [],
+        "test_info": TestInfo(),
+        "scored_files": [],
+        "entry_points": [],
+        "languages": {},
+        "repo_path": "/tmp/test-repo",
+        "security": SecurityResult(),
+    }
+    defaults.update(overrides)
+    return AnalysisResult(**defaults)
+
+
+def make_briefing_result(**overrides):
+    """Create a minimal valid BriefingResult with BriefingResponse and ModuleDescription list.
+
+    Args:
+        **overrides: Any field to override from defaults.
+
+    Returns:
+        BriefingResult with a valid BriefingResponse and empty modules list.
+    """
+    from unfamiliar.llm.briefing.generator import BriefingResult
+    from unfamiliar.llm.briefing.schemas import (
+        BriefingResponse,
+    )
+
+    default_briefing = BriefingResponse(
+        summary="Test codebase summary.",
+        tech_stack=["Python"],
+        security_posture="No significant security concerns.",
+        modules=[],
+    )
+    defaults = {
+        "briefing": default_briefing,
+        "modules": [],
+        "context_tokens_estimate": 100,
+    }
+    defaults.update(overrides)
+    return BriefingResult(**defaults)
+
+
+def make_mission_item(**overrides):
+    """Create a minimal valid MissionItemResponse with sensible defaults.
+
+    Defaults:
+        - title/title_plain: "Test Mission"
+        - difficulty: "quick"
+        - prerequisite_titles: [] (root mission)
+        - file_refs: []
+        - security_tag: False
+        - module_index: 0
+
+    Args:
+        **overrides: Any field to override from defaults.
+
+    Returns:
+        MissionItemResponse with valid minimal values.
+    """
+    from unfamiliar.llm.missions.schemas import (
+        MissionItemResponse,
+    )
+
+    defaults = {
+        "title": "Test Mission",
+        "title_plain": "Test Mission",
+        "description": "A test mission description.",
+        "difficulty": "quick",
+        "completion_condition": "You understand the test mission.",
+        "security_tag": False,
+        "standard_tag": None,
+        "narrative_intro": "The test case begins...",
+        "narrative_outro": "Another test completed.",
+        "file_refs": [],
+        "module_index": 0,
+        "prerequisite_titles": [],
+    }
+    defaults.update(overrides)
+    return MissionItemResponse(**defaults)
+
+
+def make_category_response(
+    missions: list | None = None,
+    chains: list | None = None,
+):
+    """Create a CategoryMissionsResponse wrapping the given missions and chains.
+
+    Args:
+        missions: List of MissionItemResponse. Defaults to single minimal mission.
+        chains: List of ChainResponse. Defaults to empty list.
+
+    Returns:
+        CategoryMissionsResponse with provided missions and chains.
+    """
+    from unfamiliar.llm.missions.schemas import CategoryMissionsResponse
+
+    if missions is None:
+        missions = [make_mission_item()]
+    if chains is None:
+        chains = []
+
+    return CategoryMissionsResponse(missions=missions, chains=chains)
+
+
+def mock_mission_chain(response):
+    """Context manager that mocks the LangChain chain for mission generation.
+
+    Similar to mock_briefing_chain but for the mission generation pipeline.
+
+    Usage:
+        with mock_mission_chain(my_response) as mock_chain:
+            result = generate_category_missions(...)
+
+    Args:
+        response: The CategoryMissionsResponse to return from chain.invoke().
+
+    Returns:
+        Context manager that yields the mock chain.
+    """
+    from contextlib import contextmanager
+    from unittest.mock import MagicMock, patch
+
+    @contextmanager
+    def _mock_context():
+        mock_chain = MagicMock()
+        mock_chain.invoke.return_value = response
+
+        with patch("unfamiliar.llm.missions.generator.MISSION_PROMPT") as mock_prompt:
+            mock_prompt.__or__ = MagicMock(return_value=mock_chain)
+            yield mock_chain
+
+    return _mock_context()
+
+
+def sample_config():
+    """Create a minimal UnfamiliarConfig for testing.
+
+    Returns:
+        UnfamiliarConfig with provider="anthropic" and empty api_keys.
+    """
+    from unfamiliar.config import UnfamiliarConfig
+
+    return UnfamiliarConfig(
+        provider="anthropic",
+        token_budget=10000,
+        theme="film_noir",
     )

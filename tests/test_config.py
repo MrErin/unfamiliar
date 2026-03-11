@@ -1,13 +1,11 @@
 """Tests for configuration loading and API key resolution.
 
-Tests load_config, resolve_api_key, get_campaign_dir, _has_strict_permissions
-from config.py.
+Tests load_config, resolve_api_key, get_campaign_dir from config.py.
 Uses tmp_path for config files, monkeypatch for env vars and home directory.
 """
 
 from __future__ import annotations
 
-import sys
 from typing import TYPE_CHECKING
 
 import pytest
@@ -16,7 +14,6 @@ from unfamiliar.config import (
     APIKeyError,
     ConfigError,
     UnfamiliarConfig,
-    _has_strict_permissions,
     get_campaign_dir,
     load_config,
     resolve_api_key,
@@ -49,19 +46,13 @@ class TestLoadConfig:
 provider = "glm"
 token_budget = 100000
 theme = "cyberpunk"
-
-[api_keys]
-anthropic = "sk-test-key"
 """)
 
-        # Set strict permissions so api_keys are loaded
-        config_path.chmod(0o600)
         config = load_config(config_path)
 
         assert config.provider == "glm"
         assert config.token_budget == 100000
         assert config.theme == "cyberpunk"
-        assert config.api_keys == {"anthropic": "sk-test-key"}
 
     def test_empty_file_returns_defaults(self, tmp_path: Path):
         """Empty config file returns defaults."""
@@ -101,19 +92,23 @@ anthropic = "sk-test-key"
 
         assert config_path.parent.exists()
 
-    def test_api_keys_skipped_without_strict_permissions(self, tmp_path: Path):
-        """API keys are not loaded if file permissions are too permissive."""
+    def test_api_keys_section_in_config_file_is_ignored(self, tmp_path: Path):
+        """API keys in config file are ignored (env vars only)."""
         config_path = tmp_path / "config.toml"
         config_path.write_text("""
+[general]
+provider = "anthropic"
+
 [api_keys]
 anthropic = "sk-test-key"
+glm = "glm-test-key"
 """)
-        # Permissive mode (group readable)
-        config_path.chmod(0o640)
 
         config = load_config(config_path)
 
+        # api_keys should be empty - config file keys are ignored
         assert config.api_keys == {}
+        assert config.provider == "anthropic"
 
 
 class TestResolveApiKey:
@@ -123,7 +118,7 @@ class TestResolveApiKey:
         """Provider-specific env var is used first."""
         monkeypatch.setenv("ANTHROPIC_API_KEY", "provider-key")
         monkeypatch.setenv("UNFAMILIAR_API_KEY", "generic-key")
-        config = UnfamiliarConfig(api_keys={"anthropic": "config-key"})
+        config = UnfamiliarConfig()
 
         result = resolve_api_key("anthropic", config)
 
@@ -133,21 +128,23 @@ class TestResolveApiKey:
         """Generic env var is used when provider-specific is missing."""
         monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
         monkeypatch.setenv("UNFAMILIAR_API_KEY", "generic-key")
-        config = UnfamiliarConfig(api_keys={"anthropic": "config-key"})
+        config = UnfamiliarConfig()
 
         result = resolve_api_key("anthropic", config)
 
         assert result == "generic-key"
 
-    def test_config_key_used_if_no_env_vars(self, monkeypatch):
-        """Config file key is used when no env vars are set."""
+    def test_raises_api_key_error_when_no_env_vars(self, monkeypatch):
+        """APIKeyError raised when no env vars are set (config file no longer used)."""
         monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
         monkeypatch.delenv("UNFAMILIAR_API_KEY", raising=False)
         config = UnfamiliarConfig(api_keys={"anthropic": "config-key"})
 
-        result = resolve_api_key("anthropic", config)
+        with pytest.raises(APIKeyError) as exc_info:
+            resolve_api_key("anthropic", config)
 
-        assert result == "config-key"
+        assert "No API key found" in str(exc_info.value)
+        assert "ANTHROPIC_API_KEY" in str(exc_info.value)
 
     def test_raises_api_key_error_when_not_found(self, monkeypatch):
         """APIKeyError raised when no key is available."""
@@ -244,53 +241,6 @@ class TestGetCampaignDir:
         result2 = get_campaign_dir(repo_path, base_dir=base_dir)
 
         assert result1 == result2
-
-
-class TestHasStrictPermissions:
-    """Tests for _has_strict_permissions helper."""
-
-    @pytest.mark.skipif(sys.platform == "win32", reason="POSIX only")
-    def test_mode_600_returns_true(self, tmp_path: Path):
-        """Mode 600 (owner-only) returns True."""
-        test_file = tmp_path / "test.txt"
-        test_file.write_text("content")
-        test_file.chmod(0o600)
-
-        assert _has_strict_permissions(test_file) is True
-
-    @pytest.mark.skipif(sys.platform == "win32", reason="POSIX only")
-    def test_mode_400_returns_true(self, tmp_path: Path):
-        """Mode 400 (owner read-only) returns True."""
-        test_file = tmp_path / "test.txt"
-        test_file.write_text("content")
-        test_file.chmod(0o400)
-
-        assert _has_strict_permissions(test_file) is True
-
-    @pytest.mark.skipif(sys.platform == "win32", reason="POSIX only")
-    def test_mode_640_returns_false(self, tmp_path: Path):
-        """Mode 640 (group readable) returns False."""
-        test_file = tmp_path / "test.txt"
-        test_file.write_text("content")
-        test_file.chmod(0o640)
-
-        assert _has_strict_permissions(test_file) is False
-
-    @pytest.mark.skipif(sys.platform == "win32", reason="POSIX only")
-    def test_mode_644_returns_false(self, tmp_path: Path):
-        """Mode 644 (world readable) returns False."""
-        test_file = tmp_path / "test.txt"
-        test_file.write_text("content")
-        test_file.chmod(0o644)
-
-        assert _has_strict_permissions(test_file) is False
-
-    @pytest.mark.skipif(sys.platform == "win32", reason="POSIX only")
-    def test_nonexistent_file_returns_false(self, tmp_path: Path):
-        """Nonexistent file returns False."""
-        test_file = tmp_path / "nonexistent.txt"
-
-        assert _has_strict_permissions(test_file) is False
 
 
 class TestExceptions:

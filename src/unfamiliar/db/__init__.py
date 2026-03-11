@@ -113,10 +113,9 @@ def open_campaign_db(
         if not marker_path.exists():
             try:
                 marker_path.write_text(repo_path)
-                marker_path.chmod(0o600)
             except OSError as exc:
                 # Non-fatal - marker file is for convenience only
-                logger.debug("Could not write .repo_math marker: %s", exc)
+                logger.debug("Could not write .repo_path marker: %s", exc)
 
     # Create all repositories
     return CampaignDB(

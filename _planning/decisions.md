@@ -166,3 +166,52 @@ Create new `{language}_adapter.py` file. If using tree-sitter, add shared utilit
 - tomllib is in stdlib as of 3.11 (no need for tomli conditional dependency)
 - Simplifies codebase, removes version checks
 **Documentation still referencing 3.10:** README.md, `_planning/codebase.md`, `_planning/requirements.md`, and phase 1 planning docs. These are historical/documentation only and don't affect runtime.
+
+---
+
+## 2026-03-11 — LLM context budget enforcement and verbosity reduction
+**Context:** Testing against a small personal project (134 files) produced a context of ~54,000 tokens, exceeding the 50,000 token budget. The root cause was that `build_briefing_context()` only applied the budget to file contents — other sections (modules, tests, security) were unconstrained.
+
+**Problem:**
+- Token budget was only applied to file contents section
+- All other sections were added without size limits
+- Total context exceeded budget, causing API failures on rate-limited providers (GLM)
+
+**Changes made to `src/unfamiliar/llm/context.py`:**
+
+1. **Global budget enforcement** — Hard cap now applied to entire context, not just file contents:
+   ```python
+   if len(result) > max_chars and max_chars > 500:
+       result = result[:max_chars] + "\n\n... [context truncated to fit token budget]"
+   ```
+
+2. **Max file size limit** — Files larger than 10,000 chars (~2,500 tokens) are truncated:
+   ```python
+   MAX_FILE_CHARS = 10_000
+   if len(content) > MAX_FILE_CHARS:
+       content = content[:MAX_FILE_CHARS] + "\n... [file truncated]"
+   ```
+
+3. **Reduced listing limits:**
+   - Module file listings: 10 → 5 files per module
+   - Test file listings: 15 → 8 files
+   - Security findings: 10 → 5 per category
+   - Removed verbose description lines from secrets output
+
+4. **Dynamic budget allocation** — File contents section now gets remaining budget after other sections:
+   ```python
+   current_chars = sum(len(s) for s in sections)
+   remaining_budget = max(0, token_budget - (current_chars // CHARS_PER_TOKEN) - 500)
+   ```
+
+**Rationale:**
+- LLM providers have varying context limits; respecting budget ensures compatibility
+- Smaller contexts reduce API costs and rate limiting
+- Key information (repo overview, top files) preserved; verbose listings truncated
+- For larger codebases, users can increase `DEFAULT_TOKEN_BUDGET` in constants.py
+
+**Impact on providers:**
+- Anthropic (200k context): Works well at default budget
+- GLM/Zhipu: May need lower budget or paid tier for large codebases
+
+**Tests updated:** 4 tests in `test_llm_context.py` updated to reflect new limits (5 files instead of 10, 8 test files instead of 15, 5 security findings instead of 10).

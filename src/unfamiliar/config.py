@@ -1,16 +1,13 @@
 """Configuration loading, API key resolution, and campaign directory management.
 
 Reads user config from ~/.unfamiliar/config.toml. API keys are resolved
-from environment variables first, falling back to the config file only
-if file permissions are owner-only (mode 600).
+from environment variables only.
 """
 
 from __future__ import annotations
 
 import hashlib
 import os
-import stat
-import sys
 import tomllib
 from pathlib import Path
 
@@ -36,11 +33,6 @@ _DEFAULT_CONFIG_CONTENT = f"""\
 provider = "{DEFAULT_PROVIDER}"
 token_budget = {DEFAULT_TOKEN_BUDGET}
 theme = "{DEFAULT_THEME}"
-
-# API keys can be set here, but environment variables are preferred.
-# If using this section, file permissions must be owner-only (chmod 600).
-# [api_keys]
-# anthropic = "sk-..."
 """
 
 
@@ -83,7 +75,6 @@ def load_config(
 
     if not path.exists():
         path.write_text(_DEFAULT_CONFIG_CONTENT)
-        path.chmod(0o600)
         return UnfamiliarConfig(config_path=path)
 
     try:
@@ -96,11 +87,8 @@ def load_config(
         raise ConfigError(f"Failed to parse {path}: {exc}") from exc
 
     general = data.get("general", {})
+    # api_keys no longer loaded from config file - env vars only
     api_keys: dict[str, str] = {}
-
-    # Only load API keys if file permissions are strict
-    if "api_keys" in data and _has_strict_permissions(path):
-        api_keys = data["api_keys"]
 
     return UnfamiliarConfig(
         provider=general.get("provider", DEFAULT_PROVIDER),
@@ -117,7 +105,6 @@ def resolve_api_key(provider: str, config: UnfamiliarConfig) -> str:
     Lookup order:
     1. Provider-specific environment variable (e.g., ANTHROPIC_API_KEY)
     2. Generic UNFAMILIAR_API_KEY environment variable
-    3. Config file api_keys section (only if permissions are strict)
 
     Raises APIKeyError if no key is found.
     """
@@ -131,15 +118,10 @@ def resolve_api_key(provider: str, config: UnfamiliarConfig) -> str:
     if generic_key:
         return generic_key
 
-    config_key = config.api_keys.get(provider)
-    if config_key:
-        return config_key
-
     env_hint = f" ({env_var})" if env_var else ""
     raise APIKeyError(
         f"No API key found for provider '{provider}'. "
-        f"Set the{env_hint} environment variable, "
-        f"or add it to ~/.unfamiliar/config.toml under [api_keys]."
+        f"Set the{env_hint} environment variable."
     )
 
 
@@ -200,20 +182,3 @@ def _campaign_matches_repo(campaign_dir: Path, repo_absolute_path: str) -> bool:
         except OSError:
             return False
     return False
-
-
-def _has_strict_permissions(path: Path) -> bool:
-    """Check if a file has owner-only permissions (mode 600 or stricter).
-
-    Returns False on Windows where POSIX permissions don't apply.
-    """
-    if sys.platform == "win32":
-        return False
-
-    try:
-        file_stat = path.stat()
-        mode = file_stat.st_mode
-        # Check that group and other have no permissions
-        return not (mode & (stat.S_IRWXG | stat.S_IRWXO))
-    except OSError:
-        return False

@@ -7,8 +7,6 @@ no ORM layer.
 
 from __future__ import annotations
 
-import contextlib
-import os
 import sqlite3
 from pathlib import Path
 
@@ -66,8 +64,7 @@ def init_database(conn: sqlite3.Connection) -> None:
     """Initialize database with schema if tables don't exist.
 
     Executes SCHEMA_SQL to create all tables and indexes. Inserts
-    the schema version into the meta table. Sets file permissions
-    to 600 (owner-only) on the database file.
+    the schema version into the meta table.
 
     Idempotent - safe to call on an already-initialized database.
 
@@ -90,16 +87,6 @@ def init_database(conn: sqlite3.Connection) -> None:
         conn.commit()
     except sqlite3.Error as exc:
         raise DatabaseError("Failed to initialize database schema") from exc
-
-    # Set file permissions to owner-only (600)
-    # Guard: PRAGMA database_list returns "" for :memory: connections.
-    # Path("") resolves to cwd, so we must check the raw string first.
-    db_path_str = conn.execute("PRAGMA database_list").fetchone()["file"]
-    if db_path_str:
-        db_path = Path(db_path_str)
-        if db_path.exists() and db_path.is_file():
-            with contextlib.suppress(OSError):
-                os.chmod(db_path, 0o600)
 
 
 def get_schema_version(conn: sqlite3.Connection) -> str | None:
