@@ -126,29 +126,45 @@ def _build_entry_points_section(analysis: AnalysisResult) -> str:
 
 
 def _build_modules_section(analysis: AnalysisResult) -> str:
-    """Build the module structure section."""
-    lines: list[str] = ["# Module Structure"]
-    module_count = len(analysis.modules)
-    lines.append(f"\nDetected {module_count} logical module(s) from import clustering:")
+    """Build the module structure section.
 
-    for i, module in enumerate(analysis.modules, 1):
+    Only multi-file modules are listed in detail. Singletons (1-file "modules")
+    are summarised as a count to avoid bloating the context with hundreds of
+    individual-file entries that carry no structural information.
+    """
+    lines: list[str] = ["# Module Structure"]
+    total = len(analysis.modules)
+
+    multi_file = [(i, m) for i, m in enumerate(analysis.modules) if m.file_count > 1]
+    singleton_count = total - len(multi_file)
+
+    lines.append(
+        f"\nDetected {total} logical module(s) from import clustering "
+        f"({len(multi_file)} multi-file, {singleton_count} single-file):"
+    )
+
+    for i, module in multi_file:
         category_hints = (
             ", ".join(str(h) for h in module.category_hints)
             if module.category_hints
             else "none"
         )
-        lines.append(f"\n## Module {i}: {module.primary_path or 'unnamed'}")
+        lines.append(f"\n## Module {i + 1}: {module.primary_path or 'unnamed'}")
         lines.append(f"- Files: {module.file_count}")
         lines.append(f"- Confidence: {module.confidence:.2f}")
         lines.append(f"- Category hints: {category_hints}")
 
-        # List files (limit for readability)
         if module.files:
             display_files = module.files[:5]
             for f in display_files:
                 lines.append(f"  - {f}")
             if len(module.files) > 5:
                 lines.append(f"  - ... and {len(module.files) - 5} more files")
+
+    if singleton_count:
+        lines.append(
+            f"\nPlus {singleton_count} single-file modules (not listed individually)."
+        )
 
     return "\n".join(lines)
 

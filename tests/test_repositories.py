@@ -428,6 +428,38 @@ class TestMissionRepositoryCRUD:
         assert result.status == MissionStatus.COMPLETED
         assert result.completion_method == CompletionMethod.SELF_REPORT
 
+    def test_create_many_duplicate_title_plain_not_fragile(
+        self, sample_campaign: Campaign, all_repos: Repos
+    ):
+        """create_many correctly assigns unique IDs even with duplicate title_plain"""
+        missions = [
+            Mission(
+                campaign_id=sample_campaign.id,
+                title="Test",
+                title_plain="Test",
+                description="first test mission",
+                category=InvestigationCategory.ARCHITECTURE,
+                difficulty=MissionDifficulty.QUICK,
+                time_estimate_minutes=15,
+                completion_condition="",
+            ),
+            Mission(
+                campaign_id=sample_campaign.id,
+                title="Test 2",
+                title_plain="Test",
+                description="second test mission",
+                category=InvestigationCategory.ARCHITECTURE,
+                difficulty=MissionDifficulty.QUICK,
+                time_estimate_minutes=15,
+                completion_condition="",
+            ),
+        ]
+        results = all_repos.mission_repo.create_many(missions)
+
+        assert len(results) == 2
+        assert results[0].id == 1
+        assert results[1].id == 2
+
 
 class TestMissionRepositoryFileRefs:
     """Tests for MissionRepository file reference operations."""
@@ -689,6 +721,32 @@ class TestChainRepository:
 
         assert len(chains) == 1
         assert chains[0] == created_chain.id
+
+    def test_create_many_duplicate_name_plain_not_fragile(
+        self, sample_campaign: Campaign, all_repos: Repos
+    ):
+        """create_many correctly assigns unique IDs even with duplicate name_plain"""
+        chains = [
+            MissionChain(
+                campaign_id=sample_campaign.id,
+                name="Test 1",
+                name_plain="Test",
+                description="first test chain",
+                category=InvestigationCategory.ARCHITECTURE,
+            ),
+            MissionChain(
+                campaign_id=sample_campaign.id,
+                name="Test 2",
+                name_plain="Test",
+                description="second test chain",
+                category=InvestigationCategory.ARCHITECTURE,
+            ),
+        ]
+        results = all_repos.chain_repo.create_many(chains)
+
+        assert len(results) == 2
+        assert results[0].id == 1
+        assert results[1].id == 2
 
 
 class TestFileSnapshotRepository:

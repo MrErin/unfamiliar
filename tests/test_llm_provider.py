@@ -126,8 +126,8 @@ class TestValidGlmProvider:
         ):
             create_chat_model(config)
 
-        # _create_glm_model is called with just the API key
-        mock_create.assert_called_once_with(expected_key)
+        # _create_glm_model is called with the API key and model name
+        mock_create.assert_called_once_with(expected_key, "glm-4")
 
 
 class TestProviderCaseInsensitive:
@@ -193,7 +193,7 @@ class TestProviderCaseInsensitive:
             result = create_chat_model(config)
 
         assert result is mock_model
-        mock_create.assert_called_once_with("glm-test-key")
+        mock_create.assert_called_once_with("glm-test-key", "glm-4")
 
     def test_provider_with_whitespace_stripped(self):
         """Provider name with leading/trailing whitespace is stripped."""

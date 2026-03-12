@@ -7,6 +7,7 @@ LLM providers based on user configuration.
 from __future__ import annotations
 
 import logging
+import os
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
@@ -30,22 +31,40 @@ class ProviderConfig:
     Attributes:
         langchain_id: Provider identifier LangChain uses internally
         default_model: Default model name to use if none specified
+        max_token_budget: Maximum context token budget the provider can handle.
+            Free-tier providers have strict TPM limits that require smaller contexts.
     """
 
     langchain_id: str
     default_model: str
+    max_token_budget: int | None = None
 
 
 # Provider configurations keyed by user-facing name
 _PROVIDERS: dict[str, ProviderConfig] = {
     "anthropic": ProviderConfig("anthropic", "claude-sonnet-4-5-2025-929"),
-    "glm": ProviderConfig("zhipuai", "glm-4"),  # GLM handled separately
+    "glm": ProviderConfig(
+        "zhipuai", "glm-4", max_token_budget=8_000
+    ),  # GLM handled separately; free tier has strict TPM limits
 }
 
 # Shared default parameters for all providers
 _DEFAULT_TEMPERATURE = 0.2
 _DEFAULT_MAX_TOKENS = 4096
 _DEFAULT_MAX_RETRIES = 2
+
+
+def get_effective_token_budget(config: UnfamiliarConfig) -> int:
+    """Return the token budget capped by provider limits.
+
+    If the provider defines a max_token_budget and the user's configured
+    budget exceeds it, returns the provider cap instead.
+    """
+    provider = config.provider.lower().strip()
+    provider_config = _PROVIDERS.get(provider)
+    if provider_config and provider_config.max_token_budget is not None:
+        return min(config.token_budget, provider_config.max_token_budget)
+    return config.token_budget
 
 
 def create_chat_model(config: UnfamiliarConfig) -> BaseChatModel:
@@ -62,6 +81,7 @@ def create_chat_model(config: UnfamiliarConfig) -> BaseChatModel:
         package is not installed.
     """
     provider = config.provider.lower().strip()
+    model_override = os.environ.get("UNFAMILIAR_MODEL")
     logger.debug("Creating chat model for provider: %s", provider)
 
     # Validate provider exists
@@ -84,10 +104,11 @@ def create_chat_model(config: UnfamiliarConfig) -> BaseChatModel:
 
     # Create model - GLM needs special handling (not supported by init_chat_model)
     try:
+        model_name = model_override or _PROVIDERS[provider].default_model
         if provider == "glm":
-            return _create_glm_model(api_key)
+            return _create_glm_model(api_key, model_name)
         else:
-            return _create_standard_model(provider, _PROVIDERS[provider], api_key)
+            return _create_standard_model(provider, _PROVIDERS[provider], api_key, model_name)
     except ImportError as exc:
         raise ProviderError(
             f"Failed to initialize {provider} provider. "
@@ -101,10 +122,12 @@ def _create_standard_model(
     provider: str,
     provider_config: ProviderConfig,
     api_key: str,
+    model_name: str | None = None,
 ) -> BaseChatModel:
     """Create a model using LangChain's init_chat_model (for supported providers)."""
+    resolved_model = model_name or provider_config.default_model
     model = init_chat_model(
-        model=provider_config.default_model,
+        model=resolved_model,
         model_provider=provider_config.langchain_id,
         api_key=api_key,
         temperature=_DEFAULT_TEMPERATURE,
@@ -114,27 +137,25 @@ def _create_standard_model(
     logger.info(
         "Created %s chat model: %s (temperature=%.1f, max_tokens=%d)",
         provider,
-        provider_config.default_model,
+        resolved_model,
         _DEFAULT_TEMPERATURE,
         _DEFAULT_MAX_TOKENS,
     )
     return model
 
 
-def _create_glm_model(api_key: str) -> BaseChatModel:
+def _create_glm_model(api_key: str, model_name: str) -> BaseChatModel:
     """Create a GLM/Zhipu model using langchain-community's ChatZhipuAI."""
     from langchain_community.chat_models import ChatZhipuAI
 
-    # glm-4-flash is more widely available and works better with free tier
     model = ChatZhipuAI(
-        model="glm-4-flash",
+        model=model_name,
         zhipuai_api_key=api_key,
         temperature=_DEFAULT_TEMPERATURE,
-        # Don't set max_tokens - let the API use its defaults
-        # Some GLM models don't accept this parameter
     )
     logger.info(
-        "Created glm chat model: glm-4-flash (temperature=%.1f)",
+        "Created glm chat model: %s (temperature=%.1f)",
+        model_name,
         _DEFAULT_TEMPERATURE,
     )
     return model

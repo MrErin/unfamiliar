@@ -76,18 +76,29 @@ def generate_briefing(
         len(analysis.files),
     )
 
-    # Get module count for prompt
-    module_count = len(analysis.modules)
-    logger.debug("Expecting %d module descriptions", module_count)
+    # Cap LLM module count — asking for 100+ descriptions in one call
+    # produces timeouts and garbage. The padding logic below fills in the rest.
+    _MAX_LLM_MODULES = 15
+    total_modules = len(analysis.modules)
+    llm_module_count = min(total_modules, _MAX_LLM_MODULES)
+    if llm_module_count < total_modules:
+        logger.info(
+            "Capping LLM module descriptions at %d (of %d total). "
+            "Remaining %d will use path-based defaults.",
+            llm_module_count,
+            total_modules,
+            total_modules - llm_module_count,
+        )
 
-    # Create the structured output chain
-    structured_model = model.with_structured_output(BriefingResponse)
-    chain = BRIEFING_PROMPT | structured_model
+    # Create the structured output chain (provider-agnostic)
+    from unfamiliar.llm.structured import create_structured_chain
+
+    chain = create_structured_chain(model, BRIEFING_PROMPT, BriefingResponse)
 
     # Prepare input
     input_data = {
         "context": context,
-        "module_count": module_count,
+        "module_count": llm_module_count,
     }
 
     # Call LLM with retry handling
@@ -115,16 +126,16 @@ def generate_briefing(
             attempts=attempts,
         ) from exc
 
-    # Validate module count matches
+    # Validate module count and pad to cover all analysis modules
     modules = response.modules
-    if len(modules) != module_count:
+    if len(modules) != total_modules:
         logger.warning(
-            "LLM returned %d modules, expected %d. Padding with defaults.",
+            "Have %d module descriptions, need %d. Padding with defaults.",
             len(modules),
-            module_count,
+            total_modules,
         )
         # Pad with default names based on module primary paths
-        while len(modules) < module_count:
+        while len(modules) < total_modules:
             idx = len(modules)
             primary_path = (
                 analysis.modules[idx].primary_path

@@ -78,9 +78,10 @@ def generate_category_missions(
     # Get briefing summary
     briefing_summary = briefing_result.briefing.summary
 
-    # Create the structured output chain
-    structured_model = model.with_structured_output(CategoryMissionsResponse)
-    chain = MISSION_PROMPT | structured_model
+    # Create the structured output chain (provider-agnostic)
+    from unfamiliar.llm.structured import create_structured_chain
+
+    chain = create_structured_chain(model, MISSION_PROMPT, CategoryMissionsResponse)
 
     # Prepare input
     input_data = {

@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
 """Tests the unfamiliar pipeline against a local project.
 
+Writes detailed output (including prompts sent to LLM) to _planning/output.md.
+Console gets a condensed progress view.
+
 Usage:
     # Analysis only (no LLM calls, no API key needed)
     python _planning/testing_script.py
@@ -16,17 +19,20 @@ Environment variables:
     GLM_API_KEY          # API key for GLM/Zhipu
     UNFAMILIAR_API_KEY   # Generic fallback (works with any provider)
     UNFAMILIAR_PROVIDER  # Override provider: "anthropic" or "glm"
+    UNFAMILIAR_MODEL     # Override model name (e.g., "glm-4.7-Flash")
 """
 
 from __future__ import annotations
 
 import os
+import time
 from collections import Counter
+from datetime import UTC, datetime
 from pathlib import Path
 
 from unfamiliar.analysis.orchestrator import analyze_repository
 from unfamiliar.config import load_config, resolve_api_key
-from unfamiliar.constants import DEFAULT_TOKEN_BUDGET, InvestigationCategory
+from unfamiliar.constants import InvestigationCategory
 
 # === CONFIGURATION ===
 REPO_PATH = Path("~/Documents/source/lifeLevel").expanduser()
@@ -35,52 +41,89 @@ TEST_CATEGORIES = [
 ]  # Just one category for quick test
 # TEST_CATEGORIES = None  # Uncomment to test ALL 7 categories
 
-# Token estimation helper
 CHARS_PER_TOKEN = 4  # Same as used in the app
+
+# Cooldown between LLM phases (seconds). Prevents back-to-back calls
+# from hitting rate limits on providers like GLM with strict TPM caps.
+_PHASE_COOLDOWN_SECONDS = 15
+
+OUTPUT_FILE = Path(__file__).parent / "output.md"
+
+
+class OutputWriter:
+    """Writes to both console and a markdown file."""
+
+    def __init__(self, path: Path) -> None:
+        self._path = path
+        self._lines: list[str] = []
+
+    def heading(self, text: str, level: int = 1) -> None:
+        md = f"{'#' * level} {text}"
+        self._lines.append(f"\n{md}\n")
+        if level <= 2:
+            print(f"\n{'=' * 60}")
+            print(text)
+            print("=" * 60)
+
+    def line(self, text: str = "", *, console: bool = True) -> None:
+        self._lines.append(text)
+        if console:
+            print(f"  {text}" if text else "")
+
+    def code_block(self, text: str, lang: str = "") -> None:
+        """Write a fenced code block (file-only, not console)."""
+        self._lines.append(f"\n```{lang}")
+        self._lines.append(text)
+        self._lines.append("```\n")
+
+    def flush(self) -> None:
+        self._path.write_text("\n".join(self._lines), encoding="utf-8")
 
 
 def main() -> None:
-    print("=" * 60)
-    print("UNFAMILIAR PIPELINE TEST")
-    print("=" * 60)
+    out = OutputWriter(OUTPUT_FILE)
+    timestamp = datetime.now(UTC).strftime("%Y-%m-%d %H:%M:%S UTC")
+
+    out.heading("Unfamiliar Pipeline Test")
+    out.line(f"**Timestamp:** {timestamp}")
+    out.line(f"**Target repo:** `{REPO_PATH}`")
 
     # === PHASE 3: Static Analysis ===
-    print("\n[Phase 3] Running static analysis...")
+    out.heading("Phase 3: Static Analysis", level=2)
     result = analyze_repository(REPO_PATH)
 
-    print(f"  Files: {len(result.files)}")
-    print(f"  Modules: {len(result.modules)}")
-    print(f"  Entry points: {len(result.entry_points)}")
+    out.line(f"Files: {len(result.files)}")
+    out.line(f"Modules: {len(result.modules)}")
+    out.line(f"Entry points: {len(result.entry_points)}")
 
-    print("\n  Top scored files:")
+    out.line()
+    out.line("Top scored files:")
     for sf in result.scored_files[:5]:
-        print(f"    {sf.path}: {sf.score} ({', '.join(sf.reasons)})")
+        out.line(f"  {sf.path}: {sf.score} ({', '.join(sf.reasons)})")
 
-    # Module size distribution
     sizes = Counter(m.file_count for m in result.modules)
-    print(f"\n  Module size distribution: {dict(sorted(sizes.items()))}")
+    out.line(f"Module size distribution: {dict(sorted(sizes.items()))}")
 
     singletons = sum(1 for m in result.modules if m.file_count == 1)
-    print(f"  Singleton modules: {singletons}")
+    out.line(f"Singleton modules: {singletons}")
 
     total_edges = sum(len(targets) for targets in result.import_graph.edges.values())
-    print(f"  Total import edges: {total_edges}")
-    print(f"  Edges per file: {total_edges / len(result.files):.2f}")
+    out.line(f"Total import edges: {total_edges}")
+    out.line(f"Edges per file: {total_edges / len(result.files):.2f}")
 
-    # Security findings
     if result.security.secrets:
-        print(f"\n  ⚠️  Potential secrets found: {len(result.security.secrets)}")
+        out.line(f"Potential secrets found: {len(result.security.secrets)}")
     if result.security.vulnerabilities:
-        print(f"  ⚠️  Vulnerabilities found: {len(result.security.vulnerabilities)}")
+        out.line(f"Vulnerabilities found: {len(result.security.vulnerabilities)}")
 
     # === Check for API key before LLM phases ===
     config = load_config()
 
-    # Allow provider override via environment variable
     provider_override = os.environ.get("UNFAMILIAR_PROVIDER")
     if provider_override:
         config = config.model_copy(update={"provider": provider_override})
-        print(f"\n  Provider overridden to: {provider_override}")
+
+    model_override = os.environ.get("UNFAMILIAR_MODEL")
 
     try:
         api_key = resolve_api_key(config.provider, config)
@@ -88,82 +131,139 @@ def main() -> None:
     except Exception:
         has_api_key = False
 
+    out.line(f"Provider: {config.provider}")
+    if model_override:
+        out.line(f"Model override: {model_override}")
+
     if not has_api_key:
-        print("\n" + "-" * 60)
-        print("No API key found. Skipping LLM phases (6 & 7).")
-        print("\nTo test full pipeline:")
-        print("  # Anthropic (default):")
-        print("    ANTHROPIC_API_KEY=sk-ant-... python _planning/testing_script.py")
-        print("  # GLM/Zhipu:")
-        print("    GLM_API_KEY=xxx UNFAMILIAR_PROVIDER=glm python _planning/testing_script.py")
-        print("-" * 60)
+        out.line()
+        out.line("No API key found. Skipping LLM phases (6 & 7).")
+        out.line("To test full pipeline:")
+        out.line("  ANTHROPIC_API_KEY=sk-ant-... python _planning/testing_script.py")
+        out.line("  GLM_API_KEY=xxx UNFAMILIAR_PROVIDER=glm python _planning/testing_script.py")
+        out.flush()
         return
 
     # === PHASE 6: Briefing Generation ===
-    print("\n" + "=" * 60)
-    print("[Phase 6] Generating codebase briefing...")
-    print("=" * 60)
-    print(f"  Token budget: {DEFAULT_TOKEN_BUDGET:,}")
+    out.heading("Phase 6: Briefing Generation", level=2)
 
     from unfamiliar.llm import create_chat_model, generate_briefing
+    from unfamiliar.llm.briefing.prompts import BRIEFING_PROMPT
     from unfamiliar.llm.context import build_briefing_context
+    from unfamiliar.llm.providers.factory import get_effective_token_budget
 
-    # Build context first to see what we're sending
-    context = build_briefing_context(result, DEFAULT_TOKEN_BUDGET)
+    token_budget = get_effective_token_budget(config)
+    out.line(f"Token budget: {token_budget:,}")
+
+    # Build context to inspect what we're sending
+    context = build_briefing_context(result, token_budget)
     context_chars = len(context)
     context_tokens = context_chars // CHARS_PER_TOKEN
-    print(f"  Context size: {context_chars:,} chars (~{context_tokens:,} tokens)")
-
-    # Show context preview
-    preview_lines = context.split("\n")[:20]
-    print("\n  Context preview (first 20 lines):")
-    for line in preview_lines:
-        print(f"    {line[:70]}{'...' if len(line) > 70 else ''}")
-    print("  ...")
+    out.line(f"Context size: {context_chars:,} chars (~{context_tokens:,} tokens)")
 
     model = create_chat_model(config)
-    print(f"  Provider: {config.provider}")
+    out.line(f"Model class: {type(model).__name__}")
 
-    briefing_result = generate_briefing(result, model)
+    # Render the prompt as it will be sent to the LLM
+    llm_module_count = min(len(result.modules), 15)
+    briefing_input = {"context": context, "module_count": llm_module_count}
+    rendered_briefing_prompt = BRIEFING_PROMPT.format_messages(**briefing_input)
+
+    out.heading("Briefing Prompt Sent to LLM", level=3)
+    for msg in rendered_briefing_prompt:
+        role = msg.__class__.__name__.replace("Message", "")
+        out.line(f"**{role}**", console=False)
+        out.code_block(msg.content)
+    out.line(f"(Briefing prompt logged to {OUTPUT_FILE.name})")
+
+    import logging
+
+    logging.basicConfig(level=logging.WARNING)
+    logging.getLogger("unfamiliar.llm").setLevel(logging.DEBUG)
+
+    try:
+        briefing_result = generate_briefing(result, model, token_budget=token_budget)
+    except Exception as e:
+        out.line(f"Briefing generation failed: {e}")
+        _log_api_response_body(out, e)
+        out.flush()
+        return
+
     briefing = briefing_result.briefing
 
-    print(f"\n  Context tokens: ~{briefing_result.context_tokens_estimate:,}")
-    print(f"  Summary ({len(briefing.summary)} chars):")
-    # Wrap summary for display
-    summary_lines = [
-        briefing.summary[i : i + 60]
-        for i in range(0, min(200, len(briefing.summary)), 60)
-    ]
-    for line in summary_lines:
-        print(f"    {line}...")
-
-    print(f"\n  Tech stack: {briefing.tech_stack}")
-    print(f"  Modules described: {len(briefing.modules)}")
+    out.heading("Briefing Result", level=3)
+    out.line(f"Context tokens: ~{briefing_result.context_tokens_estimate:,}")
+    out.line(f"Summary length: {len(briefing.summary)} chars")
+    out.line(f"Tech stack: {briefing.tech_stack}")
+    out.line(f"Modules described: {len(briefing.modules)}")
 
     if briefing.security_posture:
-        print(f"  Security posture: {briefing.security_posture[:100]}...")
+        out.line(f"Security posture: {briefing.security_posture[:200]}")
+
+    out.line()
+    out.line("**Full summary:**", console=False)
+    out.code_block(briefing.summary)
+
+    for i, mod in enumerate(briefing_result.modules):
+        sec = " (security)" if mod.security_relevant else ""
+        out.line(f"  [{i}] {mod.name}{sec}: {mod.description[:80]}", console=False)
+
+    # === Cooldown before next LLM phase ===
+    out.line(f"Cooldown {_PHASE_COOLDOWN_SECONDS}s before mission generation...")
+    time.sleep(_PHASE_COOLDOWN_SECONDS)
 
     # === PHASE 7: Mission Generation ===
-    print("\n" + "=" * 60)
-    print("[Phase 7] Generating investigation missions...")
-    print("=" * 60)
+    out.heading("Phase 7: Mission Generation", level=2)
 
+    from unfamiliar.llm.missions.context import (
+        build_mission_context,
+        build_module_descriptions,
+    )
     from unfamiliar.llm.missions.generator import generate_category_missions
-
-    # Rough estimate of total context size for missions
-    briefing_context_chars = len(briefing_result.briefing.summary or "")
-    for mod in briefing_result.modules:
-        briefing_context_chars += len(mod.name or "") + len(mod.description or "")
-    mission_context_estimate = briefing_context_chars // CHARS_PER_TOKEN
+    from unfamiliar.llm.missions.prompts import MISSION_PROMPT
 
     categories_to_test = TEST_CATEGORIES or list(InvestigationCategory)
-    print(f"  Categories to generate: {[c.value for c in categories_to_test]}")
-    print(f"  Token budget per category: ~{DEFAULT_TOKEN_BUDGET // 7:,}")
-    print(f"  Briefing context (for missions): ~{mission_context_estimate:,} tokens")
+    out.line(f"Categories: {[c.value for c in categories_to_test]}")
+    out.line(f"Token budget per category: ~{token_budget // 7:,}")
 
     all_missions = []
-    for category in categories_to_test:
-        print(f"\n  Generating {category.value}...")
+    for cat_idx, category in enumerate(categories_to_test):
+        out.heading(f"Category: {category.value}", level=3)
+
+        # Cooldown between categories (skip before the first one)
+        if cat_idx > 0:
+            out.line(f"Cooldown {_PHASE_COOLDOWN_SECONDS}s...")
+            time.sleep(_PHASE_COOLDOWN_SECONDS)
+
+        # Render the mission prompt for logging
+        mission_context = build_mission_context(
+            analysis=result,
+            briefing_result=briefing_result,
+            category=category,
+            previous_missions=[m.title_plain for m in all_missions],
+            token_budget=token_budget,
+        )
+        module_descriptions = build_module_descriptions(briefing_result)
+        mission_input = {
+            "category": category.value.replace("_", " ").title(),
+            "briefing_summary": briefing_result.briefing.summary,
+            "category_context": mission_context,
+            "module_descriptions": module_descriptions,
+            "previous_missions": (
+                "\n".join(f"- {m.title_plain}" for m in all_missions)
+                if all_missions
+                else "None (this is the first category)"
+            ),
+        }
+        rendered_mission_prompt = MISSION_PROMPT.format_messages(**mission_input)
+
+        out.line(f"**Mission Prompt for {category.value}**", console=False)
+        for msg in rendered_mission_prompt:
+            role = msg.__class__.__name__.replace("Message", "")
+            out.line(f"**{role}**", console=False)
+            out.code_block(msg.content)
+        out.line(f"(Mission prompt for {category.value} logged to {OUTPUT_FILE.name})")
+
         try:
             response = generate_category_missions(
                 analysis=result,
@@ -171,41 +271,57 @@ def main() -> None:
                 category=category,
                 model=model,
                 previous_missions=[m.title_plain for m in all_missions],
+                token_budget=token_budget,
             )
 
-            print(
-                f"    ✅ {len(response.missions)} missions, {len(response.chains)} chains"
+            out.line(
+                f"{len(response.missions)} missions, {len(response.chains)} chains"
             )
 
-            for mission in response.missions[:3]:  # Show first 3
+            for mission in response.missions:
                 prereq = (
                     f" (requires: {', '.join(mission.prerequisite_titles[:2])})"
                     if mission.prerequisite_titles
                     else ""
                 )
-                print(f"      • [{mission.difficulty}] {mission.title}{prereq}")
-
-            if len(response.missions) > 3:
-                print(f"      ... and {len(response.missions) - 3} more")
+                out.line(f"  [{mission.difficulty}] {mission.title}{prereq}")
 
             all_missions.extend(response.missions)
 
         except Exception as e:
-            print(f"    ❌ Failed: {e}")
+            out.line(f"Failed: {e}")
+            _log_api_response_body(out, e)
 
-    print("\n" + "=" * 60)
-    print("SUMMARY")
-    print("=" * 60)
-    print(f"  Total missions generated: {len(all_missions)}")
-    print(f"  Categories tested: {len(categories_to_test)}")
+    # === Summary ===
+    out.heading("Summary", level=2)
+    out.line(f"Total missions generated: {len(all_missions)}")
+    out.line(f"Categories tested: {len(categories_to_test)}")
 
-    # Difficulty breakdown
     difficulties = Counter(m.difficulty for m in all_missions)
-    print(f"  Difficulty breakdown: {dict(difficulties)}")
+    out.line(f"Difficulty breakdown: {dict(difficulties)}")
 
-    # Root missions (no prerequisites)
     roots = [m for m in all_missions if not m.prerequisite_titles]
-    print(f"  Root missions (no prereqs): {len(roots)}")
+    out.line(f"Root missions (no prereqs): {len(roots)}")
+
+    out.flush()
+    print(f"\nFull output written to: {OUTPUT_FILE}")
+
+
+def _log_api_response_body(out: OutputWriter, exc: BaseException) -> None:
+    """Walk the exception cause chain to find and log an HTTP response body."""
+    current: BaseException | None = exc
+    seen: set[int] = set()
+    while current and id(current) not in seen:
+        seen.add(id(current))
+        resp = getattr(current, "response", None)
+        if resp is not None:
+            body = getattr(resp, "text", None)
+            if body:
+                out.line(f"API response body: {body[:500]}")
+                return
+        current = getattr(current, "__cause__", None) or getattr(
+            current, "__context__", None
+        )
 
 
 if __name__ == "__main__":

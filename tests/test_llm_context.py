@@ -231,13 +231,30 @@ class TestBuildBriefingContextModuleStructure:
         assert "Confidence: 0.95" in result
         assert "Category hints: architecture" in result
 
-    def test_modules_with_no_category_hints_shows_none(self):
-        """Module without category hints shows 'none'."""
+    def test_singleton_modules_summarised_not_listed(self):
+        """Single-file modules appear as a summary count, not individual listings."""
         modules = [
             DetectedModule(
                 files=["src/utils.py"],
                 primary_path="src/utils.py",
                 file_count=1,
+                confidence=0.5,
+                category_hints=[],
+            )
+        ]
+        analysis = make_analysis_result(modules=modules)
+        result = build_briefing_context(analysis)
+
+        assert "1 single-file modules (not listed individually)" in result
+        assert "## Module 1:" not in result
+
+    def test_multi_file_module_with_no_category_hints_shows_none(self):
+        """Multi-file module without category hints shows 'none'."""
+        modules = [
+            DetectedModule(
+                files=["src/a.py", "src/b.py"],
+                primary_path="src",
+                file_count=2,
                 confidence=0.5,
                 category_hints=[],
             )

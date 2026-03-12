@@ -221,6 +221,27 @@ class TestWithLlmRetry:
         assert call_count == 3
         assert mock_sleep.call_count == 2
 
+    def test_429_with_api_key_in_message_retries_not_auth_error(self):
+        """A 429 mentioning 'api key' must retry, not raise AuthenticationError.
+
+        GLM rate-limit responses often include 'api key' in the message,
+        which previously false-positived as an auth error.
+        """
+        call_count = 0
+
+        def rate_limit_with_api_key_fn():
+            nonlocal call_count
+            call_count += 1
+            if call_count <= 2:
+                raise Exception("429 Too many requests for api key abc123")
+            return "success"
+
+        with patch("unfamiliar.llm.retry.time.sleep"):
+            result = with_llm_retry(rate_limit_with_api_key_fn)
+
+        assert result == "success"
+        assert call_count == 3
+
     def test_passes_positional_and_keyword_args_to_fn(self):
         """Function receives all positional and keyword arguments."""
         received_args = None
@@ -374,9 +395,25 @@ class TestIsAuthError:
 
         assert _is_auth_error(exc) is True
 
-    def test_message_with_api_key_returns_true(self):
-        """Message containing 'api key' indicates auth error."""
+    def test_message_with_generic_api_key_returns_false(self):
+        """Bare 'api key' in message should NOT match — too broad.
+
+        Rate-limit errors like '429 too many requests for api key xxx'
+        would false-positive as auth errors, preventing retries.
+        """
         exc = Exception("API key is missing or malformed")
+
+        assert _is_auth_error(exc) is False
+
+    def test_message_with_invalid_api_key_phrase_returns_true(self):
+        """The specific phrase 'invalid api key' still matches."""
+        exc = Exception("Invalid API key provided")
+
+        assert _is_auth_error(exc) is True
+
+    def test_message_with_authentication_failed_returns_true(self):
+        """The phrase 'authentication failed' matches."""
+        exc = Exception("Authentication failed for this request")
 
         assert _is_auth_error(exc) is True
 

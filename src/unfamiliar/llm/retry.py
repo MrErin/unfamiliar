@@ -62,6 +62,28 @@ def with_llm_retry(
         except Exception as exc:
             last_error = exc
 
+            # Check transient errors first — a 429 should always retry
+            # even if the error message happens to mention "api key"
+            if _is_transient_error(exc):
+                if attempt < max_attempts:
+                    delay = _calculate_delay(attempt, base_delay)
+                    logger.warning(
+                        "Transient error in LLM call (attempt %d/%d). "
+                        "Retrying in %.2fs: %s",
+                        attempt,
+                        max_attempts,
+                        delay,
+                        exc,
+                    )
+                    time.sleep(delay)
+                    continue
+                logger.error(
+                    "LLM call failed after %d attempts: %s",
+                    max_attempts,
+                    exc,
+                )
+                break
+
             # Check for authentication errors - fail immediately
             if _is_auth_error(exc):
                 logger.error("Authentication failed for LLM call. Check your API key.")
@@ -69,36 +91,18 @@ def with_llm_retry(
                     "LLM API authentication failed. Check your API key configuration."
                 ) from exc
 
-            # Check if this is a transient error worth retrying
-            if not _is_transient_error(exc):
-                logger.error(
-                    "Non-transient error in LLM call (attempt %d/%d): %s",
-                    attempt,
-                    max_attempts,
-                    exc,
-                )
-                raise
+            # Non-transient, non-auth error - fail immediately
+            body = _extract_response_body(exc)
+            logger.error(
+                "Non-transient error in LLM call (attempt %d/%d): %s%s",
+                attempt,
+                max_attempts,
+                exc,
+                f"\n  Response body: {body}" if body else "",
+            )
+            raise
 
-            # Log retry attempt
-            if attempt < max_attempts:
-                delay = _calculate_delay(attempt, base_delay)
-                logger.warning(
-                    "Transient error in LLM call (attempt %d/%d). "
-                    "Retrying in %.2fs: %s",
-                    attempt,
-                    max_attempts,
-                    delay,
-                    exc,
-                )
-                time.sleep(delay)
-            else:
-                logger.error(
-                    "LLM call failed after %d attempts: %s",
-                    max_attempts,
-                    exc,
-                )
-
-    # Should never reach here, but satisfy type checker
+    # All attempts exhausted
     if last_error is not None:
         raise last_error
     raise RuntimeError("Unexpected state: no error recorded")
@@ -113,7 +117,7 @@ def _is_auth_error(exc: Exception) -> bool:
 
     # Check for common auth error message patterns
     error_str = str(exc).lower()
-    auth_patterns = ["unauthorized", "forbidden", "invalid api key", "api key"]
+    auth_patterns = ["unauthorized", "forbidden", "invalid api key", "authentication failed"]
     return any(pattern in error_str for pattern in auth_patterns)
 
 
@@ -146,6 +150,28 @@ def _is_transient_error(exc: Exception) -> bool:
         "service unavailable",
     ]
     return any(pattern in error_str for pattern in transient_patterns)
+
+
+def _extract_response_body(exc: Exception) -> str | None:
+    """Extract HTTP response body from an exception or its cause chain.
+
+    httpx.HTTPStatusError includes the full response, but str(exc)
+    only shows the status line. LangChain may wrap the original error,
+    so we walk __cause__ and __context__ to find it.
+    """
+    current: BaseException | None = exc
+    seen: set[int] = set()
+    while current and id(current) not in seen:
+        seen.add(id(current))
+        response = getattr(current, "response", None)
+        if response is not None:
+            text = getattr(response, "text", None)
+            if text:
+                return text[:500]
+        # Walk both explicit and implicit cause chains
+        current = getattr(current, "__cause__", None) or getattr(
+            current, "__context__", None
+        )
 
 
 def _extract_status_code(exc: Exception) -> int | None:
