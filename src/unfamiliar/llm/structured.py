@@ -225,23 +225,22 @@ def _extract_json(text: str) -> str:
     - Pure JSON
     - JSON wrapped in markdown code fences
     - JSON preceded/followed by commentary
+    - Truncated JSON (attempts recovery)
     """
     text = text.strip()
 
-    # Try the raw text first
-    if text.startswith("{") or text.startswith("["):
+    # Strip markdown code fences first (may be unclosed if truncated)
+    fence_content = _extract_from_code_fence(text)
+    if fence_content:
+        text = fence_content
+
+    # Try the raw/extracted text as-is
+    if (text.startswith("{") and text.endswith("}")) or (
+        text.startswith("[") and text.endswith("]")
+    ):
         return text
 
-    # Strip markdown code fences
-    fence_match = re.search(
-        r"```(?:json)?\s*\n?(.*?)\n?\s*```",
-        text,
-        re.DOTALL,
-    )
-    if fence_match:
-        return fence_match.group(1).strip()
-
-    # Find the outermost JSON object
+    # Attempt to find complete JSON object
     brace_start = text.find("{")
     if brace_start != -1:
         # Walk forward to find the matching closing brace
@@ -268,6 +267,147 @@ def _extract_json(text: str) -> str:
                 if depth == 0:
                     return text[brace_start : i + 1]
 
+        # If we get here, JSON is truncated - try recovery
+        recovered = _recover_truncated_json(text, brace_start)
+        if recovered:
+            return recovered
+
     raise ValueError(
-        f"Could not extract JSON from LLM response. First 200 chars: {text[:200]}"
+        f"Could not extract JSON from LLM response. First 500 chars: {text[:500]}"
     )
+
+
+def _extract_from_code_fence(text: str) -> str | None:
+    """Extract content from markdown code fence, handling unclosed fences.
+
+    Returns None if no code fence found, or the content (possibly truncated).
+    """
+    # Try complete fence first
+    fence_match = re.search(
+        r"```(?:json)?\s*\n?(.*?)\n?\s*```",
+        text,
+        re.DOTALL,
+    )
+    if fence_match:
+        return fence_match.group(1).strip()
+
+    # Check for unclosed fence (truncated response)
+    unclosed_match = re.search(
+        r"```(?:json)?\s*\n?(.*)",
+        text,
+        re.DOTALL,
+    )
+    if unclosed_match:
+        content = unclosed_match.group(1).strip()
+        logger.warning(
+            "Detected unclosed markdown fence - response likely truncated. "
+            "Attempting recovery from %d chars.",
+            len(content),
+        )
+        return content
+
+    return None
+
+
+def _recover_truncated_json(text: str, start_pos: int) -> str | None:
+    """Attempt to recover usable data from truncated JSON.
+
+    Looks for the last complete object in an array and closes the structure.
+    Returns recovered JSON string or None if recovery fails.
+    """
+    # Focus on the JSON part
+    json_text = text[start_pos:]
+
+    # Check if this looks like a missions response
+    if '"missions"' not in json_text:
+        return None
+
+    logger.warning(
+        "Attempting JSON recovery from truncated response (%d chars)",
+        len(json_text),
+    )
+
+    # Find the missions array start
+    missions_match = re.search(r'"missions"\s*:\s*\[', json_text)
+    if not missions_match:
+        return None
+
+    array_start = missions_match.end()
+
+    # Find the last complete mission object
+    # Look for pattern: }, { or },\n{
+    # The last complete object ends with } before an incomplete one starts
+
+    # Strategy: Find all complete objects by tracking brace depth
+    depth = 0
+    in_string = False
+    escape_next = False
+    last_complete_end = None
+    object_start = None
+
+    for i in range(array_start, len(json_text)):
+        char = json_text[i]
+
+        if escape_next:
+            escape_next = False
+            continue
+        if char == "\\":
+            escape_next = True
+            continue
+        if char == '"':
+            in_string = not in_string
+            continue
+        if in_string:
+            continue
+
+        if char == "{":
+            if depth == 0:
+                object_start = i
+            depth += 1
+        elif char == "}":
+            depth -= 1
+            if depth == 0 and object_start is not None:
+                # Found a complete object
+                last_complete_end = i + 1
+
+    if last_complete_end is None:
+        logger.warning("JSON recovery failed: no complete mission objects found")
+        return None
+
+    # Build recovered JSON: truncate to last complete object and close
+    recovered = json_text[:last_complete_end]
+
+    # Check if there's a "chains" field we need to handle
+    # For simplicity, just close with empty chains array
+    if '"chains"' in json_text:
+        # Try to preserve chains if they exist and are complete
+        chains_match = re.search(
+            r'"chains"\s*:\s*\[([^\]]*)\]?',
+            json_text[last_complete_end:],
+        )
+        if chains_match:
+            # Include chains if we can find a complete array
+            chains_content = chains_match.group(1)
+            if chains_content.strip():
+                recovered += ', "chains": []}'
+            else:
+                recovered += ', "chains": []}'
+        else:
+            recovered += ', "chains": []}'
+    else:
+        # No chains field, just close the object
+        recovered += ']}'
+
+    # Validate it's parseable
+    try:
+        import json
+        json.loads(recovered)
+        missions_count = recovered.count('"title"')  # Rough count of missions
+        logger.warning(
+            "JSON recovery successful: recovered %d complete missions from truncated response",
+            missions_count,
+        )
+        return recovered
+    except json.JSONDecodeError as e:
+        logger.warning("JSON recovery failed validation: %s", e)
+        return None

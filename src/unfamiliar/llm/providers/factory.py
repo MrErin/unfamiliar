@@ -50,9 +50,25 @@ _PROVIDERS: dict[str, ProviderConfig] = {
 
 # Shared default parameters for all providers
 _DEFAULT_TEMPERATURE = 0.2
-# GLM-4.7-Flash documented maximum is 4095; use safe value for all providers
-_DEFAULT_MAX_TOKENS = 4095
 _DEFAULT_MAX_RETRIES = 2
+
+
+def _get_default_max_tokens() -> int:
+    """Get max_tokens from environment or use default.
+
+    Environment variable UNFAMILIAR_MAX_TOKENS allows overriding per-run.
+    GLM-4.7-Flash documented maximum is 4095, but other models may allow more.
+    """
+    env_value = os.environ.get("UNFAMILIAR_MAX_TOKENS")
+    if env_value:
+        try:
+            return int(env_value)
+        except ValueError:
+            logger.warning(
+                "Invalid UNFAMILIAR_MAX_TOKENS value '%s', using default 4095",
+                env_value,
+            )
+    return 4095
 
 
 def get_effective_token_budget(config: UnfamiliarConfig) -> int:
@@ -68,11 +84,16 @@ def get_effective_token_budget(config: UnfamiliarConfig) -> int:
     return config.token_budget
 
 
-def create_chat_model(config: UnfamiliarConfig) -> BaseChatModel:
+def create_chat_model(
+    config: UnfamiliarConfig,
+    max_tokens: int | None = None,
+) -> BaseChatModel:
     """Create a LangChain chat model from user configuration.
 
     Args:
         config: User configuration containing provider selection and API keys
+        max_tokens: Override max output tokens. If None, uses UNFAMILIAR_MAX_TOKENS
+            env var or default (4095).
 
     Returns:
         A configured BaseChatModel instance
@@ -81,6 +102,7 @@ def create_chat_model(config: UnfamiliarConfig) -> BaseChatModel:
         ProviderError: If the provider is unknown, API key is missing, or provider
         package is not installed.
     """
+    effective_max_tokens = max_tokens or _get_default_max_tokens()
     provider = config.provider.lower().strip()
     model_override = os.environ.get("UNFAMILIAR_MODEL")
     logger.debug("Creating chat model for provider: %s", provider)
@@ -107,9 +129,11 @@ def create_chat_model(config: UnfamiliarConfig) -> BaseChatModel:
     try:
         model_name = model_override or _PROVIDERS[provider].default_model
         if provider == "glm":
-            return _create_glm_model(api_key, model_name)
+            return _create_glm_model(api_key, model_name, effective_max_tokens)
         else:
-            return _create_standard_model(provider, _PROVIDERS[provider], api_key, model_name)
+            return _create_standard_model(
+                provider, _PROVIDERS[provider], api_key, model_name, effective_max_tokens
+            )
     except ImportError as exc:
         raise ProviderError(
             f"Failed to initialize {provider} provider. "
@@ -124,6 +148,7 @@ def _create_standard_model(
     provider_config: ProviderConfig,
     api_key: str,
     model_name: str | None = None,
+    max_tokens: int = 4095,
 ) -> BaseChatModel:
     """Create a model using LangChain's init_chat_model (for supported providers)."""
     resolved_model = model_name or provider_config.default_model
@@ -132,7 +157,7 @@ def _create_standard_model(
         model_provider=provider_config.langchain_id,
         api_key=api_key,
         temperature=_DEFAULT_TEMPERATURE,
-        max_tokens=_DEFAULT_MAX_TOKENS,
+        max_tokens=max_tokens,
         max_retries=_DEFAULT_MAX_RETRIES,
     )
     logger.info(
@@ -140,12 +165,12 @@ def _create_standard_model(
         provider,
         resolved_model,
         _DEFAULT_TEMPERATURE,
-        _DEFAULT_MAX_TOKENS,
+        max_tokens,
     )
     return model
 
 
-def _create_glm_model(api_key: str, model_name: str) -> BaseChatModel:
+def _create_glm_model(api_key: str, model_name: str, max_tokens: int = 4095) -> BaseChatModel:
     """Create a GLM/Zhipu model using langchain-community's ChatZhipuAI."""
     from langchain_community.chat_models import ChatZhipuAI
 
@@ -153,12 +178,12 @@ def _create_glm_model(api_key: str, model_name: str) -> BaseChatModel:
         model=model_name,
         zhipuai_api_key=api_key,
         temperature=_DEFAULT_TEMPERATURE,
-        max_tokens=_DEFAULT_MAX_TOKENS,
+        max_tokens=max_tokens,
     )
     logger.info(
         "Created glm chat model: %s (temperature=%.1f, max_tokens=%d)",
         model_name,
         _DEFAULT_TEMPERATURE,
-        _DEFAULT_MAX_TOKENS,
+        max_tokens,
     )
     return model

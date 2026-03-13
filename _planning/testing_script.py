@@ -20,6 +20,7 @@ Environment variables:
     UNFAMILIAR_API_KEY   # Generic fallback (works with any provider)
     UNFAMILIAR_PROVIDER  # Override provider: "anthropic" or "glm"
     UNFAMILIAR_MODEL     # Override model name (e.g., "glm-4.7-Flash")
+    UNFAMILIAR_MAX_TOKENS  # Override max output tokens (default: 4095, try 8192 for larger responses)
 """
 
 from __future__ import annotations
@@ -167,6 +168,10 @@ def main() -> None:
     # === Create a fresh model for missions to rule out client state issues ===
     mission_model = create_chat_model(config)
     out.line(f"Mission model class: {type(mission_model).__name__}")
+
+    # Log max_tokens setting
+    from unfamiliar.llm.providers.factory import _get_default_max_tokens
+    out.line(f"Max output tokens: {_get_default_max_tokens()}")
 
     # Note: Context size logged above; full prompt content omitted for readability
 
