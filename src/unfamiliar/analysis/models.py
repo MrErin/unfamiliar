@@ -250,6 +250,7 @@ class AnalysisResult:
         languages: Distribution of languages (language -> file count).
         repo_path: Absolute path to the analyzed repository.
         security: Security analysis results (secrets, vulnerabilities).
+        excluded_count: Number of files excluded by filter (for reporting).
     """
 
     files: list[FileInfo] = field(default_factory=list)
@@ -262,3 +263,4 @@ class AnalysisResult:
     languages: dict[str, int] = field(default_factory=dict)
     repo_path: str = ""
     security: SecurityResult = field(default_factory=SecurityResult)
+    excluded_count: int = 0

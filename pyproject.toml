@@ -25,6 +25,7 @@ dependencies = [
     "detect-secrets>=1.4",
     "pip-audit>=2.7",
     "pyjwt>=2.0",  # Required for GLM/Zhipu provider JWT tokens
+    "pathspec>=0.12",  # For gitignore-compatible pattern matching
 ]
 
 [project.optional-dependencies]

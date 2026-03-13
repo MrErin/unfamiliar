@@ -2,13 +2,46 @@
 
 ## Current Phase
 Phase: 9
-Status: pending
-Last Updated: 2026-03-11
+Status: complete
+Last Updated: 2026-03-13
 
 ## Requirements Location
 `_planning/requirements.md`
 
 ## Session Log
+### 2026-03-13 (Review Session — Phase 9)
+- Reviewed: All phase 9 code (filters package, config changes, discovery/orchestrator wiring)
+- Verified: 723 tests passing, all linting checks pass
+- Created: phase_summary.md, user_feedback.md
+- Status: Approved by user. Phase 9 complete.
+- Next: `/plan:phase 10` for campaign orchestration and CLI commands
+
+### 2026-03-13 (Build Session — Phase 9)
+- Completed: Phase 9 build — Analysis filtering at discovery phase (9 tasks)
+- Created: `analysis/filters/` package with:
+  - `patterns.py`: FileFilter class with 5-layer filter order
+  - `gitignore.py`: GitIgnoreSpec loader
+  - `__init__.py`: Package exports
+- Updated: `config.py` — Added RepoFilterConfig and load_repo_filter_config()
+- Updated: `analysis/models.py` — Added excluded_count field to AnalysisResult
+- Updated: `analysis/discovery.py` — discover_files() now returns tuple (files, excluded_count)
+- Updated: `analysis/orchestrator.py` — Creates FileFilter, loads gitignore, passes to discovery
+- Updated: `analysis/__init__.py` — Exports FileFilter
+- Fixed: Test files updated for new discover_files() return type (tuple)
+- Fixed: pathspec deprecation warning (use 'gitignore' pattern instead of GitWildMatchPattern)
+- Tests: 723 tests passing
+- Status: Complete. Ready for user review.
+- Next: User review of Phase 9, then `/plan:phase 10` for campaign orchestration
+
+### 2026-03-13 (Phase Shift — Analysis Filtering)
+- Trigger: Pipeline inefficiency from 81 non-code files causing token bloat and 429 errors
+- Approved: Option E — aggressive filtering at discovery phase
+- Decisions: Aggressive defaults, per-repo config in `~/.unfamiliar/repos/<hash>/config.yaml`, pathspec for .gitignore
+- Created: `phase_shift_requirements_phase9.md` with full scope
+- Updated: Roadmap — inserted Phase 9, renumbered phases 10-15
+- Status: Ready for `/plan:phase 9`
+- Next: Plan and build analysis filtering before campaign orchestration
+
 ### 2026-03-11 (Build Session — Phase 8.5)
 - Completed: Phase 8.5 build — chmod removal, mock fixes, cleanup (7 tasks)
 - Removed: All chmod calls from source (config.py, connection.py, db/__init__.py)

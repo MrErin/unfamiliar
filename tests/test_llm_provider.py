@@ -60,7 +60,7 @@ class TestValidAnthropicProvider:
             model_provider="anthropic",
             api_key="sk-test-key",
             temperature=0.2,
-            max_tokens=4096,
+            max_tokens=4095,
             max_retries=2,
         )
 

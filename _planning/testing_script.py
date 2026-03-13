@@ -44,8 +44,9 @@ TEST_CATEGORIES = [
 CHARS_PER_TOKEN = 4  # Same as used in the app
 
 # Cooldown between LLM phases (seconds). Prevents back-to-back calls
-# from hitting rate limits on providers like GLM with strict TPM caps.
-_PHASE_COOLDOWN_SECONDS = 15
+# from hitting rate limits on providers like GLM with strict RPM caps.
+# GLM appears to have a ~60 second rate limit window.
+_PHASE_COOLDOWN_SECONDS = 60
 
 OUTPUT_FILE = Path(__file__).parent / "output.md"
 
@@ -148,7 +149,6 @@ def main() -> None:
     out.heading("Phase 6: Briefing Generation", level=2)
 
     from unfamiliar.llm import create_chat_model, generate_briefing
-    from unfamiliar.llm.briefing.prompts import BRIEFING_PROMPT
     from unfamiliar.llm.context import build_briefing_context
     from unfamiliar.llm.providers.factory import get_effective_token_budget
 
@@ -164,17 +164,11 @@ def main() -> None:
     model = create_chat_model(config)
     out.line(f"Model class: {type(model).__name__}")
 
-    # Render the prompt as it will be sent to the LLM
-    llm_module_count = min(len(result.modules), 15)
-    briefing_input = {"context": context, "module_count": llm_module_count}
-    rendered_briefing_prompt = BRIEFING_PROMPT.format_messages(**briefing_input)
+    # === Create a fresh model for missions to rule out client state issues ===
+    mission_model = create_chat_model(config)
+    out.line(f"Mission model class: {type(mission_model).__name__}")
 
-    out.heading("Briefing Prompt Sent to LLM", level=3)
-    for msg in rendered_briefing_prompt:
-        role = msg.__class__.__name__.replace("Message", "")
-        out.line(f"**{role}**", console=False)
-        out.code_block(msg.content)
-    out.line(f"(Briefing prompt logged to {OUTPUT_FILE.name})")
+    # Note: Context size logged above; full prompt content omitted for readability
 
     import logging
 
@@ -215,12 +209,12 @@ def main() -> None:
     # === PHASE 7: Mission Generation ===
     out.heading("Phase 7: Mission Generation", level=2)
 
-    from unfamiliar.llm.missions.context import (
-        build_mission_context,
-        build_module_descriptions,
-    )
     from unfamiliar.llm.missions.generator import generate_category_missions
-    from unfamiliar.llm.missions.prompts import MISSION_PROMPT
+
+    # Create a FRESH model instance for missions to rule out client state issues
+    # Some providers (like GLM) may have internal rate limit tracking that doesn't reset
+    mission_model = create_chat_model(config)
+    out.line(f"Created fresh model for missions: {type(mission_model).__name__}")
 
     categories_to_test = TEST_CATEGORIES or list(InvestigationCategory)
     out.line(f"Categories: {[c.value for c in categories_to_test]}")
@@ -235,41 +229,12 @@ def main() -> None:
             out.line(f"Cooldown {_PHASE_COOLDOWN_SECONDS}s...")
             time.sleep(_PHASE_COOLDOWN_SECONDS)
 
-        # Render the mission prompt for logging
-        mission_context = build_mission_context(
-            analysis=result,
-            briefing_result=briefing_result,
-            category=category,
-            previous_missions=[m.title_plain for m in all_missions],
-            token_budget=token_budget,
-        )
-        module_descriptions = build_module_descriptions(briefing_result)
-        mission_input = {
-            "category": category.value.replace("_", " ").title(),
-            "briefing_summary": briefing_result.briefing.summary,
-            "category_context": mission_context,
-            "module_descriptions": module_descriptions,
-            "previous_missions": (
-                "\n".join(f"- {m.title_plain}" for m in all_missions)
-                if all_missions
-                else "None (this is the first category)"
-            ),
-        }
-        rendered_mission_prompt = MISSION_PROMPT.format_messages(**mission_input)
-
-        out.line(f"**Mission Prompt for {category.value}**", console=False)
-        for msg in rendered_mission_prompt:
-            role = msg.__class__.__name__.replace("Message", "")
-            out.line(f"**{role}**", console=False)
-            out.code_block(msg.content)
-        out.line(f"(Mission prompt for {category.value} logged to {OUTPUT_FILE.name})")
-
         try:
             response = generate_category_missions(
                 analysis=result,
                 briefing_result=briefing_result,
                 category=category,
-                model=model,
+                model=mission_model,  # Use fresh model instance
                 previous_missions=[m.title_plain for m in all_missions],
                 token_budget=token_budget,
             )
@@ -278,13 +243,35 @@ def main() -> None:
                 f"{len(response.missions)} missions, {len(response.chains)} chains"
             )
 
+            # Log full mission details
             for mission in response.missions:
-                prereq = (
-                    f" (requires: {', '.join(mission.prerequisite_titles[:2])})"
-                    if mission.prerequisite_titles
-                    else ""
-                )
-                out.line(f"  [{mission.difficulty}] {mission.title}{prereq}")
+                out.line()
+                out.line(f"### {mission.title}", console=False)
+                out.line(f"**Difficulty:** {mission.difficulty}", console=False)
+                if mission.prerequisite_titles:
+                    out.line(
+                        f"**Prerequisites:** {', '.join(mission.prerequisite_titles)}",
+                        console=False,
+                    )
+                if mission.security_tag:
+                    out.line("**Security relevant:** Yes", console=False)
+                out.line()
+                out.line(f"*{mission.narrative_intro}*", console=False)
+                out.line()
+                out.line(mission.description, console=False)
+                out.line()
+                out.line("**Files to investigate:**", console=False)
+                for ref in mission.file_refs:
+                    lines = (
+                        f":{ref.line_start}-{ref.line_end}"
+                        if ref.line_start
+                        else ""
+                    )
+                    out.line(f"- `{ref.file_path}{lines}` — {ref.description}", console=False)
+                out.line()
+                out.line(f"**Completion:** {mission.completion_condition}", console=False)
+                out.line()
+                out.line(f"*{mission.narrative_outro}*", console=False)
 
             all_missions.extend(response.missions)
 

@@ -17,12 +17,13 @@ Created: 2026-03-02
 - [x] Phase 7: LLM integration — mission generation, validation, and checkpointing
 - [x] Phase 8: Tests for phases 6-7 (LLM pipeline)
 - [x] Phase 8.5: Phase 8 fixes — chmod removal, mock fixes, cleanup
-- [ ] Phase 9: Campaign orchestration and CLI commands
-- [ ] Phase 10: TUI — layout, widgets, and command routing
-- [ ] Phase 11: TUI — screens and interaction flows
-- [ ] Phase 12: Film Noir theme and narrative
-- [ ] Phase 13: Tests for phases 9–12 (campaign, CLI, TUI, theme)
-- [ ] Phase 14: Polish — error handling, accessibility, and edge cases
+- [x] Phase 9: Analysis filtering — reduce non-code files at discovery phase *(inserted 2026-03-13)*
+- [ ] Phase 10: Campaign orchestration and CLI commands
+- [ ] Phase 11: TUI — layout, widgets, and command routing
+- [ ] Phase 12: TUI — screens and interaction flows
+- [ ] Phase 13: Film Noir theme and narrative
+- [ ] Phase 14: Tests for phases 9–13 (filtering, campaign, CLI, TUI, theme)
+- [ ] Phase 15: Polish — error handling, accessibility, and edge cases
 
 ## Notes
 
@@ -48,7 +49,13 @@ Phase 1 → Phase 2 → Phase 3 → Phase 4 → Phase 5 (tests)
                                               ↓
 Phase 6 → Phase 7 → Phase 8 (tests)
                          ↓
-Phase 9 → Phase 10 → Phase 11 → Phase 12 → Phase 13 (tests)
-                                                 ↓
-                                            Phase 14
+                    Phase 8.5 (fixes)
+                         ↓
+                    Phase 9 (filtering) → Phase 10 → Phase 11 → Phase 12 → Phase 13 → Phase 14 (tests)
+                                                                                              ↓
+                                                                                         Phase 15
 ```
+
+### Phase 9 insertion (2026-03-13)
+
+Analysis filtering inserted before campaign orchestration. The pipeline was processing too many non-code files (81 of 135 in test repo), causing token bloat and 429 errors. All subsequent phases renumbered +1.

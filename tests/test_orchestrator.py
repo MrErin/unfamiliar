@@ -24,7 +24,7 @@ class TestAnalyzeRepository:
         """Empty repository returns AnalysisResult with repo_path only."""
         with patch(
             "unfamiliar.analysis.orchestrator.discover_files",
-            return_value=[],
+            return_value=([], 0),
         ):
             result = analyze_repository(tmp_path)
 
@@ -33,6 +33,7 @@ class TestAnalyzeRepository:
         assert result.parsed_files == {}
         assert result.entry_points == []
         assert result.languages == {}
+        assert result.excluded_count == 0
 
     def test_populates_all_result_fields(self, tmp_path: Path):
         """Happy path populates all AnalysisResult fields."""
@@ -44,7 +45,7 @@ class TestAnalyzeRepository:
         with (
             patch(
                 "unfamiliar.analysis.orchestrator.discover_files",
-                return_value=files,
+                return_value=(files, 0),
             ),
             patch(
                 "unfamiliar.analysis.orchestrator.scan_for_secrets",
@@ -87,7 +88,7 @@ class TestAnalyzeRepository:
         with (
             patch(
                 "unfamiliar.analysis.orchestrator.discover_files",
-                return_value=files,
+                return_value=(files, 0),
             ),
             patch(
                 "unfamiliar.analysis.orchestrator.scan_for_secrets",
@@ -117,7 +118,7 @@ class TestAnalyzeRepository:
         with (
             patch(
                 "unfamiliar.analysis.orchestrator.discover_files",
-                return_value=files,
+                return_value=(files, 0),
             ),
             patch(
                 "unfamiliar.analysis.orchestrator.scan_for_secrets",
@@ -145,7 +146,7 @@ class TestAnalyzeRepository:
         with (
             patch(
                 "unfamiliar.analysis.orchestrator.discover_files",
-                return_value=files,
+                return_value=(files, 0),
             ),
             patch(
                 "unfamiliar.analysis.orchestrator.scan_for_secrets",
@@ -179,7 +180,7 @@ class TestAnalyzeRepository:
         with (
             patch(
                 "unfamiliar.analysis.orchestrator.discover_files",
-                return_value=files,
+                return_value=(files, 0),
             ),
             patch(
                 "unfamiliar.analysis.orchestrator.scan_for_secrets",
@@ -209,7 +210,7 @@ class TestAnalyzeRepository:
         with (
             patch(
                 "unfamiliar.analysis.orchestrator.discover_files",
-                return_value=files,
+                return_value=(files, 0),
             ),
             patch(
                 "unfamiliar.analysis.orchestrator.scan_for_secrets",
@@ -242,7 +243,7 @@ class TestPipelineStageOrder:
 
         def track_discover(*args, **kwargs):
             call_order.append("discover")
-            return files
+            return (files, 0)
 
         def track_secrets(*args, **kwargs):
             call_order.append("secrets")

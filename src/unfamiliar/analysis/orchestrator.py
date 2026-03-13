@@ -12,12 +12,14 @@ from typing import TYPE_CHECKING
 
 from unfamiliar.analysis.adapters import create_default_registry
 from unfamiliar.analysis.discovery import discover_files
+from unfamiliar.analysis.filters.patterns import FileFilter
 from unfamiliar.analysis.graph.clustering import detect_modules
 from unfamiliar.analysis.graph.import_graph import build_import_graph
 from unfamiliar.analysis.models import AnalysisResult, SecurityResult
 from unfamiliar.analysis.scoring import score_files
 from unfamiliar.analysis.security import scan_for_secrets, scan_vulnerabilities
 from unfamiliar.analysis.testing import detect_tests
+from unfamiliar.config import load_repo_filter_config
 from unfamiliar.constants import DEFAULT_TOKEN_BUDGET
 
 if TYPE_CHECKING:
@@ -34,7 +36,7 @@ def analyze_repository(
 
     Pipeline stages:
     1. Create adapter registry
-    2. Discover files (git ls-files, hashing, language classification)
+    2. Discover files (git ls-files, hashing, language classification, filtering)
     3. Parse files with language adapters
     4. Collect entry points
     5. Build import graph
@@ -62,13 +64,25 @@ def analyze_repository(
         list(registry.supported_languages().keys()),
     )
 
-    # Stage 2: Discover files
-    files = discover_files(repo_path, registry)
-    logger.info("Discovered %d files", len(files))
+    # Stage 2: Discover files with filtering
+    # Load per-repo filter config and create filter
+    filter_config = load_repo_filter_config(repo_path)
+    file_filter = FileFilter(
+        include_patterns=filter_config.include_patterns,
+        exclude_patterns=filter_config.exclude_patterns,
+    )
+    file_filter.load_gitignore(repo_path)
+
+    files, excluded_count = discover_files(repo_path, registry, file_filter)
+    logger.info(
+        "Discovered %d files (%d excluded by filter)",
+        len(files),
+        excluded_count,
+    )
 
     if not files:
         logger.warning("No files discovered in repository")
-        return AnalysisResult(repo_path=str(repo_path))
+        return AnalysisResult(repo_path=str(repo_path), excluded_count=excluded_count)
 
     # Build lookup dicts
     file_infos: dict[str, FileInfo] = {f.path: f for f in files}
@@ -178,4 +192,5 @@ def analyze_repository(
         languages=languages,
         repo_path=str(repo_path),
         security=security_result,
+        excluded_count=excluded_count,
     )

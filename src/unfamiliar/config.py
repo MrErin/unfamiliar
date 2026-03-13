@@ -7,13 +7,17 @@ from environment variables only.
 from __future__ import annotations
 
 import hashlib
+import logging
 import os
 import tomllib
 from pathlib import Path
 
+import yaml
 from pydantic import BaseModel, Field
 
 from unfamiliar.constants import DEFAULT_PROVIDER, DEFAULT_THEME, DEFAULT_TOKEN_BUDGET
+
+logger = logging.getLogger(__name__)
 
 # Provider-specific env var names
 _PROVIDER_ENV_VARS: dict[str, str] = {
@@ -52,6 +56,80 @@ class ConfigError(Exception):
 
 class APIKeyError(Exception):
     """Raised when an API key cannot be resolved for the given provider."""
+
+
+class RepoFilterConfig(BaseModel):
+    """Per-repository filter configuration.
+
+    Loaded from ~/.unfamiliar/repos/<hash>/config.yaml where hash is
+    the first 8 characters of SHA-256 of the repo path.
+    """
+
+    include_patterns: list[str] = Field(default_factory=list)
+    exclude_patterns: list[str] = Field(default_factory=list)
+
+
+def get_repo_config_path(repo_path: Path, base_dir: Path | None = None) -> Path:
+    """Get the per-repo config directory path.
+
+    Args:
+        repo_path: Path to the repository.
+        base_dir: Base directory for unfamiliar data. Defaults to ~/.unfamiliar.
+
+    Returns:
+        Path to the repo's config directory (e.g., ~/.unfamiliar/repos/<hash>/)
+    """
+    _base = base_dir or (Path.home() / ".unfamiliar")
+    absolute_path = str(repo_path.resolve())
+    path_hash = hashlib.sha256(absolute_path.encode()).hexdigest()[:8]
+    return _base / "repos" / path_hash
+
+
+def load_repo_filter_config(
+    repo_path: Path,
+    base_dir: Path | None = None,
+) -> RepoFilterConfig:
+    """Load per-repository filter configuration.
+
+    Config file path: ~/.unfamiliar/repos/<hash>/config.yaml
+    Where <hash> is sha256(repo_path)[:8].
+
+    Args:
+        repo_path: Path to the repository.
+        base_dir: Base directory for unfamiliar data. Defaults to ~/.unfamiliar.
+
+    Returns:
+        RepoFilterConfig with include/exclude patterns.
+        Returns empty config if file doesn't exist.
+
+    Raises:
+        ConfigError: If the config file exists but contains invalid YAML.
+    """
+    config_dir = get_repo_config_path(repo_path, base_dir)
+    config_file = config_dir / "config.yaml"
+
+    if not config_file.exists():
+        logger.debug("No repo filter config at %s", config_file)
+        return RepoFilterConfig()
+
+    try:
+        raw = config_file.read_text(encoding="utf-8")
+        if not raw.strip():
+            return RepoFilterConfig()
+
+        data = yaml.safe_load(raw)
+        if data is None:
+            return RepoFilterConfig()
+
+        return RepoFilterConfig(
+            include_patterns=data.get("include_patterns", []),
+            exclude_patterns=data.get("exclude_patterns", []),
+        )
+    except yaml.YAMLError as exc:
+        raise ConfigError(f"Failed to parse {config_file}: {exc}") from exc
+    except OSError as exc:
+        logger.warning("Could not read repo config %s: %s", config_file, exc)
+        return RepoFilterConfig()
 
 
 def load_config(

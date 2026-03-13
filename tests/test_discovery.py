@@ -150,14 +150,16 @@ class TestDiscoverFiles:
                 stderr="",
             )
             registry = create_default_registry()
-            result = discover_files(tmp_path, registry)
+            files, excluded = discover_files(tmp_path, registry)
 
         # Should be sorted alphabetically
-        assert len(result) == 2
-        assert result[0].path == "src/main.py"
-        assert result[1].path == "src/utils.py"
-        assert result[0].language == "python"
-        assert result[1].language == "python"
+        assert len(files) == 2
+        assert files[0].path == "src/main.py"
+        assert files[1].path == "src/utils.py"
+        assert files[0].language == "python"
+        assert files[1].language == "python"
+        # No filter, so excluded should be 0
+        assert excluded == 0
 
     def test_skips_binary_files(self, tmp_path: Path):
         """Binary files are skipped."""
@@ -174,10 +176,10 @@ class TestDiscoverFiles:
                 stderr="",
             )
             registry = create_default_registry()
-            result = discover_files(tmp_path, registry)
+            files, excluded = discover_files(tmp_path, registry)
 
-        assert len(result) == 1
-        assert result[0].path == "text.py"
+        assert len(files) == 1
+        assert files[0].path == "text.py"
 
     def test_skips_directories(self, tmp_path: Path):
         """Directories returned by git are skipped."""
@@ -195,7 +197,7 @@ class TestDiscoverFiles:
                 stderr="",
             )
             registry = create_default_registry()
-            result = discover_files(tmp_path, registry)
+            files, excluded = discover_files(tmp_path, registry)
 
-        assert len(result) == 1
-        assert result[0].path == "src/main.py"
+        assert len(files) == 1
+        assert files[0].path == "src/main.py"

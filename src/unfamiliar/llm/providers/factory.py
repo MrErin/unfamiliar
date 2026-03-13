@@ -50,7 +50,8 @@ _PROVIDERS: dict[str, ProviderConfig] = {
 
 # Shared default parameters for all providers
 _DEFAULT_TEMPERATURE = 0.2
-_DEFAULT_MAX_TOKENS = 4096
+# GLM-4.7-Flash documented maximum is 4095; use safe value for all providers
+_DEFAULT_MAX_TOKENS = 4095
 _DEFAULT_MAX_RETRIES = 2
 
 
@@ -152,10 +153,12 @@ def _create_glm_model(api_key: str, model_name: str) -> BaseChatModel:
         model=model_name,
         zhipuai_api_key=api_key,
         temperature=_DEFAULT_TEMPERATURE,
+        max_tokens=_DEFAULT_MAX_TOKENS,
     )
     logger.info(
-        "Created glm chat model: %s (temperature=%.1f)",
+        "Created glm chat model: %s (temperature=%.1f, max_tokens=%d)",
         model_name,
         _DEFAULT_TEMPERATURE,
+        _DEFAULT_MAX_TOKENS,
     )
     return model

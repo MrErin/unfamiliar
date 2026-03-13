@@ -17,6 +17,7 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from unfamiliar.analysis.adapters.protocol import AdapterRegistry
+    from unfamiliar.analysis.filters.patterns import FileFilter
 
 logger = logging.getLogger(__name__)
 
@@ -25,7 +26,11 @@ class AnalysisError(Exception):
     """Raised when the analysis pipeline encounters an error."""
 
 
-def discover_files(repo_path: Path, registry: AdapterRegistry) -> list[FileInfo]:
+def discover_files(
+    repo_path: Path,
+    registry: AdapterRegistry,
+    file_filter: FileFilter | None = None,
+) -> tuple[list[FileInfo], int]:
     """Discover all source files in a git repository.
 
     Uses git ls-files to get tracked files (respects .gitignore).
@@ -34,21 +39,30 @@ def discover_files(repo_path: Path, registry: AdapterRegistry) -> list[FileInfo]
     Args:
         repo_path: Path to the git repository root.
         registry: Adapter registry for language classification.
+        file_filter: Optional filter to exclude non-code files.
 
     Returns:
-        List of FileInfo sorted by path for deterministic output.
+        Tuple of (filtered files, excluded count).
+        Files are sorted by path for deterministic output.
+        Excluded count is 0 if no filter provided.
 
     Raises:
         AnalysisError: If git ls-files fails or repo_path is not a git repo.
     """
     tracked_files = _run_git_ls_files(repo_path)
     file_infos: list[FileInfo] = []
+    excluded_count = 0
 
     for relative_path in tracked_files:
         file_path = repo_path / relative_path
 
         # Skip directories (git ls-files can return submodule paths)
         if not file_path.is_file():
+            continue
+
+        # Apply filter if provided
+        if file_filter is not None and file_filter.should_exclude(relative_path):
+            excluded_count += 1
             continue
 
         try:
@@ -79,7 +93,7 @@ def discover_files(repo_path: Path, registry: AdapterRegistry) -> list[FileInfo]
 
     # Sort by path for deterministic output
     file_infos.sort(key=lambda f: f.path)
-    return file_infos
+    return file_infos, excluded_count
 
 
 def _run_git_ls_files(repo_path: Path) -> list[str]:
