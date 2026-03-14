@@ -38,10 +38,10 @@ from unfamiliar.llm.context import CHARS_PER_TOKEN
 
 # === CONFIGURATION ===
 REPO_PATH = Path("~/Documents/source/lifeLevel").expanduser()
-TEST_CATEGORIES = [
-    InvestigationCategory.TESTING,
-]  # Just one category for quick test
-# TEST_CATEGORIES = None  # Uncomment to test ALL 7 categories
+# TEST_CATEGORIES = [
+#     InvestigationCategory.TESTING,
+# ]  # Just one category for quick test
+TEST_CATEGORIES = None  # Uncomment to test ALL 7 categories
 
 # Cooldown between LLM phases (seconds). Prevents back-to-back calls
 # from hitting rate limits on providers like GLM with strict RPM caps.

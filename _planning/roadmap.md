@@ -18,7 +18,7 @@ Created: 2026-03-02
 - [x] Phase 8: Tests for phases 6-7 (LLM pipeline)
 - [x] Phase 8.5: Phase 8 fixes — chmod removal, mock fixes, cleanup
 - [x] Phase 9: Analysis filtering — reduce non-code files at discovery phase *(inserted 2026-03-13)*
-- [ ] Phase 10: Pipeline stabilization — multi-call missions, retry delays, verify 13 fixes *(inserted 2026-03-13)*
+- [x] Phase 10: Pipeline stabilization — multi-call missions, retry delays, verify 13 fixes *(inserted 2026-03-13)*
 - [ ] Phase 11: Interface contract generation — full LLM module audit *(inserted 2026-03-13)*
 - [ ] Phase 12: Test reset & coverage — audit, fix drift, close gaps *(inserted 2026-03-13)*
 - [ ] Phase 13: Campaign orchestration and CLI commands
