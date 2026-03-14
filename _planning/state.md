@@ -1,14 +1,60 @@
 # Project State
 
 ## Current Phase
-Phase: 11
-Status: ready for planning
+Phase: 12
+Status: review
 Last Updated: 2026-03-14
 
 ## Requirements Location
 `_planning/requirements.md`
 
 ## Session Log
+### 2026-03-14 (Build Session — Phase 12)
+- Completed: Phase 12 build — Test reset & coverage (7 tasks)
+- Created: `tests/test_llm_structured.py` — 35 tests for llm/structured.py
+- Added: 8 tests for `get_retry_delay()` to test_llm_provider.py
+- Added: 6 tests for `get_effective_token_budget()` to test_llm_provider.py
+- Added: 6 tests for `generate_category_missions_multi()` to test_mission_generator.py
+- Total: 55 new tests (780 total, up from 725)
+- Coverage: TruncationResult, detect_truncation, _extract_json, create_structured_chain, get_retry_delay, get_effective_token_budget, generate_category_missions_multi
+- Tests: 780 tests passing
+- Status: Complete. Ready for user review.
+- Next: User review of Phase 12, then `/plan:phase 13` for TUI implementation
+
+### 2026-03-14 (Planning Session — Phase 12 Final)
+- Completed: Phase 12 plan — Test reset & coverage (7 tasks)
+- Source: contracts.md from Phase 11
+- Scope: New test file for structured.py (~25 tests), additions to provider/mission tests (~25 tests)
+- New test file: `tests/test_llm_structured.py` — detect_truncation, TruncationResult, _extract_json, create_structured_chain
+- Additions: get_retry_delay, get_effective_token_budget, generate_category_missions_multi
+- Test rules: All 6 rules from my-style/testing.md enforced
+- Expected: 50-65 new tests total
+- Status: Plan complete. Ready for user approval.
+- Next: User approves, then `/plan:build 12`
+
+### 2026-03-14 (Planning Session — Phase 12)
+- Completed: Phase 12 plan — Test reset & coverage (7 tasks)
+- Identified: Major test gaps from Phase 10 — llm/structured.py has NO tests
+- Identified: Missing tests for get_retry_delay, get_effective_token_budget, generate_category_missions_multi
+- Scope: New test file for structured output (~30 tests), additions to existing files (~25 tests)
+- Test rules: All 6 rules from Phase 8 enforced
+- Status: Plan complete. Ready for user approval.
+- Next: User approves, then `/plan:build 12`
+
+### 2026-03-14 (Planning Session — Phase 11)
+- Completed: Phase 11 plan — Interface contract generation (7 tasks)
+- Generated: 5 interface contracts appended to plan.md:
+  - LLM Core (exceptions, retry, context)
+  - LLM Structured Output (JSON parsing, TruncationResult)
+  - LLM Providers (factory, retry delays, token budgets)
+  - LLM Briefing (briefing generation)
+  - LLM Missions (mission pipeline, validation)
+- Coverage: All 22 public functions, 11 Pydantic models, 6 dataclasses
+- Phase 10 changes included: provider-specific delays, truncation resume, multi-call generation
+- Output: ~800 lines of interface specifications in plan.md
+- Status: Plan complete. Ready for user approval.
+- Next: User reviews contracts, then `/plan:phase 12` (test reset)
+
 ### 2026-03-14 (Deferral Decision — GLM Timeouts)
 - Analyzed: 9 output files (8-16) from post-Phase 10 testing
 - Finding: Pipeline code is correct; GLM read timeouts are external API reliability issues

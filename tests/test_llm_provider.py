@@ -13,7 +13,7 @@ import pytest
 
 from unfamiliar.config import APIKeyError, UnfamiliarConfig
 from unfamiliar.llm.exceptions import ProviderError
-from unfamiliar.llm.providers.factory import create_chat_model
+from unfamiliar.llm.providers.factory import create_chat_model, get_retry_delay
 
 
 class TestValidAnthropicProvider:
@@ -404,3 +404,105 @@ class TestInitChatModelTypeError:
             create_chat_model(config)
 
         assert "Failed to initialize" in str(exc_info.value)
+
+
+class TestGetRetryDelay:
+    """Tests for get_retry_delay function."""
+
+    def test_anthropic_provider_returns_default_delay(self):
+        """Anthropic provider returns 1.0 second base delay."""
+        result = get_retry_delay("anthropic")
+        assert result == 1.0
+
+    def test_glm_provider_returns_extended_delay(self):
+        """GLM provider returns 30.0 second base delay for rate limit accommodation."""
+        result = get_retry_delay("glm")
+        assert result == 30.0
+
+    def test_unknown_provider_returns_default_delay(self):
+        """Unknown provider names return 1.0 second default delay."""
+        result = get_retry_delay("unknown_provider")
+        assert result == 1.0
+
+    def test_anthropic_uppercase_returns_default_delay(self):
+        """ANTHROPIC in uppercase returns 1.0 second (case-insensitive)."""
+        result = get_retry_delay("ANTHROPIC")
+        assert result == 1.0
+
+    def test_glm_uppercase_returns_extended_delay(self):
+        """GLM in uppercase returns 30.0 seconds (case-insensitive)."""
+        result = get_retry_delay("GLM")
+        assert result == 30.0
+
+    def test_provider_with_leading_trailing_whitespace_is_stripped(self):
+        """Provider name with whitespace is stripped before lookup."""
+        result = get_retry_delay(" glm ")
+        assert result == 30.0
+
+    def test_empty_string_returns_default_delay(self):
+        """Empty string returns 1.0 second default delay."""
+        result = get_retry_delay("")
+        assert result == 1.0
+
+    def test_whitespace_only_string_returns_default_delay(self):
+        """Whitespace-only string returns 1.0 second default delay."""
+        result = get_retry_delay("   ")
+        assert result == 1.0
+
+
+class TestGetEffectiveTokenBudget:
+    """Tests for get_effective_token_budget function.
+
+    Verifies token budget capping based on provider limits:
+    - Anthropic: no cap (returns config.token_budget unchanged)
+    - GLM: capped at 8000 tokens
+    - Unknown providers: no cap
+    """
+
+    def test_anthropic_with_large_budget_returns_unchanged(self):
+        """Anthropic has no token budget cap, returns config value unchanged."""
+        from unfamiliar.llm.providers.factory import get_effective_token_budget
+
+        config = UnfamiliarConfig(provider="anthropic", token_budget=100000)
+        result = get_effective_token_budget(config)
+        assert result == 100000
+
+    def test_glm_with_budget_over_cap_returns_capped_value(self):
+        """GLM caps token budget at 8000 tokens."""
+        from unfamiliar.llm.providers.factory import get_effective_token_budget
+
+        config = UnfamiliarConfig(provider="glm", token_budget=100000)
+        result = get_effective_token_budget(config)
+        assert result == 8000
+
+    def test_glm_with_budget_under_cap_returns_unchanged(self):
+        """GLM with budget below 8000 returns the config value unchanged."""
+        from unfamiliar.llm.providers.factory import get_effective_token_budget
+
+        config = UnfamiliarConfig(provider="glm", token_budget=5000)
+        result = get_effective_token_budget(config)
+        assert result == 5000
+
+    def test_glm_with_budget_exactly_at_cap_returns_that_value(self):
+        """GLM with budget exactly 8000 returns 8000 (boundary condition)."""
+        from unfamiliar.llm.providers.factory import get_effective_token_budget
+
+        config = UnfamiliarConfig(provider="glm", token_budget=8000)
+        result = get_effective_token_budget(config)
+        assert result == 8000
+
+    def test_unknown_provider_returns_budget_unchanged(self):
+        """Unknown providers have no cap, returns config value unchanged."""
+        from unfamiliar.llm.providers.factory import get_effective_token_budget
+
+        config = UnfamiliarConfig(provider="unknown_provider", token_budget=50000)
+        result = get_effective_token_budget(config)
+        assert result == 50000
+
+    def test_glm_uppercase_is_case_insensitive(self):
+        """Provider name 'GLM' (uppercase) is treated as 'glm' for capping."""
+        from unfamiliar.llm.providers.factory import get_effective_token_budget
+
+        config = UnfamiliarConfig(provider="GLM", token_budget=100000)
+        result = get_effective_token_budget(config)
+        assert result == 8000

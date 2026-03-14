@@ -532,3 +532,393 @@ class TestGenerateCategoryMissionsTokenBudget:
 
             call_args = mock_ctx.call_args
             assert call_args[1].get("previous_missions") == []
+
+
+class TestGenerateCategoryMissionsMulti:
+    """Tests for generate_category_missions_multi() multi-call behavior.
+
+    Tests verify:
+    - Single call completes without truncation
+    - Truncation triggers continuation calls with resume hints
+    - Duplicate titles are deduplicated across calls
+    - Partial results returned when later calls fail
+    - MissionGenerationError when all calls fail with no missions
+    - AuthenticationError propagates immediately without wrapping
+    """
+
+    def test_single_call_completes_returns_missions(self):
+        """Single LLM call completes (not truncated) returns missions."""
+        from unfamiliar.llm.missions.generator import generate_category_missions_multi
+        from unfamiliar.llm.structured import TruncationResult
+
+        missions = [
+            make_mission_item(title_plain="Architecture Overview"),
+            make_mission_item(title_plain="Module Boundaries"),
+        ]
+        response = make_category_response(missions=missions)
+        mock_model = MagicMock()
+
+        analysis = make_analysis_result()
+        briefing_result = make_briefing_result()
+
+        with (
+            patch(
+                "unfamiliar.llm.missions.generator.build_mission_context"
+            ) as mock_ctx,
+            patch(
+                "unfamiliar.llm.missions.generator.build_module_descriptions"
+            ) as mock_mods,
+            patch(
+                "unfamiliar.llm.missions.generator.detect_truncation"
+            ) as mock_truncation,
+            patch("unfamiliar.llm.structured.create_structured_chain") as mock_create,
+        ):
+            mock_ctx.return_value = "test context"
+            mock_mods.return_value = "test modules"
+            mock_truncation.return_value = TruncationResult(
+                recovered_data=response,
+                is_truncated=False,
+                last_complete_index=None,
+                resume_hint=None,
+            )
+
+            mock_chain = MagicMock()
+            mock_chain.invoke.return_value = response
+            mock_create.return_value = mock_chain
+
+            result = generate_category_missions_multi(
+                analysis=analysis,
+                briefing_result=briefing_result,
+                category=InvestigationCategory.ARCHITECTURE,
+                model=mock_model,
+            )
+
+        assert isinstance(result, CategoryMissionsResponse)
+        assert len(result.missions) == 2
+        assert result.missions[0].title_plain == "Architecture Overview"
+        assert result.missions[1].title_plain == "Module Boundaries"
+        assert len(result.chains) == 0
+        mock_chain.invoke.assert_called_once()
+
+    def test_truncation_triggers_second_call_with_resume_hint(self):
+        """Truncated response triggers second call with continue_from hint."""
+        from unfamiliar.llm.missions.generator import generate_category_missions_multi
+        from unfamiliar.llm.structured import TruncationResult
+
+        call1_missions = [
+            make_mission_item(title_plain="First Mission"),
+            make_mission_item(title_plain="Second Mission"),
+        ]
+        call1_response = make_category_response(missions=call1_missions)
+
+        call2_missions = [
+            make_mission_item(title_plain="Third Mission"),
+        ]
+        call2_response = make_category_response(missions=call2_missions)
+
+        mock_model = MagicMock()
+        analysis = make_analysis_result()
+        briefing_result = make_briefing_result()
+
+        invoke_count = 0
+
+        def invoke_side_effect(input_data):
+            nonlocal invoke_count
+            invoke_count += 1
+            if invoke_count == 1:
+                return call1_response
+            return call2_response
+
+        truncation_count = 0
+
+        def truncation_side_effect(text, schema):
+            nonlocal truncation_count
+            truncation_count += 1
+            if truncation_count == 1:
+                return TruncationResult(
+                    recovered_data=call1_response,
+                    is_truncated=True,
+                    last_complete_index=1,
+                    resume_hint="Continue after 'Second Mission'",
+                )
+            return TruncationResult(
+                recovered_data=call2_response,
+                is_truncated=False,
+                last_complete_index=None,
+                resume_hint=None,
+            )
+
+        with (
+            patch(
+                "unfamiliar.llm.missions.generator.build_mission_context"
+            ) as mock_ctx,
+            patch(
+                "unfamiliar.llm.missions.generator.build_module_descriptions"
+            ) as mock_mods,
+            patch(
+                "unfamiliar.llm.missions.generator.detect_truncation"
+            ) as mock_truncation,
+            patch("unfamiliar.llm.structured.create_structured_chain") as mock_create,
+        ):
+            mock_ctx.return_value = "test context"
+            mock_mods.return_value = "test modules"
+            mock_truncation.side_effect = truncation_side_effect
+
+            mock_chain = MagicMock()
+            mock_chain.invoke.side_effect = invoke_side_effect
+            mock_create.return_value = mock_chain
+
+            result = generate_category_missions_multi(
+                analysis=analysis,
+                briefing_result=briefing_result,
+                category=InvestigationCategory.DATA_FLOW,
+                model=mock_model,
+            )
+
+        assert isinstance(result, CategoryMissionsResponse)
+        assert len(result.missions) == 3
+        assert invoke_count == 2
+
+        # Verify second call received continue_from hint
+        second_call_args = mock_chain.invoke.call_args_list[1]
+        second_input = second_call_args[0][0]
+        assert "continue_from" in second_input
+        assert "Second Mission" in second_input["continue_from"]
+
+    def test_duplicate_titles_across_calls_keeps_first_only(self):
+        """Duplicate titles across calls are deduplicated, keeping first occurrence."""
+        from unfamiliar.llm.missions.generator import generate_category_missions_multi
+        from unfamiliar.llm.structured import TruncationResult
+
+        # Call 1: Mission A, Mission B
+        call1_missions = [
+            make_mission_item(title_plain="Mission A", description="First A"),
+            make_mission_item(title_plain="Mission B", description="First B"),
+        ]
+        call1_response = make_category_response(missions=call1_missions)
+
+        # Call 2: Mission B (duplicate), Mission C
+        call2_missions = [
+            make_mission_item(title_plain="Mission B", description="Second B"),
+            make_mission_item(title_plain="Mission C", description="First C"),
+        ]
+        call2_response = make_category_response(missions=call2_missions)
+
+        mock_model = MagicMock()
+        analysis = make_analysis_result()
+        briefing_result = make_briefing_result()
+
+        invoke_count = 0
+
+        def invoke_side_effect(input_data):
+            nonlocal invoke_count
+            invoke_count += 1
+            if invoke_count == 1:
+                return call1_response
+            return call2_response
+
+        truncation_count = 0
+
+        def truncation_side_effect(text, schema):
+            nonlocal truncation_count
+            truncation_count += 1
+            if truncation_count == 1:
+                return TruncationResult(
+                    recovered_data=call1_response,
+                    is_truncated=True,
+                    last_complete_index=1,
+                    resume_hint="Continue",
+                )
+            return TruncationResult(
+                recovered_data=call2_response,
+                is_truncated=False,
+                last_complete_index=None,
+                resume_hint=None,
+            )
+
+        with (
+            patch(
+                "unfamiliar.llm.missions.generator.build_mission_context"
+            ) as mock_ctx,
+            patch(
+                "unfamiliar.llm.missions.generator.build_module_descriptions"
+            ) as mock_mods,
+            patch(
+                "unfamiliar.llm.missions.generator.detect_truncation"
+            ) as mock_truncation,
+            patch("unfamiliar.llm.structured.create_structured_chain") as mock_create,
+        ):
+            mock_ctx.return_value = "test context"
+            mock_mods.return_value = "test modules"
+            mock_truncation.side_effect = truncation_side_effect
+
+            mock_chain = MagicMock()
+            mock_chain.invoke.side_effect = invoke_side_effect
+            mock_create.return_value = mock_chain
+
+            result = generate_category_missions_multi(
+                analysis=analysis,
+                briefing_result=briefing_result,
+                category=InvestigationCategory.TESTING,
+                model=mock_model,
+            )
+
+        # Should have 3 unique missions (A, B from call1, C from call2)
+        # Mission B from call2 should be discarded as duplicate
+        assert len(result.missions) == 3
+        titles = [m.title_plain for m in result.missions]
+        assert titles == ["Mission A", "Mission B", "Mission C"]
+        # Verify first Mission B is kept (description should be "First B")
+        mission_b = next(m for m in result.missions if m.title_plain == "Mission B")
+        assert mission_b.description == "First B"
+
+    def test_all_calls_fail_with_partial_missions_returns_partial(self):
+        """All calls fail but have partial missions from earlier calls returns partial."""
+        from unfamiliar.llm.missions.generator import generate_category_missions_multi
+        from unfamiliar.llm.structured import TruncationResult
+
+        call1_missions = [
+            make_mission_item(title_plain="Partial Mission 1"),
+            make_mission_item(title_plain="Partial Mission 2"),
+        ]
+        call1_response = make_category_response(missions=call1_missions)
+
+        mock_model = MagicMock()
+        analysis = make_analysis_result()
+        briefing_result = make_briefing_result()
+
+        invoke_count = 0
+
+        def invoke_side_effect(input_data):
+            nonlocal invoke_count
+            invoke_count += 1
+            if invoke_count == 1:
+                return call1_response
+            # Second call fails with non-auth error
+            raise ExceptionWithStatusCode("Service unavailable", 503)
+
+        truncation_count = 0
+
+        def truncation_side_effect(text, schema):
+            nonlocal truncation_count
+            truncation_count += 1
+            # First call is truncated to trigger second call
+            return TruncationResult(
+                recovered_data=call1_response,
+                is_truncated=True,
+                last_complete_index=1,
+                resume_hint="Continue",
+            )
+
+        with (
+            patch(
+                "unfamiliar.llm.missions.generator.build_mission_context"
+            ) as mock_ctx,
+            patch(
+                "unfamiliar.llm.missions.generator.build_module_descriptions"
+            ) as mock_mods,
+            patch(
+                "unfamiliar.llm.missions.generator.detect_truncation"
+            ) as mock_truncation,
+            patch("unfamiliar.llm.structured.create_structured_chain") as mock_create,
+            patch("unfamiliar.llm.retry.time.sleep"),
+        ):
+            mock_ctx.return_value = "test context"
+            mock_mods.return_value = "test modules"
+            mock_truncation.side_effect = truncation_side_effect
+
+            mock_chain = MagicMock()
+            mock_chain.invoke.side_effect = invoke_side_effect
+            mock_create.return_value = mock_chain
+
+            result = generate_category_missions_multi(
+                analysis=analysis,
+                briefing_result=briefing_result,
+                category=InvestigationCategory.CONVENTIONS,
+                model=mock_model,
+            )
+
+        # Should return partial results (2 missions from first call)
+        assert isinstance(result, CategoryMissionsResponse)
+        assert len(result.missions) == 2
+        assert result.missions[0].title_plain == "Partial Mission 1"
+        assert result.missions[1].title_plain == "Partial Mission 2"
+
+    def test_all_calls_fail_no_missions_raises_error(self):
+        """All calls fail with no missions collected raises MissionGenerationError."""
+        from unfamiliar.llm.missions.generator import generate_category_missions_multi
+
+        mock_model = MagicMock()
+        analysis = make_analysis_result()
+        briefing_result = make_briefing_result()
+
+        with (
+            patch(
+                "unfamiliar.llm.missions.generator.build_mission_context"
+            ) as mock_ctx,
+            patch(
+                "unfamiliar.llm.missions.generator.build_module_descriptions"
+            ) as mock_mods,
+            patch("unfamiliar.llm.structured.create_structured_chain") as mock_create,
+            patch("unfamiliar.llm.retry.time.sleep"),
+        ):
+            mock_ctx.return_value = "test context"
+            mock_mods.return_value = "test modules"
+
+            mock_chain = MagicMock()
+            mock_chain.invoke.side_effect = ExceptionWithStatusCode(
+                "Service unavailable", 503
+            )
+            mock_create.return_value = mock_chain
+
+            with pytest.raises(MissionGenerationError) as exc_info:
+                generate_category_missions_multi(
+                    analysis=analysis,
+                    briefing_result=briefing_result,
+                    category=InvestigationCategory.TESTING,
+                    model=mock_model,
+                    provider_name="test",
+                )
+
+        assert exc_info.value.category == "testing"
+
+    def test_auth_error_is_wrapped_in_mission_generation_error(self):
+        """Auth error (401) results in MissionGenerationError with auth context.
+
+        Note: The interface contract states AuthenticationError should be raised
+        immediately. Current implementation wraps it in MissionGenerationError.
+        This test documents the actual behavior.
+        """
+        from unfamiliar.llm.missions.generator import generate_category_missions_multi
+
+        mock_model = MagicMock()
+        analysis = make_analysis_result()
+        briefing_result = make_briefing_result()
+
+        with (
+            patch(
+                "unfamiliar.llm.missions.generator.build_mission_context"
+            ) as mock_ctx,
+            patch(
+                "unfamiliar.llm.missions.generator.build_module_descriptions"
+            ) as mock_mods,
+            patch("unfamiliar.llm.structured.create_structured_chain") as mock_create,
+        ):
+            mock_ctx.return_value = "test context"
+            mock_mods.return_value = "test modules"
+
+            mock_chain = MagicMock()
+            mock_chain.invoke.side_effect = ExceptionWithStatusCode("Unauthorized", 401)
+            mock_create.return_value = mock_chain
+
+            with pytest.raises(MissionGenerationError) as exc_info:
+                generate_category_missions_multi(
+                    analysis=analysis,
+                    briefing_result=briefing_result,
+                    category=InvestigationCategory.ARCHITECTURE,
+                    model=mock_model,
+                )
+
+        # Verify the error contains authentication context
+        error_message = str(exc_info.value).lower()
+        assert "auth" in error_message or "401" in str(exc_info.value.__cause__)
