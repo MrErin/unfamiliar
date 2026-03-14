@@ -18,12 +18,15 @@ Created: 2026-03-02
 - [x] Phase 8: Tests for phases 6-7 (LLM pipeline)
 - [x] Phase 8.5: Phase 8 fixes — chmod removal, mock fixes, cleanup
 - [x] Phase 9: Analysis filtering — reduce non-code files at discovery phase *(inserted 2026-03-13)*
-- [ ] Phase 10: Campaign orchestration and CLI commands
-- [ ] Phase 11: TUI — layout, widgets, and command routing
-- [ ] Phase 12: TUI — screens and interaction flows
-- [ ] Phase 13: Film Noir theme and narrative
-- [ ] Phase 14: Tests for phases 9–13 (filtering, campaign, CLI, TUI, theme)
-- [ ] Phase 15: Polish — error handling, accessibility, and edge cases
+- [ ] Phase 10: Pipeline stabilization — multi-call missions, retry delays, verify 13 fixes *(inserted 2026-03-13)*
+- [ ] Phase 11: Interface contract generation — full LLM module audit *(inserted 2026-03-13)*
+- [ ] Phase 12: Test reset & coverage — audit, fix drift, close gaps *(inserted 2026-03-13)*
+- [ ] Phase 13: Campaign orchestration and CLI commands
+- [ ] Phase 14: TUI — layout, widgets, and command routing
+- [ ] Phase 15: TUI — screens and interaction flows
+- [ ] Phase 16: Film Noir theme and narrative
+- [ ] Phase 17: Tests for phases 13–16 (campaign, CLI, TUI, theme)
+- [ ] Phase 18: Polish — error handling, accessibility, and edge cases
 
 ## Notes
 
@@ -51,11 +54,23 @@ Phase 6 → Phase 7 → Phase 8 (tests)
                          ↓
                     Phase 8.5 (fixes)
                          ↓
-                    Phase 9 (filtering) → Phase 10 → Phase 11 → Phase 12 → Phase 13 → Phase 14 (tests)
+                    Phase 9 (filtering)
+                         ↓
+                    Phase 10 (stabilization) → Phase 11 (contracts) → Phase 12 (test reset)
                                                                                               ↓
-                                                                                         Phase 15
+                    Phase 13 → Phase 14 → Phase 15 → Phase 16 → Phase 17 (tests) → Phase 18
 ```
 
 ### Phase 9 insertion (2026-03-13)
 
 Analysis filtering inserted before campaign orchestration. The pipeline was processing too many non-code files (81 of 135 in test repo), causing token bloat and 429 errors. All subsequent phases renumbered +1.
+
+### Phase 10-12 insertion (2026-03-13)
+
+Three-phase insertion for pipeline stabilization and test reset. Trigger: pipeline unreliable with GLM (rate limits, JSON truncation); significant code changes happened outside formal build process (commits 5e48e7e, ff3bc06, 899fe8b); tests may be out of sync with implementation.
+
+- **Phase 10:** Multi-call mission generation, provider-aware retry delays, verify 13 fixes
+- **Phase 11:** Fresh session to generate interface contracts for entire LLM module
+- **Phase 12:** Fresh session for test audit, drift fixes, coverage gaps
+
+All subsequent phases renumbered +3 (old 10→13, 11→14, etc.).

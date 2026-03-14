@@ -294,13 +294,15 @@ class TestGenerateCategoryMissionsPermanentFailure:
                 "unfamiliar.llm.missions.generator.build_module_descriptions"
             ) as mock_mods,
             patch("unfamiliar.llm.retry.time.sleep"),
-            mock_mission_chain(None) as mock_chain,
+            patch("unfamiliar.llm.structured.create_structured_chain") as mock_create_chain,
         ):
             mock_ctx.return_value = "test context"
             mock_mods.return_value = "test modules"
-            mock_chain.invoke.side_effect = ExceptionWithStatusCode(
-                "Service unavailable", 503
-            )
+
+            # Create a mock chain that always raises 503
+            mock_chain = MagicMock()
+            mock_chain.invoke.side_effect = ExceptionWithStatusCode("Service unavailable", 503)
+            mock_create_chain.return_value = mock_chain
 
             with pytest.raises(MissionGenerationError) as exc_info:
                 generate_category_missions(
@@ -308,6 +310,7 @@ class TestGenerateCategoryMissionsPermanentFailure:
                     briefing_result=briefing_result,
                     category=InvestigationCategory.TESTING,
                     model=mock_model,
+                    provider_name="glm",
                 )
 
         assert exc_info.value.category == "testing"
@@ -327,13 +330,15 @@ class TestGenerateCategoryMissionsPermanentFailure:
                 "unfamiliar.llm.missions.generator.build_module_descriptions"
             ) as mock_mods,
             patch("unfamiliar.llm.retry.time.sleep"),
-            mock_mission_chain(None) as mock_chain,
+            patch("unfamiliar.llm.structured.create_structured_chain") as mock_create_chain,
         ):
             mock_ctx.return_value = "test context"
             mock_mods.return_value = "test modules"
-            mock_chain.invoke.side_effect = ExceptionWithStatusCode(
-                "Service unavailable", 503
-            )
+
+            # Create a mock chain that always raises 503
+            mock_chain = MagicMock()
+            mock_chain.invoke.side_effect = ExceptionWithStatusCode("Service unavailable", 503)
+            mock_create_chain.return_value = mock_chain
 
             with pytest.raises(MissionGenerationError) as exc_info:
                 generate_category_missions(
@@ -344,7 +349,7 @@ class TestGenerateCategoryMissionsPermanentFailure:
                     token_budget=10000,
                 )
 
-        # Default max_attempts is 5
+        # Should have retried at least once
         assert exc_info.value.attempts >= 1
 
 

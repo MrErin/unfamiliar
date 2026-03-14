@@ -47,6 +47,7 @@ def generate_briefing(
     analysis: AnalysisResult,
     model: BaseChatModel,
     token_budget: int = DEFAULT_TOKEN_BUDGET,
+    provider_name: str | None = None,
 ) -> BriefingResult:
     """Generate a structured codebase briefing via LLM.
 
@@ -57,6 +58,8 @@ def generate_briefing(
         analysis: Complete AnalysisResult from analyze_repository().
         model: A configured BaseChatModel instance.
         token_budget: Maximum tokens for key file contents in context.
+        provider_name: Provider name for retry delay (e.g., "glm" or "anthropic").
+            "glm" → 30s base delay, "anthropic" → 1s, None → 1s default.
 
     Returns:
         BriefingResult containing the structured briefing and module descriptions.
@@ -115,7 +118,9 @@ def generate_briefing(
                 )
             return result
 
-        response = with_llm_retry(invoke_chain, max_attempts=5)
+        response = with_llm_retry(
+            invoke_chain, max_attempts=5, provider_name=provider_name
+        )
 
     except AuthenticationError as exc:
         logger.error("Briefing generation failed after %d attempts: %s", attempts, exc)

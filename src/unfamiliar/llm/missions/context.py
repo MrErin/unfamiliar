@@ -175,15 +175,25 @@ def _build_category_specific_context(
     tokens_used = 0
 
     if category == InvestigationCategory.TESTING:
-        lines.append(_build_testing_context(analysis))
+        section = _build_testing_context(analysis)
+        lines.append(section)
+        tokens_used += len(section) // CHARS_PER_TOKEN
     elif category == InvestigationCategory.DEPENDENCIES:
-        lines.append(_build_dependencies_context(analysis))
+        section = _build_dependencies_context(analysis)
+        lines.append(section)
+        tokens_used += len(section) // CHARS_PER_TOKEN
     elif category == InvestigationCategory.TECHNICAL_DEBT:
-        lines.append(_build_debt_context(analysis))
+        section = _build_debt_context(analysis)
+        lines.append(section)
+        tokens_used += len(section) // CHARS_PER_TOKEN
     elif category == InvestigationCategory.ARCHITECTURE:
-        lines.append(_build_architecture_context(analysis))
+        section = _build_architecture_context(analysis)
+        lines.append(section)
+        tokens_used += len(section) // CHARS_PER_TOKEN
     elif category == InvestigationCategory.DATA_FLOW:
-        lines.append(_build_data_flow_context(analysis))
+        section = _build_data_flow_context(analysis)
+        lines.append(section)
+        tokens_used += len(section) // CHARS_PER_TOKEN
 
     # Add security context if relevant findings exist
     if analysis.security.secrets or analysis.security.vulnerabilities:

@@ -33,24 +33,44 @@ class ProviderConfig:
         default_model: Default model name to use if none specified
         max_token_budget: Maximum context token budget the provider can handle.
             Free-tier providers have strict TPM limits that require smaller contexts.
+        retry_base_delay: Base delay in seconds for exponential backoff on retries.
+            Providers with aggressive rate limits (GLM) need longer delays.
     """
 
     langchain_id: str
     default_model: str
     max_token_budget: int | None = None
+    retry_base_delay: float = 1.0
 
 
 # Provider configurations keyed by user-facing name
 _PROVIDERS: dict[str, ProviderConfig] = {
     "anthropic": ProviderConfig("anthropic", "claude-sonnet-4-5-2025-929"),
     "glm": ProviderConfig(
-        "zhipuai", "glm-4", max_token_budget=8_000
-    ),  # GLM handled separately; free tier has strict TPM limits
+        "zhipuai", "glm-4", max_token_budget=8_000, retry_base_delay=30.0
+    ),  # GLM has aggressive rate limits; needs 30s+ base delay
 }
 
 # Shared default parameters for all providers
 _DEFAULT_TEMPERATURE = 0.2
 _DEFAULT_MAX_RETRIES = 2
+
+
+def get_retry_delay(provider_name: str) -> float:
+    """Return the appropriate base delay for retry backoff based on provider.
+
+    Args:
+        provider_name: Provider name (e.g., "anthropic", "glm"). Case-insensitive.
+
+    Returns:
+        Base delay in seconds for exponential backoff.
+        Returns 1.0 for unknown providers.
+    """
+    provider = provider_name.lower().strip()
+    config = _PROVIDERS.get(provider)
+    if config:
+        return config.retry_base_delay
+    return 1.0  # Default for unknown providers
 
 
 def _get_default_max_tokens() -> int:
@@ -132,7 +152,11 @@ def create_chat_model(
             return _create_glm_model(api_key, model_name, effective_max_tokens)
         else:
             return _create_standard_model(
-                provider, _PROVIDERS[provider], api_key, model_name, effective_max_tokens
+                provider,
+                _PROVIDERS[provider],
+                api_key,
+                model_name,
+                effective_max_tokens,
             )
     except ImportError as exc:
         raise ProviderError(
@@ -170,7 +194,11 @@ def _create_standard_model(
     return model
 
 
-def _create_glm_model(api_key: str, model_name: str, max_tokens: int = 4095) -> BaseChatModel:
+def _create_glm_model(
+    api_key: str,
+    model_name: str,
+    max_tokens: int = 4095,
+) -> BaseChatModel:
     """Create a GLM/Zhipu model using langchain-community's ChatZhipuAI."""
     from langchain_community.chat_models import ChatZhipuAI
 

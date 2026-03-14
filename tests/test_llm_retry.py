@@ -185,6 +185,52 @@ class TestWithLlmRetry:
         assert call_count == 3
         assert mock_sleep.call_count == 2
 
+    def test_schema_validation_error_retried(self):
+        """Schema validation errors from LLM output are retried.
+
+        When the LLM returns valid JSON but with missing required fields,
+        we retry rather than failing immediately.
+        """
+        call_count = 0
+
+        def schema_error_fn():
+            nonlocal call_count
+            call_count += 1
+            if call_count <= 2:
+                raise ValueError(
+                    "LLM response did not match expected schema "
+                    "CategoryMissionsResponse: Field required"
+                )
+            return "success"
+
+        with patch("unfamiliar.llm.retry.time.sleep") as mock_sleep:
+            result = with_llm_retry(schema_error_fn)
+
+        assert result == "success"
+        assert call_count == 3
+        assert mock_sleep.call_count == 2
+
+    def test_pydantic_validation_error_retried(self):
+        """Pydantic validation errors are retried."""
+        call_count = 0
+
+        def validation_error_fn():
+            nonlocal call_count
+            call_count += 1
+            if call_count <= 2:
+                raise ValueError(
+                    "Validation error for field 'completion_condition': "
+                    "Field required"
+                )
+            return "success"
+
+        with patch("unfamiliar.llm.retry.time.sleep") as mock_sleep:
+            result = with_llm_retry(validation_error_fn)
+
+        assert result == "success"
+        assert call_count == 3
+        assert mock_sleep.call_count == 2
+
     def test_connection_error_retried_as_transient(self):
         """Connection errors are detected and retried."""
         call_count = 0

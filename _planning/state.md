@@ -1,20 +1,57 @@
 # Project State
 
 ## Current Phase
-Phase: 9
+Phase: 10
 Status: complete
-Last Updated: 2026-03-13
+Last Updated: 2026-03-14
 
 ## Requirements Location
 `_planning/requirements.md`
 
 ## Session Log
+### 2026-03-14 (Build Session — Phase 10)
+- Completed: Phase 10 build — Pipeline stabilization (9 tasks)
+- Fixed: Duplicate MissionGenerationError class shadowing import
+- Fixed: Missing imports for detect_truncation, MissionItemResponse, ChainResponse
+- Fixed: Duplicate constants removed, B023 loop variable binding issue
+- Fixed: Line length linting issues across 6 files
+- **Post-build fix 1:** `provider_name` not passed to `generate_briefing()` or testing script
+  - Added `provider_name` param to `generate_briefing()` in briefing/generator.py
+  - Updated testing_script.py to pass `provider_name=config.provider` to both functions
+- **Post-build fix 2:** Schema validation errors not retried (Output 7)
+  - Added "did not match expected schema" and "validation error" to transient patterns in retry.py
+  - Added 2 new tests for schema validation retry behavior
+- Tests: 725 tests passing
+- Status: Complete. Ready for user verification with real LLM.
+- Next: User runs testing_script.py with GLM, then `/plan:phase 11`
+
+### 2026-03-13 (Planning Session — Phase 10)
+- Completed: Phase 10 plan — Pipeline stabilization (9 tasks)
+- Verified: All 13 fixes from test_pipeline_issue.md are present in codebase
+- Added: Task 0 to audit testing script for duplicate logic that masks app issues
+- Scope: Multi-call mission generation, truncation resume, provider-aware retry delays, tokens_used bug fix
+- Interface contracts: Defined for get_retry_delay, TruncationResult, detect_truncation, generate_category_missions_multi
+- Clarification: Agent verifies via mocks only; user verifies via real LLM calls
+- Status: Ready for `/plan:build 10`
+- Next: Execute Phase 10 build
+
+### 2026-03-13 (Phase Shift — Pipeline Stabilization & Test Reset)
+- Trigger: Pipeline unreliable with GLM (rate limits, JSON truncation); code changes outside formal build process
+- Analyzed: Commits 5e48e7e, ff3bc06, 899fe8b — 735+ lines added without formal plans
+- Analyzed: test_pipeline_issue.md — 13 fixes may or may not be complete
+- Decision: 3-phase insertion (10: stabilization, 11: contracts, 12: test reset)
+- Created: `phase_shift_requirements_phase10.md` with full scope
+- Updated: Roadmap — inserted Phases 10-12, renumbered 13-18
+- Updated: deferred.md — added static mission data for UI iteration
+- Status: Ready for `/plan:phase 10`
+- Next: Plan and build stabilization phase
+
 ### 2026-03-13 (Review Session — Phase 9)
 - Reviewed: All phase 9 code (filters package, config changes, discovery/orchestrator wiring)
 - Verified: 723 tests passing, all linting checks pass
 - Created: phase_summary.md, user_feedback.md
 - Status: Approved by user. Phase 9 complete.
-- Next: `/plan:phase 10` for campaign orchestration and CLI commands
+- Next: `/plan:phase 10` for pipeline stabilization
 
 ### 2026-03-13 (Build Session — Phase 9)
 - Completed: Phase 9 build — Analysis filtering at discovery phase (9 tasks)
@@ -31,7 +68,7 @@ Last Updated: 2026-03-13
 - Fixed: pathspec deprecation warning (use 'gitignore' pattern instead of GitWildMatchPattern)
 - Tests: 723 tests passing
 - Status: Complete. Ready for user review.
-- Next: User review of Phase 9, then `/plan:phase 10` for campaign orchestration
+- Next: User review of Phase 9, then `/plan:phase 10` for pipeline stabilization
 
 ### 2026-03-13 (Phase Shift — Analysis Filtering)
 - Trigger: Pipeline inefficiency from 81 non-code files causing token bloat and 429 errors

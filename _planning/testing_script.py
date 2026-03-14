@@ -34,19 +34,20 @@ from pathlib import Path
 from unfamiliar.analysis.orchestrator import analyze_repository
 from unfamiliar.config import load_config, resolve_api_key
 from unfamiliar.constants import InvestigationCategory
+from unfamiliar.llm.context import CHARS_PER_TOKEN
 
 # === CONFIGURATION ===
 REPO_PATH = Path("~/Documents/source/lifeLevel").expanduser()
 TEST_CATEGORIES = [
-    InvestigationCategory.ARCHITECTURE
+    InvestigationCategory.TESTING,
 ]  # Just one category for quick test
 # TEST_CATEGORIES = None  # Uncomment to test ALL 7 categories
 
-CHARS_PER_TOKEN = 4  # Same as used in the app
-
 # Cooldown between LLM phases (seconds). Prevents back-to-back calls
 # from hitting rate limits on providers like GLM with strict RPM caps.
-# GLM appears to have a ~60 second rate limit window.
+# NOTE: This is temporary - once run_mission_pipeline() supports category_cooldown
+# (Phase 10 Task 8), this script should use the pipeline's cooldown instead of
+# calling generate_category_missions directly with manual sleep.
 _PHASE_COOLDOWN_SECONDS = 60
 
 OUTPUT_FILE = Path(__file__).parent / "output.md"
@@ -142,7 +143,9 @@ def main() -> None:
         out.line("No API key found. Skipping LLM phases (6 & 7).")
         out.line("To test full pipeline:")
         out.line("  ANTHROPIC_API_KEY=sk-ant-... python _planning/testing_script.py")
-        out.line("  GLM_API_KEY=xxx UNFAMILIAR_PROVIDER=glm python _planning/testing_script.py")
+        out.line(
+            "  GLM_API_KEY=xxx UNFAMILIAR_PROVIDER=glm python _planning/testing_script.py"
+        )
         out.flush()
         return
 
@@ -171,6 +174,7 @@ def main() -> None:
 
     # Log max_tokens setting
     from unfamiliar.llm.providers.factory import _get_default_max_tokens
+
     out.line(f"Max output tokens: {_get_default_max_tokens()}")
 
     # Note: Context size logged above; full prompt content omitted for readability
@@ -181,7 +185,9 @@ def main() -> None:
     logging.getLogger("unfamiliar.llm").setLevel(logging.DEBUG)
 
     try:
-        briefing_result = generate_briefing(result, model, token_budget=token_budget)
+        briefing_result = generate_briefing(
+            result, model, token_budget=token_budget, provider_name=config.provider
+        )
     except Exception as e:
         out.line(f"Briefing generation failed: {e}")
         _log_api_response_body(out, e)
@@ -242,6 +248,7 @@ def main() -> None:
                 model=mission_model,  # Use fresh model instance
                 previous_missions=[m.title_plain for m in all_missions],
                 token_budget=token_budget,
+                provider_name=config.provider,
             )
 
             out.line(
@@ -268,13 +275,15 @@ def main() -> None:
                 out.line("**Files to investigate:**", console=False)
                 for ref in mission.file_refs:
                     lines = (
-                        f":{ref.line_start}-{ref.line_end}"
-                        if ref.line_start
-                        else ""
+                        f":{ref.line_start}-{ref.line_end}" if ref.line_start else ""
                     )
-                    out.line(f"- `{ref.file_path}{lines}` — {ref.description}", console=False)
+                    out.line(
+                        f"- `{ref.file_path}{lines}` — {ref.description}", console=False
+                    )
                 out.line()
-                out.line(f"**Completion:** {mission.completion_condition}", console=False)
+                out.line(
+                    f"**Completion:** {mission.completion_condition}", console=False
+                )
                 out.line()
                 out.line(f"*{mission.narrative_outro}*", console=False)
 

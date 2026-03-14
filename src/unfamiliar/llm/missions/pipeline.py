@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import hashlib
 import logging
+import time
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, TypedDict
@@ -81,6 +82,8 @@ def run_mission_pipeline(
     model: BaseChatModel,
     campaign_dir: Path,
     token_budget: int = DEFAULT_TOKEN_BUDGET,
+    provider_name: str | None = None,
+    category_cooldown: float = 0.0,
 ) -> PipelineResult:
     """Execute the full 7-category mission generation pipeline.
 
@@ -93,6 +96,8 @@ def run_mission_pipeline(
         model: Any BaseChatModel instance.
         campaign_dir: Path to campaign storage directory (for checkpoint file).
         token_budget: Positive integer for context token budget.
+        provider_name: Provider name for provider-specific retry delays
+            (e.g., "glm" for 30s base).
 
     Returns:
         PipelineResult with missions for all completed categories.
@@ -114,9 +119,14 @@ def run_mission_pipeline(
     all_mission_titles: list[str] = []
 
     # Process categories in order
-    for category in CATEGORY_ORDER:
+    for cat_idx, category in enumerate(CATEGORY_ORDER):
         category_name = category.value
         logger.info("Processing category: %s", category_name)
+
+        # Apply cooldown between categories (skip before first category)
+        if cat_idx > 0 and category_cooldown > 0:
+            logger.debug("Cooldown %.1fs before %s", category_cooldown, category_name)
+            time.sleep(category_cooldown)
 
         try:
             # Generate missions for this category
@@ -127,6 +137,7 @@ def run_mission_pipeline(
                 model=model,
                 previous_missions=all_mission_titles.copy(),
                 token_budget=token_budget,
+                provider_name=provider_name,
             )
 
             # Validate the generated missions

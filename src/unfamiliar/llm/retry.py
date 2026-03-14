@@ -35,7 +35,8 @@ def with_llm_retry(
     fn: Callable[..., T],
     *args: object,
     max_attempts: int = _DEFAULT_MAX_ATTEMPTS,
-    base_delay: float = _DEFAULT_BASE_DELAY,
+    base_delay: float | None = None,
+    provider_name: str | None = None,
     **kwargs: object,
 ) -> T:
     """Execute a function with exponential backoff retry on transient LLM errors.
@@ -44,7 +45,10 @@ def with_llm_retry(
         fn: The function to call (typically an LLM chain's .invoke()).
         *args: Positional arguments to pass to fn.
         max_attempts: Maximum number of attempts (1 = no retries).
-        base_delay: Base delay in seconds for exponential backoff.
+        base_delay: Base delay in seconds for exponential backoff. If None,
+            uses provider-specific delay if provider_name given, else default.
+        provider_name: Provider name for provider-specific retry delays.
+            "glm" → 30s, "anthropic" → 1s, unknown → 1s.
         **kwargs: Keyword arguments to pass to fn.
 
     Returns:
@@ -54,6 +58,15 @@ def with_llm_retry(
         AuthenticationError: Immediately on 401/403 errors (no retry).
         Exception: The last exception after max_attempts exhausted.
     """
+    # Resolve base_delay: explicit > provider-specific > default
+    if base_delay is None:
+        if provider_name:
+            from unfamiliar.llm.providers.factory import get_retry_delay
+
+            base_delay = get_retry_delay(provider_name)
+        else:
+            base_delay = _DEFAULT_BASE_DELAY
+
     last_error: Exception | None = None
 
     for attempt in range(1, max_attempts + 1):
@@ -117,7 +130,12 @@ def _is_auth_error(exc: Exception) -> bool:
 
     # Check for common auth error message patterns
     error_str = str(exc).lower()
-    auth_patterns = ["unauthorized", "forbidden", "invalid api key", "authentication failed"]
+    auth_patterns = [
+        "unauthorized",
+        "forbidden",
+        "invalid api key",
+        "authentication failed",
+    ]
     return any(pattern in error_str for pattern in auth_patterns)
 
 
@@ -148,6 +166,9 @@ def _is_transient_error(exc: Exception) -> bool:
         "too many requests",
         "temporarily unavailable",
         "service unavailable",
+        # Schema validation errors - LLM may succeed on retry
+        "did not match expected schema",
+        "validation error",
     ]
     return any(pattern in error_str for pattern in transient_patterns)
 
