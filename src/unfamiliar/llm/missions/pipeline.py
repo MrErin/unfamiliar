@@ -14,6 +14,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, TypedDict
 
 from unfamiliar.constants import DEFAULT_TOKEN_BUDGET, InvestigationCategory
+from unfamiliar.llm.exceptions import AuthenticationError
 from unfamiliar.llm.missions.generator import generate_category_missions
 from unfamiliar.llm.missions.validation import (
     ValidationResult,
@@ -101,6 +102,13 @@ def run_mission_pipeline(
     Raises:
         AuthenticationError: Immediately on 401/403 errors (partial results
             returned in PipelineResult).
+            :param provider_name:
+            :param token_budget:
+            :param campaign_dir:
+            :param model:
+            :param briefing_result:
+            :param analysis:
+            :param category_cooldown:
     """
     logger.info("Starting mission pipeline for %s", analysis.repo_path)
 
@@ -171,8 +179,7 @@ def run_mission_pipeline(
             logger.error("Category %s failed: %s", category_name, exc)
 
             # Check for auth errors - should stop immediately
-            error_type = type(exc).__name__
-            if "Auth" in error_type or "401" in str(exc) or "403" in str(exc):
+            if isinstance(exc, AuthenticationError):
                 logger.error("Authentication error - stopping pipeline")
                 break
 

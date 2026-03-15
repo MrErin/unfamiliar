@@ -48,6 +48,5 @@ def load_gitignore_spec(repo_path: Path) -> GitIgnoreSpec | None:
         spec = GitIgnoreSpec.from_lines(lines)
         logger.debug("Loaded %d patterns from .gitignore", len(lines))
         return spec
-    except Exception as e:
-        logger.warning("Could not parse .gitignore: %s", e)
-        return None
+    except (OSError, ValueError) as exc:
+        logger.debug("Could not load .gitignore: %s", exc)

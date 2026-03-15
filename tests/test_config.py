@@ -81,7 +81,7 @@ theme = "cyberpunk"
         with pytest.raises(ConfigError) as exc_info:
             load_config(config_path)
 
-        assert "Failed to parse" in str(exc_info.value)
+        assert "Invalid TOML in" in str(exc_info.value)
 
     def test_creates_parent_directory(self, tmp_path: Path):
         """Parent directory is created if it doesn't exist."""

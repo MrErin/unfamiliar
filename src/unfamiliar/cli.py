@@ -55,7 +55,7 @@ def investigate(
         load_config()
     except ConfigError as exc:
         typer.secho(f"Configuration error: {exc}", fg=typer.colors.RED, err=True)
-        raise typer.Exit(1) from None
+        raise typer.Exit(1) from exc
 
     typer.secho(
         f"[placeholder] Would start investigation for: {repo_path}",
@@ -73,7 +73,7 @@ def campaigns() -> None:
         load_config()
     except ConfigError as exc:
         typer.secho(f"Configuration error: {exc}", fg=typer.colors.RED, err=True)
-        raise typer.Exit(1) from None
+        raise typer.Exit(1) from exc
 
     typer.secho("[placeholder] Would list all saved campaigns", fg=typer.colors.YELLOW)
 
@@ -88,7 +88,7 @@ def resume() -> None:
         load_config()
     except ConfigError as exc:
         typer.secho(f"Configuration error: {exc}", fg=typer.colors.RED, err=True)
-        raise typer.Exit(1) from None
+        raise typer.Exit(1) from exc
 
     typer.secho(
         "[placeholder] Would resume most recent campaign",
@@ -118,7 +118,7 @@ def reconnect(
         load_config()
     except ConfigError as exc:
         typer.secho(f"Configuration error: {exc}", fg=typer.colors.RED, err=True)
-        raise typer.Exit(1) from None
+        raise typer.Exit(1) from exc
 
     typer.secho(
         f"[placeholder] Would reconnect campaign '{campaign}' to: {new_path}",
@@ -140,7 +140,7 @@ def upgrade(
         load_config()
     except ConfigError as exc:
         typer.secho(f"Configuration error: {exc}", fg=typer.colors.RED, err=True)
-        raise typer.Exit(1) from None
+        raise typer.Exit(1) from exc
 
     if campaign:
         typer.secho(

@@ -7,6 +7,7 @@ no ORM layer.
 
 from __future__ import annotations
 
+import logging
 import sqlite3
 from typing import TYPE_CHECKING
 
@@ -14,6 +15,8 @@ from unfamiliar.db.schema import SCHEMA_SQL, SCHEMA_VERSION
 
 if TYPE_CHECKING:
     from pathlib import Path
+
+logger = logging.getLogger(__name__)
 
 
 class DatabaseError(Exception):
@@ -111,6 +114,10 @@ def get_schema_version(conn: sqlite3.Connection) -> str | None:
             ("schema_version",),
         ).fetchone()
         return row["value"] if row else None
-    except sqlite3.Error:
-        # Table doesn't exist or other error
-        return None
+    except sqlite3.OperationalError as exc:
+        if "no such table" in str(exc):
+            return None
+        raise
+    except sqlite3.Error as exc:
+        logger.error("Database error reading schema version: %s", exc)
+        raise DatabaseError(f"Cannot read schema version: {exc}") from exc

@@ -370,6 +370,8 @@ def generate_category_missions_multi(
                 continue_hint[:100],
             )
 
+    except AuthenticationError:
+        raise
     except Exception as exc:
         # Unexpected error - return partial results if we have any
         if all_missions:

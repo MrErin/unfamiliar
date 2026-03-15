@@ -161,8 +161,10 @@ def load_config(
             return UnfamiliarConfig(config_path=path)
 
         data = tomllib.loads(raw.decode())
-    except Exception as exc:
-        raise ConfigError(f"Failed to parse {path}: {exc}") from exc
+    except tomllib.TOMLDecodeError as exc:
+        raise ConfigError(f"Invalid TOML in {path}: {exc}") from exc
+    except OSError as exc:
+        raise ConfigError(f"Cannot read config file {path}: {exc}") from exc
 
     general = data.get("general", {})
     # api_keys no longer loaded from config file - env vars only

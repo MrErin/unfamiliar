@@ -891,12 +891,11 @@ class TestGenerateCategoryMissionsMulti:
 
         assert exc_info.value.category == "testing"
 
-    def test_auth_error_is_wrapped_in_mission_generation_error(self):
-        """Auth error (401) results in MissionGenerationError with auth context.
+    def test_auth_error_propagates_unwrapped(self):
+        """Auth error (401) propagages as Authentication error without wrapping.
 
-        Note: The interface contract states AuthenticationError should be raised
-        immediately. Current implementation wraps it in MissionGenerationError.
-        This test documents the actual behavior.
+        The interface contract states the AuthenticationError should be raised
+        immediately without retry.
         """
         from unfamiliar.llm.missions.generator import generate_category_missions_multi
 
@@ -920,7 +919,7 @@ class TestGenerateCategoryMissionsMulti:
             mock_chain.invoke.side_effect = ExceptionWithStatusCode("Unauthorized", 401)
             mock_create.return_value = mock_chain
 
-            with pytest.raises(MissionGenerationError) as exc_info:
+            with pytest.raises(AuthenticationError) as exc_info:
                 generate_category_missions_multi(
                     analysis=analysis,
                     briefing_result=briefing_result,

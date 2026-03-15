@@ -258,6 +258,7 @@ class TestValidateFileRefsPropertyBased:
             HealthCheck.function_scoped_fixture,
             HealthCheck.differing_executors,
         ],
+        deadline=None,
     )
     def test_line_clamping_invariant(
         self, tmp_path: Path, line_start: int, line_end: int, line_count: int

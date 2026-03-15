@@ -383,7 +383,7 @@ class TestRunMissionPipelineAuthError:
         def gen_with_403(*args, **kwargs):
             call_count[0] += 1
             if call_count[0] == 2:
-                raise Exception("403 Forbidden")
+                raise AuthenticationError("403 Forbidden")
             return make_category_response()
 
         with (

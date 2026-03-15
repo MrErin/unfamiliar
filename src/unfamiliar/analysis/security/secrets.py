@@ -85,8 +85,6 @@ def scan_for_secrets(
                 except (OSError, ValueError) as e:
                     logger.debug("Could not scan %s: %s", file_to_scan, e)
                     continue
-                except Exception:
-                    raise
     except (OSError, RuntimeError) as e:
         logger.warning("Secret scanning failed: %s", e)
     except Exception:
@@ -130,5 +128,10 @@ def scan_for_secrets(
                 )
     except json.JSONDecodeError as e:
         logger.warning("Failed to parse detect-secrets results: %s", e)
+    except ImportError as exc:
+        raise ImportError(
+            "detect-secrets is required for secret scanning. "
+            "Install with: pip install detect-secrets"
+        ) from exc
 
     return findings
