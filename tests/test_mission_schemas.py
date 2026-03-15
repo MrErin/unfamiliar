@@ -38,10 +38,15 @@ class TestMissionFileRefResponseSchema:
         assert file_ref.file_path == "src/auth/login.py"
         assert file_ref.line_start == 42
         assert file_ref.line_end == 67
-        assert file_ref.description == "Contains the login handler that validates credentials."
+        assert (
+            file_ref.description
+            == "Contains the login handler that validates credentials."
+        )
 
     def test_mission_file_ref_with_null_line_values_is_valid(self):
-        """MissionFileRefResponse with line_start=None, line_end=None is valid (whole-file reference)."""
+        """MissionFileRefResponse with line_start=None, line_end=None is valid
+        (whole-file reference).
+        """
         file_ref = MissionFileRefResponse(
             file_path="src/utils/helpers.py",
             line_start=None,
@@ -86,20 +91,33 @@ class TestMissionItemResponseSchema:
 
         assert mission.title == "The Password Vault"
         assert mission.title_plain == "Understand Password Storage"
-        assert mission.description == "Investigate how user passwords are hashed and stored."
+        assert (
+            mission.description
+            == "Investigate how user passwords are hashed and stored."
+        )
         assert mission.difficulty == "medium"
-        assert mission.completion_condition == "You can explain how passwords are securely stored."
+        assert (
+            mission.completion_condition
+            == "You can explain how passwords are securely stored."
+        )
         assert mission.security_tag is True
         assert mission.standard_tag == "security"
-        assert mission.narrative_intro == "The old safe in the corner caught your eye..."
-        assert mission.narrative_outro == "Another case closed. The passwords were secure after all."
+        assert (
+            mission.narrative_intro == "The old safe in the corner caught your eye..."
+        )
+        assert (
+            mission.narrative_outro
+            == "Another case closed. The passwords were secure after all."
+        )
         assert len(mission.file_refs) == 1
         assert mission.module_index == 0
         assert mission.prerequisite_titles == ["Understand Authentication Flow"]
 
     @pytest.mark.parametrize("difficulty", ["quick", "medium", "deep_dive"])
     def test_difficulty_values_accepted(self, difficulty: str):
-        """MissionItemResponse accepts quick, medium, and deep_dive difficulty values."""
+        """MissionItemResponse accepts quick, medium, and deep_dive
+        difficulty values.
+        """
         mission = MissionItemResponse(
             title="Test Mission",
             title_plain="Test Mission",
@@ -136,7 +154,9 @@ class TestMissionItemResponseSchema:
         assert mission.standard_tag is None
 
     def test_empty_prerequisite_titles_is_valid(self):
-        """MissionItemResponse with empty prerequisite_titles is valid (root mission)."""
+        """MissionItemResponse with empty prerequisite_titles is valid
+        (root mission).
+        """
         mission = MissionItemResponse(
             title="Entry Point Mission",
             title_plain="Entry Point Mission",
@@ -180,14 +200,23 @@ class TestChainResponseSchema:
         chain = ChainResponse(
             name="The Authentication Trilogy",
             name_plain="Authentication Flow",
-            description="Follow the complete authentication flow from login to session.",
+            description=(
+                "Follow the complete authentication flow from login to session."
+            ),
             mission_titles=["Login Handler", "Session Management", "Token Validation"],
         )
 
         assert chain.name == "The Authentication Trilogy"
         assert chain.name_plain == "Authentication Flow"
-        assert chain.description == "Follow the complete authentication flow from login to session."
-        assert chain.mission_titles == ["Login Handler", "Session Management", "Token Validation"]
+        assert (
+            chain.description
+            == "Follow the complete authentication flow from login to session."
+        )
+        assert chain.mission_titles == [
+            "Login Handler",
+            "Session Management",
+            "Token Validation",
+        ]
 
     def test_chain_with_two_mission_titles_is_valid(self):
         """ChainResponse with 2 mission_titles is valid (minimum chain length)."""
@@ -206,7 +235,9 @@ class TestCategoryMissionsResponseSchema:
     """Tests for CategoryMissionsResponse Pydantic model."""
 
     def test_valid_category_missions_response(self):
-        """CategoryMissionsResponse with missions and chains lists constructs correctly."""
+        """CategoryMissionsResponse with missions and chains lists
+        constructs correctly.
+        """
         mission = MissionItemResponse(
             title="Test Mission",
             title_plain="Test Mission",
@@ -294,7 +325,9 @@ class TestMissionPromptTemplate:
         assert "detective" in content
 
     def test_system_message_contains_difficulty_guidelines(self):
-        """Rendered system message contains difficulty guidelines (quick/medium/deep_dive)."""
+        """Rendered system message contains difficulty guidelines
+        (quick/medium/deep_dive).
+        """
         messages = MISSION_PROMPT.format_messages(
             category="authentication",
             briefing_summary="Test briefing.",

@@ -28,7 +28,7 @@ class TestValidAnthropicProvider:
             patch(
                 "unfamiliar.llm.providers.factory.init_chat_model",
                 return_value=mock_model,
-            ) as mock_init,
+            ),
             patch(
                 "unfamiliar.config.resolve_api_key",
                 return_value="sk-test-key",
@@ -98,7 +98,7 @@ class TestValidGlmProvider:
             patch(
                 "unfamiliar.llm.providers.factory._create_glm_model",
                 return_value=mock_model,
-            ) as mock_create,
+            ),
             patch(
                 "unfamiliar.config.resolve_api_key",
                 return_value="glm-test-key",

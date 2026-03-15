@@ -12,6 +12,7 @@ from contextlib import contextmanager
 from unittest.mock import MagicMock, patch
 
 import pytest
+from pydantic import ValidationError
 
 from tests.conftest import make_analysis_result
 from unfamiliar.analysis.models import DetectedModule
@@ -62,7 +63,8 @@ class TestModuleDescriptionSchema:
         """ModuleDescription requires security_relevant (no default)."""
         # Pydantic requires all fields without defaults
         # This test verifies the field is required
-        with pytest.raises(Exception):  # ValidationError from pydantic
+        print(ModuleDescription.model_config)
+        with pytest.raises(ValidationError):
             ModuleDescription(
                 name="Utils",
                 description="Utility functions.",
@@ -133,7 +135,9 @@ class TestBriefingPromptTemplate:
     """Tests for BRIEFING_PROMPT ChatPromptTemplate."""
 
     def test_briefing_prompt_renders_with_context_and_module_count(self):
-        """BRIEFING_PROMPT renders without error with context and module_count variables."""
+        """BRIEFING_PROMPT renders without error with context and module_count
+        variables.
+        """
         messages = BRIEFING_PROMPT.format_messages(
             context="This is the codebase context.",
             module_count=3,
@@ -153,7 +157,9 @@ class TestBriefingPromptTemplate:
         assert "HumanMessage" in message_types
 
     def test_system_message_contains_role_definition_keywords(self):
-        """System message contains role definition keywords ('code analyst' or 'briefing')."""
+        """System message contains role definition keywords
+        ('code analyst' or 'briefing').
+        """
         messages = BRIEFING_PROMPT.format_messages(
             context="Test context.",
             module_count=1,
@@ -194,7 +200,9 @@ class TestGenerateBriefingHappyPath:
     """Tests for generate_briefing() happy path scenarios."""
 
     def test_happy_path_returns_briefing_result_with_all_fields(self):
-        """Mock model returns valid BriefingResponse -> returns BriefingResult with all 3 fields."""
+        """Mock model returns valid BriefingResponse -> returns BriefingResult
+        with all 3 fields.
+        """
         briefing_response = BriefingResponse(
             summary="Test summary.",
             tech_stack=["Python"],
@@ -269,7 +277,9 @@ class TestGenerateBriefingHappyPath:
             assert result.context_tokens_estimate == expected_tokens
 
     def test_module_count_matches_detected_module_entries(self):
-        """Module count in BriefingResult.modules matches number of DetectedModule entries in input."""
+        """Module count in BriefingResult.modules matches number of
+        DetectedModule entries in input.
+        """
         briefing_response = BriefingResponse(
             summary="Summary.",
             tech_stack=["Python"],
@@ -405,7 +415,9 @@ class TestGenerateBriefingErrorHandling:
     """Tests for generate_briefing() error handling."""
 
     def test_auth_error_raises_authentication_error_not_wrapped(self):
-        """Auth error from model -> raises AuthenticationError (not wrapped in BriefingGenerationError)."""
+        """Auth error from model -> raises AuthenticationError (not wrapped
+        in BriefingGenerationError).
+        """
         analysis = make_analysis_result(modules=[])
 
         # Create mock chain that raises auth error
@@ -445,17 +457,21 @@ class TestGenerateBriefingErrorHandling:
         mock_chain = MagicMock()
         mock_chain.invoke.side_effect = invoke_side_effect
 
-        with patch("unfamiliar.llm.retry.time.sleep"):  # Skip actual sleep
-            with patch("unfamiliar.llm.briefing.generator.BRIEFING_PROMPT") as mock_prompt:
-                mock_prompt.__or__ = MagicMock(return_value=mock_chain)
+        with (
+            patch("unfamiliar.llm.retry.time.sleep"),
+            patch("unfamiliar.llm.briefing.generator.BRIEFING_PROMPT") as mock_prompt,
+        ):
+            mock_prompt.__or__ = MagicMock(return_value=mock_chain)
 
-                result = generate_briefing(analysis, MagicMock())
+            result = generate_briefing(analysis, MagicMock())
 
         assert call_count == 2  # Retried once
         assert result.briefing.summary == "Summary."
 
     def test_permanent_failure_raises_briefing_generation_error_with_attempts(self):
-        """Permanent failure after retries -> raises BriefingGenerationError with attempts attribute set."""
+        """Permanent failure after retries -> raises BriefingGenerationError
+        with attempts attribute set.
+        """
         mock_model = MagicMock()
         mock_structured = MagicMock()
         mock_model.with_structured_output.return_value = mock_structured
@@ -465,14 +481,18 @@ class TestGenerateBriefingErrorHandling:
 
         analysis = make_analysis_result(modules=[])
 
-        with patch("unfamiliar.llm.retry.time.sleep"):  # Skip actual sleep
-            with pytest.raises(BriefingGenerationError) as exc_info:
-                generate_briefing(analysis, mock_model)
+        with (
+            patch("unfamiliar.llm.retry.time.sleep"),
+            pytest.raises(BriefingGenerationError) as exc_info,
+        ):
+            generate_briefing(analysis, mock_model)
 
         assert exc_info.value.attempts >= 1
 
     def test_type_error_wrapped_in_briefing_generation_error(self):
-        """TypeError when LLM returns wrong type -> wrapped in BriefingGenerationError."""
+        """TypeError when LLM returns wrong type -> wrapped in
+        BriefingGenerationError.
+        """
         mock_model = MagicMock()
         mock_structured = MagicMock()
         mock_model.with_structured_output.return_value = mock_structured
@@ -495,7 +515,9 @@ class TestGenerateBriefingEdgeCases:
     """Tests for generate_briefing() edge cases."""
 
     def test_very_small_codebase_produces_valid_briefing(self):
-        """Very small codebase (< 5 files, 1 module) -> still produces valid briefing."""
+        """Very small codebase (< 5 files, 1 module) -> still produces
+        valid briefing.
+        """
         briefing_response = BriefingResponse(
             summary="Tiny codebase.",
             tech_stack=["Python"],
@@ -530,7 +552,9 @@ class TestGenerateBriefingEdgeCases:
         assert len(result.modules) == 1
 
     def test_empty_modules_in_analysis_produces_empty_modules_in_result(self):
-        """Empty modules in analysis -> BriefingResult.modules is empty list, still valid."""
+        """Empty modules in analysis -> BriefingResult.modules is empty list,
+        still valid.
+        """
         briefing_response = BriefingResponse(
             summary="No modules.",
             tech_stack=["Python"],

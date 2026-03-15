@@ -7,7 +7,7 @@ junction tables: file references, prerequisites, and module links.
 from __future__ import annotations
 
 import sqlite3
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from pydantic import TypeAdapter
 
@@ -55,7 +55,7 @@ class MissionRepository:
         Raises:
             DatabaseError: On insert failure.
         """
-        now = datetime.now(timezone.utc).isoformat()
+        now = datetime.now(UTC).isoformat()
         try:
             cursor = self._conn.execute(
                 """
@@ -116,7 +116,7 @@ class MissionRepository:
         if not missions:
             return []
 
-        now = datetime.now(timezone.utc).isoformat()
+        now = datetime.now(UTC).isoformat()
         results = []
 
         try:
@@ -266,7 +266,7 @@ class MissionRepository:
         Raises:
             DatabaseError: If the mission doesn't exist.
         """
-        now = datetime.now(timezone.utc).isoformat()
+        now = datetime.now(UTC).isoformat()
         try:
             self._conn.execute(
                 """

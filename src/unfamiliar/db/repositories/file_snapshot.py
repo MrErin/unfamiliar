@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import logging
 import sqlite3
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from pydantic import TypeAdapter
 
@@ -48,7 +48,7 @@ class FileSnapshotRepository:
         if not snapshots:
             return
 
-        now = datetime.now(timezone.utc).isoformat()
+        now = datetime.now(UTC).isoformat()
         rows = [
             (
                 s.campaign_id,
@@ -87,9 +87,7 @@ class FileSnapshotRepository:
         ).fetchall()
         return [_row_to_snapshot(row) for row in rows]
 
-    def get_by_path(
-        self, campaign_id: int, file_path: str
-    ) -> FileSnapshot | None:
+    def get_by_path(self, campaign_id: int, file_path: str) -> FileSnapshot | None:
         """Fetch a file snapshot by path.
 
         Args:
@@ -118,11 +116,9 @@ class FileSnapshotRepository:
         Raises:
             DatabaseError: On insert failure.
         """
-        now = datetime.now(timezone.utc).isoformat()
+        now = datetime.now(UTC).isoformat()
         last_analyzed = (
-            snapshot.last_analyzed.isoformat()
-            if snapshot.last_analyzed
-            else now
+            snapshot.last_analyzed.isoformat() if snapshot.last_analyzed else now
         )
 
         try:

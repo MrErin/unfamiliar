@@ -63,7 +63,9 @@ def build_briefing_context(
 
     # Calculate remaining budget for file contents
     current_chars = sum(len(s) for s in sections)
-    remaining_budget = max(0, token_budget - (current_chars // CHARS_PER_TOKEN) - 500)  # Reserve 500 for formatting
+    remaining_budget = max(
+        0, token_budget - (current_chars // CHARS_PER_TOKEN) - 500
+    )  # Reserve 500 for formatting
 
     # Section 7: Key File Contents (budget-aware)
     key_content, signatures = _build_file_contents_section(analysis, remaining_budget)
@@ -247,9 +249,7 @@ def _build_security_section(analysis: AnalysisResult) -> str:
                 f"{vuln.vulnerability_id} ({vuln.severity})"
             )
         if len(analysis.security.vulnerabilities) > 5:
-            lines.append(
-                f"- ... and {len(analysis.security.vulnerabilities) - 5} more"
-            )
+            lines.append(f"- ... and {len(analysis.security.vulnerabilities) - 5} more")
 
     if analysis.security.scan_errors:
         lines.append("\n## Scan Errors")

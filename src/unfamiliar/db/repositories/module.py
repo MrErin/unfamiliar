@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import json
 import sqlite3
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from pydantic import TypeAdapter
 
@@ -48,7 +48,7 @@ class ModuleRepository:
         Raises:
             DatabaseError: On insert failure.
         """
-        now = datetime.now(timezone.utc).isoformat()
+        now = datetime.now(UTC).isoformat()
         category_json = _serialize_categories(module.category_relevance)
 
         try:
@@ -101,7 +101,7 @@ class ModuleRepository:
         if not modules:
             return []
 
-        now = datetime.now(timezone.utc).isoformat()
+        now = datetime.now(UTC).isoformat()
         results = []
 
         try:
@@ -205,7 +205,7 @@ class ModuleRepository:
         if module.id is None:
             raise DatabaseError("Cannot update module without id")
 
-        now = datetime.now(timezone.utc).isoformat()
+        now = datetime.now(UTC).isoformat()
         category_json = _serialize_categories(module.category_relevance)
 
         try:

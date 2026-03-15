@@ -36,7 +36,9 @@ class TestBuildBriefingContextEmptyAnalysis:
     """Tests for build_briefing_context() with empty/minimal analysis."""
 
     def test_empty_analysis_returns_all_section_headers(self):
-        """Empty analysis produces output with Repository Overview, Import Graph, Test Coverage, Key File Contents headers."""
+        """Empty analysis produces output with Repository Overview,
+        Import Graph, Test Coverage, Key File Contents headers.
+        """
         analysis = make_analysis_result()
         result = build_briefing_context(analysis)
 
@@ -94,7 +96,9 @@ class TestBuildBriefingContextRepositoryOverview:
         assert "Total files: 5" in result
 
     def test_analysis_with_languages_shows_distribution(self):
-        """Analysis with languages dict shows language counts sorted by count descending."""
+        """Analysis with languages dict shows language counts sorted by
+        count descending.
+        """
         analysis = make_analysis_result(
             languages={"python": 10, "typescript": 5, "javascript": 3}
         )
@@ -534,10 +538,10 @@ class TestBuildBriefingContextSecurity:
         assert "Failed to parse requirements.txt" in result
 
     def test_scan_errors_alone_do_not_trigger_security_section(self):
-        """Scan errors alone without secrets or vulnerabilities do not trigger Security section."""
-        security = SecurityResult(
-            scan_errors=["Failed to parse requirements.txt"]
-        )
+        """Scan errors alone without secrets or vulnerabilities do not
+        trigger Security section.
+        """
+        security = SecurityResult(scan_errors=["Failed to parse requirements.txt"])
         analysis = make_analysis_result(security=security)
         result = build_briefing_context(analysis)
 
@@ -560,7 +564,9 @@ class TestBuildBriefingContextKeyFileContents:
         file_path.parent.mkdir(parents=True)
         file_path.write_text('def main():\n    print("hello")\n')
 
-        scored_files = [ScoredFile(path="src/main.py", score=100, reasons=["Entry point"])]
+        scored_files = [
+            ScoredFile(path="src/main.py", score=100, reasons=["Entry point"])
+        ]
         analysis = make_analysis_result(
             repo_path=str(tmp_path),
             scored_files=scored_files,
@@ -571,7 +577,7 @@ class TestBuildBriefingContextKeyFileContents:
         assert "## src/main.py" in result
         assert "Priority score: 100" in result
         assert "Reasons: Entry point" in result
-        assert 'def main():' in result
+        assert "def main():" in result
         assert 'print("hello")' in result
 
     def test_multiple_scored_files_all_included(self, tmp_path: Path):
@@ -729,7 +735,9 @@ class TestBuildBriefingContextFileSignatures:
     """Tests for file signatures in Other Files section."""
 
     def test_excluded_files_appear_as_signatures(self, tmp_path: Path):
-        """Files not included as content due to budget appear in Other Files signatures section."""
+        """Files not included as content due to budget appear in Other Files
+        signatures section.
+        """
         (tmp_path / "src").mkdir()
         (tmp_path / "src" / "included.py").write_text("x = 1\n" * 1000)
         (tmp_path / "src" / "excluded.py").write_text("y = 2\n" * 1000)
@@ -739,7 +747,13 @@ class TestBuildBriefingContextFileSignatures:
                 path="src/excluded.py",
                 language="python",
                 definitions=[
-                    FunctionDef(name="helper", line_start=1, line_end=5, is_async=False, kind="function")
+                    FunctionDef(
+                        name="helper",
+                        line_start=1,
+                        line_end=5,
+                        is_async=False,
+                        kind="function",
+                    )
                 ],
             )
         }
@@ -765,7 +779,13 @@ class TestBuildBriefingContextFileSignatures:
                 path="src/many_defs.py",
                 language="python",
                 definitions=[
-                    FunctionDef(name=f"func{i}", line_start=i, line_end=i + 1, is_async=False, kind="function")
+                    FunctionDef(
+                        name=f"func{i}",
+                        line_start=i,
+                        line_end=i + 1,
+                        is_async=False,
+                        kind="function",
+                    )
                     for i in range(8)
                 ],
             )
@@ -794,8 +814,7 @@ class TestBuildBriefingContextFileSignatures:
             for i in range(150)
         }
         scored_files = [
-            ScoredFile(path=f"src/file{i}.py", score=1, reasons=[])
-            for i in range(150)
+            ScoredFile(path=f"src/file{i}.py", score=1, reasons=[]) for i in range(150)
         ]
 
         analysis = make_analysis_result(
@@ -805,7 +824,9 @@ class TestBuildBriefingContextFileSignatures:
         )
         result = build_briefing_context(analysis, token_budget=0)
 
-        sig_lines = [line for line in result.split("\n") if line.startswith("- src/file")]
+        sig_lines = [
+            line for line in result.split("\n") if line.startswith("- src/file")
+        ]
         assert len(sig_lines) == 100
         assert "and 50 more files" in result
 
@@ -840,7 +861,9 @@ class TestBuildBriefingContextTokenBudgetPropertyBased:
 
 
 class TestBuildBriefingContextNoFilesDroppedPropertyBased:
-    """Property-based test verifying files with parsed entries are not silently dropped."""
+    """Property-based test verifying files with parsed entries are not
+    silently dropped.
+    """
 
     @given(
         file_count=st.integers(min_value=1, max_value=10),
@@ -849,7 +872,9 @@ class TestBuildBriefingContextNoFilesDroppedPropertyBased:
     def test_every_scored_file_with_parsed_entry_appears_as_content_or_signature(
         self, file_count: int
     ):
-        """Every scored file with a parsed entry either appears in Key File Contents or Other Files Signatures."""
+        """Every scored file with a parsed entry either appears in Key File
+        Contents or Other Files Signatures.
+        """
         import tempfile
 
         with tempfile.TemporaryDirectory() as tmp_dir:
@@ -862,7 +887,9 @@ class TestBuildBriefingContextNoFilesDroppedPropertyBased:
                 content = f"# File {i}\n"
                 file_path = tmp_path / "src" / f"file{i}.py"
                 file_path.write_text(content)
-                scored_files.append(ScoredFile(path=f"src/file{i}.py", score=100 - i, reasons=[]))
+                scored_files.append(
+                    ScoredFile(path=f"src/file{i}.py", score=100 - i, reasons=[])
+                )
                 parsed_files[f"src/file{i}.py"] = ParsedFile(
                     path=f"src/file{i}.py",
                     language="python",
@@ -879,4 +906,6 @@ class TestBuildBriefingContextNoFilesDroppedPropertyBased:
             for sf in scored_files:
                 in_content = f"## {sf.path}" in result
                 in_signatures = f"- {sf.path}" in result
-                assert in_content or in_signatures, f"File {sf.path} not found in output"
+                assert in_content or in_signatures, (
+                    f"File {sf.path} not found in output"
+                )

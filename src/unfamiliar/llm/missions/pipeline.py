@@ -66,12 +66,8 @@ class PipelineResult:
         errors: Error messages for failed categories.
     """
 
-    category_missions: dict[str, CategoryMissionsResponse] = field(
-        default_factory=dict
-    )
-    category_validations: dict[str, ValidationResult] = field(
-        default_factory=dict
-    )
+    category_missions: dict[str, CategoryMissionsResponse] = field(default_factory=dict)
+    category_validations: dict[str, ValidationResult] = field(default_factory=dict)
     completed_categories: list[str] = field(default_factory=list)
     errors: list[str] = field(default_factory=list)
 
@@ -222,9 +218,7 @@ def _create_checkpointer(campaign_dir: Path):  # type: ignore[no-untyped-def]
         return InMemorySaver()
 
     except Exception as exc:
-        logger.warning(
-            "SQLite checkpoint failed (%s), using in-memory", exc
-        )
+        logger.warning("SQLite checkpoint failed (%s), using in-memory", exc)
         from langgraph.checkpoint.memory import InMemorySaver
 
         return InMemorySaver()

@@ -38,7 +38,11 @@ class TestMakeAnalysisResult:
         """Allows overriding multiple fields."""
         from unfamiliar.analysis.models import FileInfo
 
-        files = [FileInfo(path="test.py", language="python", size_bytes=100, content_hash="abc")]
+        files = [
+            FileInfo(
+                path="test.py", language="python", size_bytes=100, content_hash="abc"
+            )
+        ]
         result = make_analysis_result(files=files, languages={"python": 1})
 
         assert len(result.files) == 1
@@ -107,7 +111,9 @@ class TestMakeBriefingResult:
         from unfamiliar.llm.briefing.schemas import ModuleDescription
 
         modules = [
-            ModuleDescription(name="Auth", description="Auth module", security_relevant=True)
+            ModuleDescription(
+                name="Auth", description="Auth module", security_relevant=True
+            )
         ]
         result = make_briefing_result(modules=modules)
 
@@ -160,7 +166,9 @@ class TestMakeMissionItem:
 
     def test_overrides_prerequisite_titles(self):
         """Allows overriding prerequisite_titles."""
-        result = make_mission_item(prerequisite_titles=["First Mission", "Second Mission"])
+        result = make_mission_item(
+            prerequisite_titles=["First Mission", "Second Mission"]
+        )
 
         assert result.prerequisite_titles == ["First Mission", "Second Mission"]
 

@@ -130,7 +130,9 @@ class TestValidateFileRefsNonExistentFiles:
         assert "Path traversal" in warnings[0] or "File not found" in warnings[0]
 
     def test_all_invalid_paths_returns_empty_with_warnings(self, tmp_path: Path):
-        """All file paths invalid returns empty list with one warning per invalid path."""
+        """All file paths invalid returns empty list with one warning per
+        invalid path.
+        """
         refs = [
             make_file_ref("missing1.py", 1, 10),
             make_file_ref("missing2.py", 5, 15),
@@ -211,7 +213,9 @@ class TestValidateFileRefsNullLineValues:
     """Tests for validate_file_refs() with null line values (whole-file refs)."""
 
     def test_null_line_values_passed_through_unchanged(self, tmp_path: Path):
-        """line_start=None, line_end=None are passed through unchanged (whole-file ref)."""
+        """line_start=None, line_end=None are passed through unchanged
+        (whole-file ref).
+        """
         create_file_with_lines(tmp_path, "src/entire.py", 100)
 
         ref = make_file_ref("src/entire.py", line_start=None, line_end=None)
@@ -258,7 +262,8 @@ class TestValidateFileRefsPropertyBased:
     def test_line_clamping_invariant(
         self, tmp_path: Path, line_start: int, line_end: int, line_count: int
     ):
-        """Line clamping invariant: output always satisfies 1 <= line_start <= line_end <= N.
+        """Line clamping invariant: output always satisfies
+        1 <= line_start <= line_end <= N.
 
         For any line_start (0-1000), line_end (0-1000), and a file with N lines (1-100):
         output always satisfies 1 <= line_start <= line_end <= N.
@@ -283,9 +288,11 @@ class TestValidateFileRefsPropertyBased:
             assert result.line_start <= result.line_end
 
     def test_idempotence_validated_refs_unchanged(self, tmp_path: Path):
-        """Idempotence: Validating an already-validated set of file refs produces identical output.
+        """Idempotence: Validating an already-validated set of file refs
+         produces identical output.
 
-        Running validate_file_refs twice on valid refs produces same output with no new warnings.
+        Running validate_file_refs twice on valid refs produces same output with no
+        new warnings.
         """
         create_file_with_lines(tmp_path, "src/stable.py", 50)
 
@@ -309,7 +316,9 @@ class TestValidateFileRefsMixedScenarios:
     """Tests for validate_file_refs() with mixed valid/invalid scenarios."""
 
     def test_mixed_valid_and_invalid_returns_only_valid(self, tmp_path: Path):
-        """Mix of valid and invalid refs returns only valid ones with appropriate warnings."""
+        """Mix of valid and invalid refs returns only valid ones with
+        appropriate warnings.
+        """
         create_file_with_lines(tmp_path, "src/valid.py", 20)
 
         refs = [

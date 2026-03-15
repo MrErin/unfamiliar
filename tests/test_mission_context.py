@@ -366,7 +366,9 @@ class TestBuildMissionContextCategoryHints:
     """Tests for category hints filtering in build_mission_context()."""
 
     def test_modules_with_matching_category_hints_included(self):
-        """Modules with category_hints matching current category are included in output."""
+        """Modules with category_hints matching current category are included
+        in output.
+        """
         modules = [
             DetectedModule(
                 files=["src/auth.py"],
@@ -549,7 +551,9 @@ class TestBuildMissionContextIntegration:
     """Integration tests for build_mission_context() with realistic data."""
 
     def test_full_context_includes_all_sections(self):
-        """Full context includes files, modules, category context, and previous missions."""
+        """Full context includes files, modules, category context, and
+        previous missions.
+        """
         modules = [
             DetectedModule(
                 files=["src/auth.py", "src/auth_utils.py"],
@@ -625,7 +629,9 @@ class TestBuildMissionContextIntegration:
         assert "### Import Relationships" in result
 
     def test_conventions_category_has_no_special_context(self):
-        """CONVENTIONS category produces valid output without special context section."""
+        """CONVENTIONS category produces valid output without special
+        context section.
+        """
         analysis = make_analysis_result()
         briefing = make_briefing_result()
 

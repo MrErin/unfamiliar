@@ -91,7 +91,8 @@ def detect_tests(
 
     # Find untested files (non-test, non-config files not covered by any test)
     all_source_files = {
-        f.path for f in files
+        f.path
+        for f in files
         if f.path not in test_files and not _is_config_file(f.path)
     }
     untested_files = all_source_files - set(source_to_tests.keys())
@@ -132,9 +133,7 @@ def _is_test_file(path: str) -> bool:
         return True
 
     # Check directory patterns
-    return any(
-        path_lower.startswith(pattern) for pattern in _TEST_DIR_PATTERNS
-    )
+    return any(path_lower.startswith(pattern) for pattern in _TEST_DIR_PATTERNS)
 
 
 def _is_config_file(path: str) -> bool:
@@ -176,7 +175,7 @@ def _resolve_test_import(
     if level > len(parts):
         return None
 
-    base_parts = parts[: -level] if level <= len(parts) else []
+    base_parts = parts[:-level] if level <= len(parts) else []
     base_path = "/".join(base_parts) if base_parts else ""
 
     # Build candidate source path

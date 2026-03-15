@@ -7,7 +7,7 @@ their ordered links to missions.
 from __future__ import annotations
 
 import sqlite3
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from pydantic import TypeAdapter
 
@@ -48,7 +48,7 @@ class ChainRepository:
         Raises:
             DatabaseError: On insert failure.
         """
-        now = datetime.now(timezone.utc).isoformat()
+        now = datetime.now(UTC).isoformat()
         try:
             cursor = self._conn.execute(
                 """
@@ -95,7 +95,7 @@ class ChainRepository:
         if not chains:
             return []
 
-        now = datetime.now(timezone.utc).isoformat()
+        now = datetime.now(UTC).isoformat()
         results = []
 
         try:

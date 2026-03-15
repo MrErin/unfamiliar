@@ -82,20 +82,14 @@ def validate_category_missions(
 
     # Step 1: Validate file references for each mission
     for mission in missions:
-        validated_refs, ref_warnings = validate_file_refs(
-            mission.file_refs, repo_path
-        )
+        validated_refs, ref_warnings = validate_file_refs(mission.file_refs, repo_path)
         mission.file_refs = validated_refs
         warnings.extend(ref_warnings)
         if ref_warnings:
-            fixes_applied.append(
-                f"Fixed file refs in '{mission.title_plain}'"
-            )
+            fixes_applied.append(f"Fixed file refs in '{mission.title_plain}'")
 
     # Step 2: Validate prerequisites (cycle detection, depth, roots)
-    missions, prereq_warnings, prereq_fixes = validate_prerequisites(
-        missions, category
-    )
+    missions, prereq_warnings, prereq_fixes = validate_prerequisites(missions, category)
     warnings.extend(prereq_warnings)
     fixes_applied.extend(prereq_fixes)
 
@@ -139,9 +133,7 @@ def validate_file_refs(
 
         # Check if file exists
         if not file_path.exists():
-            warnings.append(
-                f"File not found: {ref.file_path} (removed from mission)"
-            )
+            warnings.append(f"File not found: {ref.file_path} (removed from mission)")
             continue
 
         # Check for path traversal (file should be under repo_path)
@@ -182,11 +174,7 @@ def validate_file_refs(
             )
 
         # Fix: line_start > line_end → swap
-        if (
-            line_start is not None
-            and line_end is not None
-            and line_start > line_end
-        ):
+        if line_start is not None and line_end is not None and line_start > line_end:
             line_start, line_end = line_end, line_start
             warnings.append(
                 f"Swapped line range in {ref.file_path}: now {line_start}-{line_end}"
@@ -196,16 +184,12 @@ def validate_file_refs(
         if line_start is not None and line_start > line_count:
             line_start = line_count
             line_end = line_count
-            warnings.append(
-                f"Clamped line range in {ref.file_path} to {line_count}"
-            )
+            warnings.append(f"Clamped line range in {ref.file_path} to {line_count}")
 
         # Fix: line_end > file_line_count → clamp
         if line_end is not None and line_end > line_count:
             line_end = line_count
-            warnings.append(
-                f"Clamped line_end in {ref.file_path} to {line_count}"
-            )
+            warnings.append(f"Clamped line_end in {ref.file_path} to {line_count}")
 
         # Create validated ref (may have modified line numbers)
         validated.append(
@@ -255,9 +239,7 @@ def validate_prerequisites(
                     f"Removed nonexistent prerequisite '{prereq_title}' "
                     f"from '{mission.title_plain}'"
                 )
-                fixes_applied.append(
-                    f"Removed bad prereq in '{mission.title_plain}'"
-                )
+                fixes_applied.append(f"Removed bad prereq in '{mission.title_plain}'")
         mission.prerequisite_titles = valid_prereqs
 
     # Step 2: Detect and break cycles
@@ -367,9 +349,7 @@ def _enforce_max_depth(
         max_prereq_depth = 0
         for prereq_title in mission.prerequisite_titles:
             if prereq_title in title_to_idx:
-                prereq_depth = get_depth(
-                    title_to_idx[prereq_title], visited.copy()
-                )
+                prereq_depth = get_depth(title_to_idx[prereq_title], visited.copy())
                 max_prereq_depth = max(max_prereq_depth, prereq_depth + 1)
 
         return max_prereq_depth
@@ -462,9 +442,7 @@ def _ensure_reachability(
     for mission in unreachable:
         # Make it a root
         mission.prerequisite_titles = []
-        warnings.append(
-            f"Made unreachable mission '{mission.title_plain}' a root"
-        )
+        warnings.append(f"Made unreachable mission '{mission.title_plain}' a root")
         fixes_applied.append(f"Made '{mission.title_plain}' reachable")
 
     return missions, warnings, fixes_applied

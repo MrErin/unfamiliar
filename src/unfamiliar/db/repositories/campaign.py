@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import json
 import sqlite3
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from pydantic import TypeAdapter
 
@@ -55,7 +55,7 @@ class CampaignRepository:
         Raises:
             DatabaseError: On duplicate repo_path or insert failure.
         """
-        now = datetime.now(timezone.utc).isoformat()
+        now = datetime.now(UTC).isoformat()
         try:
             cursor = self._conn.execute(
                 """
@@ -131,7 +131,7 @@ class CampaignRepository:
         Raises:
             DatabaseError: If the campaign doesn't exist.
         """
-        now = datetime.now(timezone.utc).isoformat()
+        now = datetime.now(UTC).isoformat()
         try:
             self._conn.execute(
                 """
@@ -156,7 +156,7 @@ class CampaignRepository:
         if campaign.id is None:
             raise DatabaseError("Cannot update campaign without id")
 
-        now = datetime.now(timezone.utc).isoformat()
+        now = datetime.now(UTC).isoformat()
         try:
             self._conn.execute(
                 """
@@ -192,7 +192,7 @@ class CampaignRepository:
         Raises:
             DatabaseError: On duplicate campaign_id or insert failure.
         """
-        now = datetime.now(timezone.utc).isoformat()
+        now = datetime.now(UTC).isoformat()
 
         try:
             cursor = self._conn.execute(
@@ -254,7 +254,7 @@ class CampaignRepository:
         if briefing.id is None:
             raise DatabaseError("Cannot update briefing without id")
 
-        now = datetime.now(timezone.utc).isoformat()
+        now = datetime.now(UTC).isoformat()
         try:
             self._conn.execute(
                 """

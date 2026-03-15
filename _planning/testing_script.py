@@ -20,7 +20,8 @@ Environment variables:
     UNFAMILIAR_API_KEY   # Generic fallback (works with any provider)
     UNFAMILIAR_PROVIDER  # Override provider: "anthropic" or "glm"
     UNFAMILIAR_MODEL     # Override model name (e.g., "glm-4.7-Flash")
-    UNFAMILIAR_MAX_TOKENS  # Override max output tokens (default: 4095, try 8192 for larger responses)
+    UNFAMILIAR_MAX_TOKENS  # Override max output tokens (default: 4095, try 8192 for
+    larger responses)
 """
 
 from __future__ import annotations
@@ -144,7 +145,7 @@ def main() -> None:
         out.line("To test full pipeline:")
         out.line("  ANTHROPIC_API_KEY=sk-ant-... python _planning/testing_script.py")
         out.line(
-            "  GLM_API_KEY=xxx UNFAMILIAR_PROVIDER=glm python _planning/testing_script.py"
+            "GLM_API_KEY=xxx UNFAMILIAR_PROVIDER=glm python _planning/testing_script.py"
         )
         out.flush()
         return

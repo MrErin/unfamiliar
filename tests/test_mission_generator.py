@@ -294,14 +294,18 @@ class TestGenerateCategoryMissionsPermanentFailure:
                 "unfamiliar.llm.missions.generator.build_module_descriptions"
             ) as mock_mods,
             patch("unfamiliar.llm.retry.time.sleep"),
-            patch("unfamiliar.llm.structured.create_structured_chain") as mock_create_chain,
+            patch(
+                "unfamiliar.llm.structured.create_structured_chain"
+            ) as mock_create_chain,
         ):
             mock_ctx.return_value = "test context"
             mock_mods.return_value = "test modules"
 
             # Create a mock chain that always raises 503
             mock_chain = MagicMock()
-            mock_chain.invoke.side_effect = ExceptionWithStatusCode("Service unavailable", 503)
+            mock_chain.invoke.side_effect = ExceptionWithStatusCode(
+                "Service unavailable", 503
+            )
             mock_create_chain.return_value = mock_chain
 
             with pytest.raises(MissionGenerationError) as exc_info:
@@ -330,14 +334,18 @@ class TestGenerateCategoryMissionsPermanentFailure:
                 "unfamiliar.llm.missions.generator.build_module_descriptions"
             ) as mock_mods,
             patch("unfamiliar.llm.retry.time.sleep"),
-            patch("unfamiliar.llm.structured.create_structured_chain") as mock_create_chain,
+            patch(
+                "unfamiliar.llm.structured.create_structured_chain"
+            ) as mock_create_chain,
         ):
             mock_ctx.return_value = "test context"
             mock_mods.return_value = "test modules"
 
             # Create a mock chain that always raises 503
             mock_chain = MagicMock()
-            mock_chain.invoke.side_effect = ExceptionWithStatusCode("Service unavailable", 503)
+            mock_chain.invoke.side_effect = ExceptionWithStatusCode(
+                "Service unavailable", 503
+            )
             mock_create_chain.return_value = mock_chain
 
             with pytest.raises(MissionGenerationError) as exc_info:
@@ -348,7 +356,6 @@ class TestGenerateCategoryMissionsPermanentFailure:
                     model=mock_model,
                     token_budget=10000,
                 )
-
         # Should have retried at least once
         assert exc_info.value.attempts >= 1
 
@@ -773,7 +780,9 @@ class TestGenerateCategoryMissionsMulti:
         assert mission_b.description == "First B"
 
     def test_all_calls_fail_with_partial_missions_returns_partial(self):
-        """All calls fail but have partial missions from earlier calls returns partial."""
+        """All calls fail but have partial missions from earlier calls returns
+        partial.
+        """
         from unfamiliar.llm.missions.generator import generate_category_missions_multi
         from unfamiliar.llm.structured import TruncationResult
 

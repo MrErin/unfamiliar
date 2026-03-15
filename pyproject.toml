@@ -24,8 +24,8 @@ dependencies = [
     "tree-sitter-typescript>=0.23",
     "detect-secrets>=1.4",
     "pip-audit>=2.7",
-    "pyjwt>=2.0",  # Required for GLM/Zhipu provider JWT tokens
-    "pathspec>=0.12",  # For gitignore-compatible pattern matching
+    "pyjwt>=2.0", # Required for GLM/Zhipu provider JWT tokens
+    "pathspec>=0.12", # For gitignore-compatible pattern matching
 ]
 
 [project.optional-dependencies]
@@ -45,6 +45,9 @@ unfamiliar = "unfamiliar.cli:app"
 [tool.ruff]
 target-version = "py311"
 line-length = 88
+
+[tool.ruff.format]
+docstring-code-format = true
 
 [tool.ruff.lint]
 select = [

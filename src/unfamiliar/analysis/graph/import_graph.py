@@ -75,11 +75,7 @@ def get_hub_files(graph: ImportGraph, threshold: int = 3) -> list[str]:
     Returns:
         List of file paths sorted by in-degree descending.
     """
-    hubs = [
-        path
-        for path, degree in graph.in_degree.items()
-        if degree >= threshold
-    ]
+    hubs = [path for path, degree in graph.in_degree.items() if degree >= threshold]
     return sorted(hubs, key=lambda p: graph.in_degree[p], reverse=True)
 
 

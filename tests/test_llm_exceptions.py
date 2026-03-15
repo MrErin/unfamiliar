@@ -14,6 +14,7 @@ from unfamiliar.llm.exceptions import (
     LLMError,
     MissionGenerationError,
     ProviderError,
+    RetryableError,
     TokenBudgetExceededError,
 )
 
@@ -143,9 +144,7 @@ class TestMissionGenerationError:
 
     def test_both_custom_values_stored(self):
         """MissionGenerationError stores both category and attempts when provided."""
-        error = MissionGenerationError(
-            "failed", category="architecture", attempts=3
-        )
+        error = MissionGenerationError("failed", category="architecture", attempts=3)
 
         assert error.category == "architecture"
         assert error.attempts == 3
@@ -154,7 +153,9 @@ class TestMissionGenerationError:
         """Message shows 'mission generation' when category is empty."""
         error = MissionGenerationError("generation failed")
 
-        assert str(error) == "generation failed (mission generation, after 1 attempt(s))"
+        assert str(error) == (
+            "generation failed (mission generation, after 1 attempt(s))"
+        )
 
     def test_message_with_category_includes_category_name(self):
         """Message includes 'category X' when category is provided."""
@@ -164,9 +165,7 @@ class TestMissionGenerationError:
 
     def test_message_with_category_and_custom_attempts(self):
         """Message includes both category and custom attempt count."""
-        error = MissionGenerationError(
-            "failed", category="testing", attempts=4
-        )
+        error = MissionGenerationError("failed", category="testing", attempts=4)
 
         assert str(error) == "failed (category 'testing', after 4 attempt(s))"
 
@@ -192,7 +191,7 @@ class TestPolymorphicCatch:
 
     def test_briefing_generation_error_catchable_as_llm_error(self):
         """BriefingGenerationError can be caught via 'except LLMError'."""
-        with pytest.raises(LLMError) as exc_info:
+        with pytest.raises(RetryableError) as exc_info:
             raise BriefingGenerationError("failed", attempts=2)
 
         assert isinstance(exc_info.value, BriefingGenerationError)
@@ -200,7 +199,7 @@ class TestPolymorphicCatch:
 
     def test_mission_generation_error_catchable_as_llm_error(self):
         """MissionGenerationError can be caught via 'except LLMError'."""
-        with pytest.raises(LLMError) as exc_info:
+        with pytest.raises(RetryableError) as exc_info:
             raise MissionGenerationError("failed", category="refactor", attempts=3)
 
         assert isinstance(exc_info.value, MissionGenerationError)

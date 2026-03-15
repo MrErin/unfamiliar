@@ -42,7 +42,7 @@ class ExceptionWithResponse(Exception):
 class ExceptionWithCode(Exception):
     """Test exception with code attribute."""
 
-    def __init__(self, message: str, code: int | str) -> None:
+    def __init__(self, message: str, code: int | str | None) -> None:
         super().__init__(message)
         self.code = code
 
@@ -93,9 +93,11 @@ class TestWithLlmRetry:
             call_count += 1
             raise ExceptionWithStatusCode("Unauthorized", 401)
 
-        with patch("unfamiliar.llm.retry.time.sleep") as mock_sleep:
-            with pytest.raises(AuthenticationError) as exc_info:
-                with_llm_retry(auth_fail_fn)
+        with (
+            patch("unfamiliar.llm.retry.time.sleep") as mock_sleep,
+            pytest.raises(AuthenticationError) as exc_info,
+        ):
+            with_llm_retry(auth_fail_fn)
 
         assert "authentication failed" in str(exc_info.value).lower()
         assert call_count == 1
@@ -110,9 +112,11 @@ class TestWithLlmRetry:
             call_count += 1
             raise ExceptionWithStatusCode("Forbidden", 403)
 
-        with patch("unfamiliar.llm.retry.time.sleep") as mock_sleep:
-            with pytest.raises(AuthenticationError) as exc_info:
-                with_llm_retry(forbidden_fn)
+        with (
+            patch("unfamiliar.llm.retry.time.sleep") as mock_sleep,
+            pytest.raises(AuthenticationError) as exc_info,
+        ):
+            with_llm_retry(forbidden_fn)
 
         assert "authentication failed" in str(exc_info.value).lower()
         assert call_count == 1
@@ -127,9 +131,11 @@ class TestWithLlmRetry:
             call_count += 1
             raise ExceptionWithStatusCode(f"Service unavailable {call_count}", 503)
 
-        with patch("unfamiliar.llm.retry.time.sleep"):
-            with pytest.raises(ExceptionWithStatusCode) as exc_info:
-                with_llm_retry(always_fail_fn, max_attempts=3)
+        with (
+            patch("unfamiliar.llm.retry.time.sleep"),
+            pytest.raises(ExceptionWithStatusCode) as exc_info,
+        ):
+            with_llm_retry(always_fail_fn, max_attempts=3)
 
         assert "Service unavailable 3" in str(exc_info.value)
         assert call_count == 3
@@ -143,9 +149,11 @@ class TestWithLlmRetry:
             call_count += 1
             raise ExceptionWithStatusCode("Temporary error", 502)
 
-        with patch("unfamiliar.llm.retry.time.sleep") as mock_sleep:
-            with pytest.raises(ExceptionWithStatusCode):
-                with_llm_retry(fail_once_fn, max_attempts=1)
+        with (
+            patch("unfamiliar.llm.retry.time.sleep") as mock_sleep,
+            pytest.raises(ExceptionWithStatusCode),
+        ):
+            with_llm_retry(fail_once_fn, max_attempts=1)
 
         assert call_count == 1
         assert mock_sleep.call_count == 0
@@ -159,9 +167,11 @@ class TestWithLlmRetry:
             call_count += 1
             raise ValueError("Invalid JSON response")
 
-        with patch("unfamiliar.llm.retry.time.sleep") as mock_sleep:
-            with pytest.raises(ValueError) as exc_info:
-                with_llm_retry(value_error_fn)
+        with (
+            patch("unfamiliar.llm.retry.time.sleep") as mock_sleep,
+            pytest.raises(ValueError) as exc_info,
+        ):
+            with_llm_retry(value_error_fn)
 
         assert "Invalid JSON response" in str(exc_info.value)
         assert call_count == 1
@@ -219,8 +229,7 @@ class TestWithLlmRetry:
             call_count += 1
             if call_count <= 2:
                 raise ValueError(
-                    "Validation error for field 'completion_condition': "
-                    "Field required"
+                    "Validation error for field 'completion_condition': Field required"
                 )
             return "success"
 
@@ -685,7 +694,9 @@ class TestCalculateDelayPropertyBased:
     )
     @settings(max_examples=100)
     def test_delay_within_expected_bounds(self, attempt: int, base_delay: float):
-        """Delay is always in [base_delay * 2^(attempt-1), base_delay * 2^(attempt-1) + 1.0)."""
+        """Delay is always in
+        [base_delay * 2^(attempt-1), base_delay * 2^(attempt-1) + 1.0).
+        """
         delay = _calculate_delay(attempt, base_delay)
         expected_base = base_delay * (2 ** (attempt - 1))
 

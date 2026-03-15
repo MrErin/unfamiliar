@@ -8,9 +8,12 @@ no ORM layer.
 from __future__ import annotations
 
 import sqlite3
-from pathlib import Path
+from typing import TYPE_CHECKING
 
 from unfamiliar.db.schema import SCHEMA_SQL, SCHEMA_VERSION
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 
 class DatabaseError(Exception):

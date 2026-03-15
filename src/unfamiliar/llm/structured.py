@@ -11,7 +11,7 @@ import json
 import logging
 import re
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, TypeVar
+from typing import TYPE_CHECKING, Generic, TypeVar
 
 from pydantic import BaseModel, ValidationError
 
@@ -32,7 +32,7 @@ _NO_TOOL_CALLING_MODELS: set[str] = {
 
 
 @dataclass
-class TruncationResult:
+class TruncationResult(Generic[T]):
     """Result of parsing LLM response with truncation detection.
 
     Attributes:
@@ -42,7 +42,7 @@ class TruncationResult:
         resume_hint: Human-readable description for continuation prompt, or None.
     """
 
-    recovered_data: BaseModel | None
+    recovered_data: T | None
     is_truncated: bool
     last_complete_index: int | None
     resume_hint: str | None
@@ -51,7 +51,7 @@ class TruncationResult:
 def detect_truncation(
     text: str,
     schema: type[T],
-) -> TruncationResult:
+) -> TruncationResult[T]:
     """Parse LLM response and detect if JSON was truncated.
 
     Attempts to parse the response, recovering partial data if truncated.
@@ -193,9 +193,7 @@ def _recover_truncated_json_with_info(
                 # Try to extract title from this object for resume hint
                 if last_complete_title is None:
                     obj_text = json_text[object_start : i + 1]
-                    title_match = re.search(
-                        r'"title_plain"\s*:\s*"([^"]+)"', obj_text
-                    )
+                    title_match = re.search(r'"title_plain"\s*:\s*"([^"]+)"', obj_text)
                     if title_match:
                         last_complete_title = title_match.group(1)
 
@@ -214,7 +212,7 @@ def _recover_truncated_json_with_info(
     # Check if there's a "chains" field we need to handle
     if '"chains"' in json_text:
         chains_match = re.search(
-            r'"chains"\s*:\s*\[([^\]]*)\]?',
+            r'"chains"\s*:\s*\[([^]]*)]?',
             json_text[last_complete_end:],
         )
         if chains_match:
@@ -227,7 +225,7 @@ def _recover_truncated_json_with_info(
             recovered += ', "chains": []}'
     else:
         # No chains field, just close the object
-        recovered += ']}'
+        recovered += "]}"
 
     # Validate it's parseable
     try:
@@ -266,8 +264,7 @@ def _recover_truncated_json_with_info(
                 is_truncated=True,
                 last_complete_index=complete_count - 1,
                 resume_hint=(
-                    f"Recovered {complete_count} missions "
-                    f"but schema validation failed"
+                    f"Recovered {complete_count} missions but schema validation failed"
                 ),
             )
 
@@ -347,11 +344,19 @@ def _augment_prompt_with_json_instructions(
     # Rebuild with augmented human message
     rebuilt: list[tuple[str, str]] = []
     for msg in prompt.messages:
-        template_text = msg.prompt.template
         if isinstance(msg, HumanMessagePromptTemplate):
-            rebuilt.append(("human", template_text + json_instructions))
-        else:
+            prompt_obj = msg.prompt
+            if hasattr(prompt_obj, "template"):
+                template_text = str(prompt_obj.template)
+                rebuilt.append(("human", template_text + json_instructions))
+            else:
+                logger.warning("Unexpected prompt type %s", type(prompt_obj))
+                continue
+        elif hasattr(msg, "prompt") and hasattr(msg.prompt, "template"):
+            template_text = str(msg.prompt.template)
             rebuilt.append(("system", template_text))
+        else:
+            logger.debug("Skipping message type %s", type(msg).__name__)
 
     return ChatPromptTemplate.from_messages(rebuilt)
 
@@ -638,7 +643,7 @@ def _recover_truncated_json(text: str, start_pos: int) -> str | None:
     if '"chains"' in json_text:
         # Try to preserve chains if they exist and are complete
         chains_match = re.search(
-            r'"chains"\s*:\s*\[([^\]]*)\]?',
+            r'"chains"\s*:\s*\[([^]]*)]?',
             json_text[last_complete_end:],
         )
         if chains_match:
@@ -652,11 +657,10 @@ def _recover_truncated_json(text: str, start_pos: int) -> str | None:
             recovered += ', "chains": []}'
     else:
         # No chains field, just close the object
-        recovered += ']}'
+        recovered += "]}"
 
     # Validate it's parseable
     try:
-        import json
         json.loads(recovered)
         missions_count = recovered.count('"title"')  # Rough count of missions
         logger.warning(

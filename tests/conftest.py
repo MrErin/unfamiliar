@@ -250,7 +250,8 @@ def make_analysis_result(**overrides):
 
 
 def make_briefing_result(**overrides):
-    """Create a minimal valid BriefingResult with BriefingResponse and ModuleDescription list.
+    """Create a minimal valid BriefingResult with BriefingResponse and
+     ModuleDescription list.
 
     Args:
         **overrides: Any field to override from defaults.

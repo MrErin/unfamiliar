@@ -11,6 +11,13 @@ class LLMError(Exception):
     pass
 
 
+class RetryableError(LLMError):
+    """Raised when an LLM call fails due to transient issues."""
+
+    attempts: int = 1
+    category: str = ""
+
+
 class ProviderError(LLMError):
     """Raised when a provider cannot be initialized or is unknown.
 
@@ -33,7 +40,7 @@ class AuthenticationError(LLMError):
     pass
 
 
-class BriefingGenerationError(LLMError):
+class BriefingGenerationError(RetryableError):
     """Raised when briefing generation fails after retries.
 
     Includes the number of attempts made before failure.
@@ -44,15 +51,13 @@ class BriefingGenerationError(LLMError):
         super().__init__(f"{message} (after {attempts} attempt(s))")
 
 
-class MissionGenerationError(LLMError):
+class MissionGenerationError(RetryableError):
     """Raised when mission generation fails for a specific category.
 
     Includes the category name and number of attempts made before failure.
     """
 
-    def __init__(
-        self, message: str, category: str = "", attempts: int = 1
-    ) -> None:
+    def __init__(self, message: str, category: str = "", attempts: int = 1) -> None:
         self.category = category
         self.attempts = attempts
         detail = f"category '{category}'" if category else "mission generation"

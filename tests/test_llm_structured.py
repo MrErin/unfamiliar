@@ -79,7 +79,9 @@ class TestTruncationResult:
         assert result.resume_hint is None
 
     def test_recovered_partial_state_all_fields_set_correctly(self):
-        """Recovered partial state: valid model, is_truncated=True, index set, hint set."""
+        """Recovered partial state: valid model, is_truncated=True,
+        index set, hint set.
+        """
         mission = MissionItemResponse(
             title="Partial",
             title_plain="Partial",
@@ -139,7 +141,8 @@ class TestDetectTruncationCompleteResponse:
     """Test detect_truncation with complete, valid JSON responses."""
 
     def test_complete_json_returns_valid_model_not_truncated(self):
-        """Complete JSON with missions array returns parsed model with is_truncated=False."""
+        """Complete JSON with missions array returns parsed model with
+        is_truncated=False."""
         mission_dict = _make_minimal_mission_dict("First Mission")
         json_text = _make_complete_missions_json([mission_dict])
 
@@ -253,12 +256,7 @@ class TestDetectTruncationTruncatedResponse:
             '{"title": "Incomplete Mission", "title_plain": "Incomplete Mission", '
             '"description": "This mission got cut off...'
         )
-        json_text = (
-            '{"missions": ['
-            + json.dumps(mission1)
-            + ", "
-            + mission2_partial
-        )
+        json_text = '{"missions": [' + json.dumps(mission1) + ", " + mission2_partial
 
         result = detect_truncation(json_text, CategoryMissionsResponse)
 
@@ -408,7 +406,9 @@ class TestExtractJson:
 
     def test_json_embedded_in_text_extracts_by_brace_matching(self):
         """JSON embedded within surrounding text is extracted via brace matching."""
-        text_with_json = 'Here is the response: {"key": "value", "num": 99} and that is all.'
+        text_with_json = (
+            'Here is the response: {"key": "value", "num": 99} and that is all.'
+        )
 
         result = _extract_json(text_with_json)
 
@@ -424,7 +424,8 @@ class TestExtractJson:
         assert "Could not extract JSON from LLM response" in str(exc_info.value)
 
     def test_no_json_at_all_raises_valueerror(self):
-        """Plain text with no JSON object raises ValueError with first 500 chars in message."""
+        """Plain text with no JSON object raises ValueError with first 500
+        chars in message."""
         plain_text = "This is just plain text with no JSON structure at all."
 
         with pytest.raises(ValueError) as exc_info:
@@ -443,7 +444,8 @@ class TestExtractJson:
 
 
 class _SimpleTestSchema(BaseModel):
-    """Minimal schema for testing create_structured_chain without complex dependencies."""
+    """Minimal schema for testing create_structured_chain without
+    complex dependencies."""
 
     name: str
     value: int
@@ -552,7 +554,8 @@ class TestCreateStructuredChain:
         assert "First 500 chars:" in error_message
 
     def test_schema_validation_failure_raises_valueerror(self):
-        """Schema validation failure raises ValueError with schema name and validation errors.
+        """Schema validation failure raises ValueError with schema name
+        and validation errors.
 
         This test verifies the error condition by testing the _JsonOutputParser
         directly, since that is the component responsible for schema validation.
