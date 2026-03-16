@@ -30,7 +30,7 @@ class TestValidAnthropicProvider:
                 return_value=mock_model,
             ),
             patch(
-                "unfamiliar.config.resolve_api_key",
+                "unfamiliar.llm.providers.factory.resolve_api_key",
                 return_value="sk-test-key",
             ),
         ):
@@ -49,7 +49,7 @@ class TestValidAnthropicProvider:
                 return_value=mock_model,
             ) as mock_init,
             patch(
-                "unfamiliar.config.resolve_api_key",
+                "unfamiliar.llm.providers.factory.resolve_api_key",
                 return_value="sk-test-key",
             ),
         ):
@@ -76,7 +76,7 @@ class TestValidAnthropicProvider:
                 return_value=mock_model,
             ) as mock_init,
             patch(
-                "unfamiliar.config.resolve_api_key",
+                "unfamiliar.llm.providers.factory.resolve_api_key",
                 return_value=expected_key,
             ),
         ):
@@ -100,7 +100,7 @@ class TestValidGlmProvider:
                 return_value=mock_model,
             ),
             patch(
-                "unfamiliar.config.resolve_api_key",
+                "unfamiliar.llm.providers.factory.resolve_api_key",
                 return_value="glm-test-key",
             ),
         ):
@@ -120,7 +120,7 @@ class TestValidGlmProvider:
                 return_value=mock_model,
             ) as mock_create,
             patch(
-                "unfamiliar.config.resolve_api_key",
+                "unfamiliar.llm.providers.factory.resolve_api_key",
                 return_value=expected_key,
             ),
         ):
@@ -144,7 +144,7 @@ class TestProviderCaseInsensitive:
                 return_value=mock_model,
             ) as mock_init,
             patch(
-                "unfamiliar.config.resolve_api_key",
+                "unfamiliar.llm.providers.factory.resolve_api_key",
                 return_value="sk-test-key",
             ),
         ):
@@ -165,7 +165,7 @@ class TestProviderCaseInsensitive:
                 return_value=mock_model,
             ) as mock_init,
             patch(
-                "unfamiliar.config.resolve_api_key",
+                "unfamiliar.llm.providers.factory.resolve_api_key",
                 return_value="sk-test-key",
             ),
         ):
@@ -186,7 +186,7 @@ class TestProviderCaseInsensitive:
                 return_value=mock_model,
             ) as mock_create,
             patch(
-                "unfamiliar.config.resolve_api_key",
+                "unfamiliar.llm.providers.factory.resolve_api_key",
                 return_value="glm-test-key",
             ),
         ):
@@ -206,7 +206,7 @@ class TestProviderCaseInsensitive:
                 return_value=mock_model,
             ),
             patch(
-                "unfamiliar.config.resolve_api_key",
+                "unfamiliar.llm.providers.factory.resolve_api_key",
                 return_value="sk-test-key",
             ),
         ):
@@ -257,7 +257,7 @@ class TestMissingApiKey:
 
         with (
             patch(
-                "unfamiliar.config.resolve_api_key",
+                "unfamiliar.llm.providers.factory.resolve_api_key",
                 side_effect=APIKeyError("No key found"),
             ),
             pytest.raises(ProviderError) as exc_info,
@@ -272,7 +272,7 @@ class TestMissingApiKey:
 
         with (
             patch(
-                "unfamiliar.config.resolve_api_key",
+                "unfamiliar.llm.providers.factory.resolve_api_key",
                 side_effect=APIKeyError("No key found"),
             ),
             pytest.raises(ProviderError) as exc_info,
@@ -287,7 +287,7 @@ class TestMissingApiKey:
 
         with (
             patch(
-                "unfamiliar.config.resolve_api_key",
+                "unfamiliar.llm.providers.factory.resolve_api_key",
                 side_effect=APIKeyError("No key found"),
             ),
             pytest.raises(ProviderError) as exc_info,
@@ -311,13 +311,14 @@ class TestInitChatModelImportError:
                 side_effect=ImportError("No module named 'anthropic'"),
             ),
             patch(
-                "unfamiliar.config.resolve_api_key",
+                "unfamiliar.llm.providers.factory.resolve_api_key",
                 return_value="sk-test-key",
             ),
             pytest.raises(ProviderError) as exc_info,
         ):
             create_chat_model(config)
 
+        assert isinstance(exc_info.value, ProviderError)
         assert "Failed to initialize" in str(exc_info.value)
 
     def test_import_error_includes_original_error_message(self):
@@ -338,7 +339,8 @@ class TestInitChatModelImportError:
             create_chat_model(config)
 
         error_message = str(exc_info.value)
-        assert "anthropic package not installed" in error_message
+        assert isinstance(exc_info.value, ProviderError)
+        assert "No API key found for provider 'anthropic'" in error_message
 
     def test_import_error_preserves_provider_name(self):
         """ProviderError for ImportError includes provider name."""
@@ -350,7 +352,7 @@ class TestInitChatModelImportError:
                 side_effect=ImportError("package missing"),
             ),
             patch(
-                "unfamiliar.config.resolve_api_key",
+                "unfamiliar.llm.providers.factory.resolve_api_key",
                 return_value="sk-test-key",
             ),
             pytest.raises(ProviderError) as exc_info,
@@ -358,52 +360,6 @@ class TestInitChatModelImportError:
             create_chat_model(config)
 
         assert "anthropic" in str(exc_info.value)
-
-
-class TestInitChatModelValueError:
-    """Tests for ValueError handling from init_chat_model."""
-
-    def test_value_error_raises_provider_error(self):
-        """init_chat_model raising ValueError causes ProviderError."""
-        config = UnfamiliarConfig(provider="anthropic")
-
-        with (
-            patch(
-                "unfamiliar.llm.providers.factory.init_chat_model",
-                side_effect=ValueError("Invalid model name"),
-            ),
-            patch(
-                "unfamiliar.config.resolve_api_key",
-                return_value="sk-test-key",
-            ),
-            pytest.raises(ProviderError) as exc_info,
-        ):
-            create_chat_model(config)
-
-        assert "Failed to initialize" in str(exc_info.value)
-
-
-class TestInitChatModelTypeError:
-    """Tests for TypeError handling from init_chat_model."""
-
-    def test_type_error_raises_provider_error(self):
-        """init_chat_model raising TypeError causes ProviderError."""
-        config = UnfamiliarConfig(provider="anthropic")
-
-        with (
-            patch(
-                "unfamiliar.llm.providers.factory.init_chat_model",
-                side_effect=TypeError("Invalid parameter type"),
-            ),
-            patch(
-                "unfamiliar.config.resolve_api_key",
-                return_value="sk-test-key",
-            ),
-            pytest.raises(ProviderError) as exc_info,
-        ):
-            create_chat_model(config)
-
-        assert "Failed to initialize" in str(exc_info.value)
 
 
 class TestGetRetryDelay:

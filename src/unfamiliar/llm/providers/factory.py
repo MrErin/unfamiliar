@@ -12,8 +12,9 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from langchain.chat_models import init_chat_model
+from langchain_community.chat_models import ChatZhipuAI
 
-from unfamiliar.config import APIKeyError
+from unfamiliar.config import APIKeyError, resolve_api_key
 from unfamiliar.llm.exceptions import ProviderError
 
 if TYPE_CHECKING:
@@ -134,9 +135,6 @@ def create_chat_model(
             f"Supported providers: {', '.join(_PROVIDERS.keys())}"
         )
 
-    # Resolve API key
-    from unfamiliar.config import resolve_api_key
-
     try:
         api_key = resolve_api_key(provider, config)
     except APIKeyError as exc:
@@ -199,8 +197,6 @@ def _create_glm_model(
     model_name: str,
     max_tokens: int = 4095,
 ) -> BaseChatModel:
-    """Create a GLM/Zhipu model using langchain-community's ChatZhipuAI."""
-    from langchain_community.chat_models import ChatZhipuAI
 
     model = ChatZhipuAI(
         model=model_name,

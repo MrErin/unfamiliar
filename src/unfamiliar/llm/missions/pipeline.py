@@ -8,10 +8,13 @@ from __future__ import annotations
 
 import hashlib
 import logging
+import sqlite3
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, TypedDict
+
+from langgraph.checkpoint.sqlite import SqliteSaver
 
 from unfamiliar.constants import DEFAULT_TOKEN_BUDGET, InvestigationCategory
 from unfamiliar.llm.exceptions import AuthenticationError
@@ -192,46 +195,24 @@ def run_mission_pipeline(
     return result
 
 
-def _create_checkpointer(campaign_dir: Path):  # type: ignore[no-untyped-def]
-    """Create a checkpointer for pipeline state persistence.
-
-    Tries SQLite first, falls back to in-memory if unavailable.
+def _create_checkpointer(campaign_dir: Path) -> SqliteSaver:
+    """Create a Sqlite checkpointer for pipeline state persistence.
 
     Args:
         campaign_dir: Directory to store checkpoint database.
 
     Returns:
-        A checkpointer instance (SqliteSaver or InMemorySaver).
+        A checkpointer instance (SqliteSaver).
     """
-    try:
-        # Ensure campaign directory exists
-        campaign_dir.mkdir(parents=True, exist_ok=True)
+    campaign_dir.mkdir(parents=True, exist_ok=True)
 
-        # Try SQLite checkpoint
-        from langgraph.checkpoint.sqlite import SqliteSaver
-
-        db_path = campaign_dir / "mission_checkpoint.db"
-        conn = _create_sqlite_connection(db_path)
-        logger.info("Using SQLite checkpoint at %s", db_path)
-        return SqliteSaver(conn)
-
-    except ImportError:
-        logger.warning(
-            "langgraph.checkpoint.sqlite not available, "
-            "using in-memory checkpointing (no resume support)"
-        )
-        from langgraph.checkpoint.memory import InMemorySaver
-
-        return InMemorySaver()
-
-    except Exception as exc:
-        logger.warning("SQLite checkpoint failed (%s), using in-memory", exc)
-        from langgraph.checkpoint.memory import InMemorySaver
-
-        return InMemorySaver()
+    db_path = campaign_dir / "mission_checkpoint.db"
+    conn = _create_sqlite_connection(db_path)
+    logger.info("Using SQLite checkpoint at %s", db_path)
+    return SqliteSaver(conn)
 
 
-def _create_sqlite_connection(db_path: Path):  # type: ignore[no-untyped-def]
+def _create_sqlite_connection(db_path: Path) -> sqlite3.Connection:
     """Create a SQLite connection for checkpointing.
 
     Args:
@@ -240,8 +221,6 @@ def _create_sqlite_connection(db_path: Path):  # type: ignore[no-untyped-def]
     Returns:
         SQLite connection object.
     """
-    import sqlite3
-
     return sqlite3.connect(str(db_path), check_same_thread=False)
 
 
@@ -278,4 +257,4 @@ def _save_checkpoint(
         if hasattr(checkpointer, "conn"):
             checkpointer.conn.commit()  # type: ignore[union-attr]
     except Exception as exc:
-        logger.debug("Checkpoint save note: %s", exc)
+        logger.warning("Checkpoint save failed (resume may not work): %s", exc)

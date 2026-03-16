@@ -9,11 +9,13 @@ from __future__ import annotations
 
 import logging
 import sqlite3
+from contextlib import contextmanager
 from typing import TYPE_CHECKING
 
 from unfamiliar.db.schema import SCHEMA_SQL, SCHEMA_VERSION
 
 if TYPE_CHECKING:
+    from collections.abc import Generator
     from pathlib import Path
 
 logger = logging.getLogger(__name__)
@@ -64,6 +66,16 @@ def open_database(db_path: Path) -> sqlite3.Connection:
     conn.row_factory = sqlite3.Row
 
     return conn
+
+
+@contextmanager
+def open_database_context(db_path: Path) -> Generator[sqlite3.Connection, None, None]:
+    """Context manager for opening and closing a database connection."""
+    conn = open_database(db_path)
+    try:
+        yield conn
+    finally:
+        conn.close()
 
 
 def init_database(conn: sqlite3.Connection) -> None:

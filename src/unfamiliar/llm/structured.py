@@ -83,12 +83,11 @@ def detect_truncation(
                 last_complete_index=None,
                 resume_hint=None,
             )
-        except ValidationError:
-            # JSON is valid but schema validation failed - might be truncated
-            pass
-    except ValueError:
-        # JSON extraction failed - try recovery
-        pass
+        except ValidationError as exc:
+            logger.debug("Schema validation failed, attempting recovery: %s", exc)
+
+    except ValueError as exc:
+        logger.debug("JSON extraction failed, attempting recovery: %s", exc)
 
     # Attempt recovery from truncated JSON
     brace_start = text.find("{")
