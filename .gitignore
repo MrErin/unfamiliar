@@ -66,3 +66,4 @@ test_audit.md
 mutants/
 .mutmut-cache/
 .jcodemunch-index
+mutmut_output

@@ -107,12 +107,8 @@ class TestScoreFiles:
         # All 4 signal reasons present
         assert len(result[0].reasons) == 4
 
-        # Combined score is strictly greater than any individual signal's max
-        # (entry_point alone is 100 — the highest single signal)
-        assert result[0].score > 100
-
-        # Score is positive and signals are additive
-        assert result[0].score > 0
+        # All signals are additive: 100 (entry) + 50 (hub) + 30 (complexity) + 20 (test)
+        assert result[0].score == 200
 
     def test_sort_order_highest_score_first(self):
         """Files are sorted by score descending."""
