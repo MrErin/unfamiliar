@@ -18,7 +18,8 @@ from tests.conftest import (
     make_category_response,
     make_mission_item,
 )
-from unfamiliar.llm.exceptions import AuthenticationError
+from unfamiliar.constants import InvestigationCategory
+from unfamiliar.llm.exceptions import AuthenticationError, MissionGenerationError
 from unfamiliar.llm.missions.pipeline import (
     CATEGORY_ORDER,
     run_mission_pipeline,
@@ -56,7 +57,7 @@ class TestRunMissionPipelineHappyPath:
 
         with (
             patch(
-                "unfamiliar.llm.missions.pipeline.generate_category_missions"
+                "unfamiliar.llm.missions.pipeline.generate_category_missions_multi"
             ) as mock_gen,
             patch(
                 "unfamiliar.llm.missions.pipeline.validate_category_missions"
@@ -92,7 +93,7 @@ class TestRunMissionPipelineHappyPath:
 
         with (
             patch(
-                "unfamiliar.llm.missions.pipeline.generate_category_missions"
+                "unfamiliar.llm.missions.pipeline.generate_category_missions_multi"
             ) as mock_gen,
             patch(
                 "unfamiliar.llm.missions.pipeline.validate_category_missions"
@@ -134,7 +135,7 @@ class TestRunMissionPipelineHappyPath:
 
         with (
             patch(
-                "unfamiliar.llm.missions.pipeline.generate_category_missions"
+                "unfamiliar.llm.missions.pipeline.generate_category_missions_multi"
             ) as mock_gen,
             patch(
                 "unfamiliar.llm.missions.pipeline.validate_category_missions"
@@ -157,6 +158,123 @@ class TestRunMissionPipelineHappyPath:
         assert call_order == expected_order
 
 
+class TestRunMissionPipelineCategoryFilter:
+    """Tests for the categories filter parameter."""
+
+    def test_single_category_processes_only_that_category(self):
+        """Passing categories=[DEPENDENCIES] processes only dependencies."""
+        analysis = make_analysis_result()
+        briefing_result = make_briefing_result()
+        mock_model = MagicMock()
+
+        call_order: list[str] = []
+
+        def track_gen(*args, **kwargs):
+            category = kwargs.get("category")
+            if category:
+                call_order.append(category.value)
+            return make_category_response()
+
+        with (
+            patch(
+                "unfamiliar.llm.missions.pipeline.generate_category_missions_multi"
+            ) as mock_gen,
+            patch(
+                "unfamiliar.llm.missions.pipeline.validate_category_missions"
+            ) as mock_val,
+            patch("unfamiliar.llm.missions.pipeline._create_checkpointer") as mock_cp,
+            patch("unfamiliar.llm.missions.pipeline._save_checkpoint"),
+        ):
+            mock_cp.return_value = MagicMock()
+            mock_gen.side_effect = track_gen
+            mock_val.return_value = make_validation_result()
+
+            result = run_mission_pipeline(
+                analysis=analysis,
+                briefing_result=briefing_result,
+                model=mock_model,
+                campaign_dir=Path("/tmp/test-campaign"),
+                categories=[InvestigationCategory.DEPENDENCIES],
+            )
+
+        assert call_order == ["dependencies"]
+        assert len(result.completed_categories) == 1
+        assert result.completed_categories[0] == "dependencies"
+
+    def test_subset_preserves_category_order(self):
+        """Passing out-of-order subset still processes in CATEGORY_ORDER sequence."""
+        analysis = make_analysis_result()
+        briefing_result = make_briefing_result()
+        mock_model = MagicMock()
+
+        call_order: list[str] = []
+
+        def track_gen(*args, **kwargs):
+            category = kwargs.get("category")
+            if category:
+                call_order.append(category.value)
+            return make_category_response()
+
+        with (
+            patch(
+                "unfamiliar.llm.missions.pipeline.generate_category_missions_multi"
+            ) as mock_gen,
+            patch(
+                "unfamiliar.llm.missions.pipeline.validate_category_missions"
+            ) as mock_val,
+            patch("unfamiliar.llm.missions.pipeline._create_checkpointer") as mock_cp,
+            patch("unfamiliar.llm.missions.pipeline._save_checkpoint"),
+        ):
+            mock_cp.return_value = MagicMock()
+            mock_gen.side_effect = track_gen
+            mock_val.return_value = make_validation_result()
+
+            # Pass in reverse order — should still run in canonical order
+            result = run_mission_pipeline(
+                analysis=analysis,
+                briefing_result=briefing_result,
+                model=mock_model,
+                campaign_dir=Path("/tmp/test-campaign"),
+                categories=[
+                    InvestigationCategory.CONVENTIONS,
+                    InvestigationCategory.ARCHITECTURE,
+                ],
+            )
+
+        assert call_order == ["architecture", "conventions"]
+        assert len(result.completed_categories) == 2
+
+    def test_none_categories_processes_all_seven(self):
+        """Passing categories=None (default) processes all 7."""
+        analysis = make_analysis_result()
+        briefing_result = make_briefing_result()
+        mock_model = MagicMock()
+
+        with (
+            patch(
+                "unfamiliar.llm.missions.pipeline.generate_category_missions_multi"
+            ) as mock_gen,
+            patch(
+                "unfamiliar.llm.missions.pipeline.validate_category_missions"
+            ) as mock_val,
+            patch("unfamiliar.llm.missions.pipeline._create_checkpointer") as mock_cp,
+            patch("unfamiliar.llm.missions.pipeline._save_checkpoint"),
+        ):
+            mock_cp.return_value = MagicMock()
+            mock_gen.return_value = make_category_response()
+            mock_val.return_value = make_validation_result()
+
+            result = run_mission_pipeline(
+                analysis=analysis,
+                briefing_result=briefing_result,
+                model=mock_model,
+                campaign_dir=Path("/tmp/test-campaign"),
+                categories=None,
+            )
+
+        assert len(result.completed_categories) == 7
+
+
 class TestRunMissionPipelinePreviousMissions:
     """Tests for previous_missions accumulation across categories."""
 
@@ -176,7 +294,7 @@ class TestRunMissionPipelinePreviousMissions:
 
         with (
             patch(
-                "unfamiliar.llm.missions.pipeline.generate_category_missions"
+                "unfamiliar.llm.missions.pipeline.generate_category_missions_multi"
             ) as mock_gen,
             patch(
                 "unfamiliar.llm.missions.pipeline.validate_category_missions"
@@ -226,7 +344,7 @@ class TestRunMissionPipelinePreviousMissions:
 
         with (
             patch(
-                "unfamiliar.llm.missions.pipeline.generate_category_missions"
+                "unfamiliar.llm.missions.pipeline.generate_category_missions_multi"
             ) as mock_gen,
             patch(
                 "unfamiliar.llm.missions.pipeline.validate_category_missions"
@@ -263,12 +381,12 @@ class TestRunMissionPipelineSingleCategoryFailure:
             call_count[0] += 1
             # Third category (DOMAIN_BUSINESS_LOGIC) fails
             if call_count[0] == 3:
-                raise RuntimeError("Simulated failure")
+                raise MissionGenerationError("Simulated failure")
             return make_category_response()
 
         with (
             patch(
-                "unfamiliar.llm.missions.pipeline.generate_category_missions"
+                "unfamiliar.llm.missions.pipeline.generate_category_missions_multi"
             ) as mock_gen,
             patch(
                 "unfamiliar.llm.missions.pipeline.validate_category_missions"
@@ -301,12 +419,12 @@ class TestRunMissionPipelineSingleCategoryFailure:
         def gen_first_fails(*args, **kwargs):
             call_count[0] += 1
             if call_count[0] == 1:
-                raise RuntimeError("First category failure")
+                raise MissionGenerationError("First category failure")
             return make_category_response()
 
         with (
             patch(
-                "unfamiliar.llm.missions.pipeline.generate_category_missions"
+                "unfamiliar.llm.missions.pipeline.generate_category_missions_multi"
             ) as mock_gen,
             patch(
                 "unfamiliar.llm.missions.pipeline.validate_category_missions"
@@ -347,7 +465,7 @@ class TestRunMissionPipelineAuthError:
 
         with (
             patch(
-                "unfamiliar.llm.missions.pipeline.generate_category_missions"
+                "unfamiliar.llm.missions.pipeline.generate_category_missions_multi"
             ) as mock_gen,
             patch(
                 "unfamiliar.llm.missions.pipeline.validate_category_missions"
@@ -388,7 +506,7 @@ class TestRunMissionPipelineAuthError:
 
         with (
             patch(
-                "unfamiliar.llm.missions.pipeline.generate_category_missions"
+                "unfamiliar.llm.missions.pipeline.generate_category_missions_multi"
             ) as mock_gen,
             patch(
                 "unfamiliar.llm.missions.pipeline.validate_category_missions"
@@ -421,7 +539,7 @@ class TestRunMissionPipelineInvariants:
 
         with (
             patch(
-                "unfamiliar.llm.missions.pipeline.generate_category_missions"
+                "unfamiliar.llm.missions.pipeline.generate_category_missions_multi"
             ) as mock_gen,
             patch(
                 "unfamiliar.llm.missions.pipeline.validate_category_missions"
@@ -453,12 +571,12 @@ class TestRunMissionPipelineInvariants:
         def gen_one_failure(*args, **kwargs):
             call_count[0] += 1
             if call_count[0] == 4:
-                raise RuntimeError("Failure")
+                raise MissionGenerationError("Failure")
             return make_category_response()
 
         with (
             patch(
-                "unfamiliar.llm.missions.pipeline.generate_category_missions"
+                "unfamiliar.llm.missions.pipeline.generate_category_missions_multi"
             ) as mock_gen,
             patch(
                 "unfamiliar.llm.missions.pipeline.validate_category_missions"
@@ -491,12 +609,12 @@ class TestRunMissionPipelineInvariants:
             call_count[0] += 1
             # Fail on categories 3, 5, 6
             if call_count[0] in [3, 5, 6]:
-                raise RuntimeError(f"Failure on category {call_count[0]}")
+                raise MissionGenerationError(f"Failure on category {call_count[0]}")
             return make_category_response()
 
         with (
             patch(
-                "unfamiliar.llm.missions.pipeline.generate_category_missions"
+                "unfamiliar.llm.missions.pipeline.generate_category_missions_multi"
             ) as mock_gen,
             patch(
                 "unfamiliar.llm.missions.pipeline.validate_category_missions"
@@ -531,7 +649,7 @@ class TestRunMissionPipelineCheckpoint:
 
         with (
             patch(
-                "unfamiliar.llm.missions.pipeline.generate_category_missions"
+                "unfamiliar.llm.missions.pipeline.generate_category_missions_multi"
             ) as mock_gen,
             patch(
                 "unfamiliar.llm.missions.pipeline.validate_category_missions"
@@ -565,7 +683,7 @@ class TestRunMissionPipelineCheckpoint:
 
         with (
             patch(
-                "unfamiliar.llm.missions.pipeline.generate_category_missions"
+                "unfamiliar.llm.missions.pipeline.generate_category_missions_multi"
             ) as mock_gen,
             patch(
                 "unfamiliar.llm.missions.pipeline.validate_category_missions"
@@ -612,7 +730,7 @@ class TestRunMissionPipelineValidation:
 
         with (
             patch(
-                "unfamiliar.llm.missions.pipeline.generate_category_missions"
+                "unfamiliar.llm.missions.pipeline.generate_category_missions_multi"
             ) as mock_gen,
             patch(
                 "unfamiliar.llm.missions.pipeline.validate_category_missions"
@@ -652,7 +770,7 @@ class TestRunMissionPipelineValidation:
 
         with (
             patch(
-                "unfamiliar.llm.missions.pipeline.generate_category_missions"
+                "unfamiliar.llm.missions.pipeline.generate_category_missions_multi"
             ) as mock_gen,
             patch(
                 "unfamiliar.llm.missions.pipeline.validate_category_missions"
@@ -687,7 +805,7 @@ class TestRunMissionPipelineResultStructure:
 
         with (
             patch(
-                "unfamiliar.llm.missions.pipeline.generate_category_missions"
+                "unfamiliar.llm.missions.pipeline.generate_category_missions_multi"
             ) as mock_gen,
             patch(
                 "unfamiliar.llm.missions.pipeline.validate_category_missions"
@@ -717,7 +835,7 @@ class TestRunMissionPipelineResultStructure:
 
         with (
             patch(
-                "unfamiliar.llm.missions.pipeline.generate_category_missions"
+                "unfamiliar.llm.missions.pipeline.generate_category_missions_multi"
             ) as mock_gen,
             patch(
                 "unfamiliar.llm.missions.pipeline.validate_category_missions"

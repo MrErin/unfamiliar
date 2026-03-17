@@ -1,7 +1,7 @@
 """Mission generation, validation, and prerequisite graph construction.
 
 This package provides:
-- Per-category mission generation via LLM
+- Per-category mission generation via LLM (multi-call with truncation resume)
 - Validation and auto-fix for LLM hallucinations
 - LangGraph pipeline with checkpointing for fault-tolerant execution
 
@@ -10,13 +10,17 @@ Public API:
         run_mission_pipeline,
         PipelineResult,
         generate_category_missions,
+        generate_category_missions_multi,
         CategoryMissionsResponse,
         ValidationResult,
         CATEGORY_ORDER,
     )
 """
 
-from unfamiliar.llm.missions.generator import generate_category_missions
+from unfamiliar.llm.missions.generator import (
+    generate_category_missions,
+    generate_category_missions_multi,
+)
 from unfamiliar.llm.missions.pipeline import (
     CATEGORY_ORDER,
     PipelineResult,
@@ -32,6 +36,7 @@ __all__ = [
     "CATEGORY_ORDER",
     # Generator
     "generate_category_missions",
+    "generate_category_missions_multi",
     # Schemas
     "CategoryMissionsResponse",
     # Validation

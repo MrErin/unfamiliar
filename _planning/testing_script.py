@@ -39,16 +39,14 @@ from unfamiliar.llm.context import CHARS_PER_TOKEN
 
 # === CONFIGURATION ===
 REPO_PATH = Path("~/Documents/source/lifeLevel").expanduser()
-# TEST_CATEGORIES = [
-#     InvestigationCategory.TESTING,
-# ]  # Just one category for quick test
-TEST_CATEGORIES = None  # Uncomment to test ALL 7 categories
+TEST_CATEGORIES = [
+    InvestigationCategory.DEPENDENCIES,
+]  # Just one category for quick test
+# TEST_CATEGORIES = None  # Uncomment to test ALL 7 categories
 
 # Cooldown between LLM phases (seconds). Prevents back-to-back calls
 # from hitting rate limits on providers like GLM with strict RPM caps.
-# NOTE: This is temporary - once run_mission_pipeline() supports category_cooldown
-# (Phase 10 Task 8), this script should use the pipeline's cooldown instead of
-# calling generate_category_missions directly with manual sleep.
+# Used for: briefing→mission phase gap, and passed to pipeline as category_cooldown.
 _PHASE_COOLDOWN_SECONDS = 60
 
 OUTPUT_FILE = Path(__file__).parent / "output.md"
@@ -218,10 +216,10 @@ def main() -> None:
     out.line(f"Cooldown {_PHASE_COOLDOWN_SECONDS}s before mission generation...")
     time.sleep(_PHASE_COOLDOWN_SECONDS)
 
-    # === PHASE 7: Mission Generation ===
+    # === PHASE 7: Mission Generation (via production pipeline) ===
     out.heading("Phase 7: Mission Generation", level=2)
 
-    from unfamiliar.llm.missions.generator import generate_category_missions
+    from unfamiliar.llm.missions.pipeline import run_mission_pipeline
 
     # Create a FRESH model instance for missions to rule out client state issues
     # Some providers (like GLM) may have internal rate limit tracking that doesn't reset
@@ -232,29 +230,40 @@ def main() -> None:
     out.line(f"Categories: {[c.value for c in categories_to_test]}")
     out.line(f"Token budget per category: ~{token_budget // 7:,}")
 
+    # Use a temp directory for checkpoint since this is a test run
+    campaign_dir = OUTPUT_FILE.parent / ".test_campaign"
+
+    pipeline_result = run_mission_pipeline(
+        analysis=result,
+        briefing_result=briefing_result,
+        model=mission_model,
+        campaign_dir=campaign_dir,
+        token_budget=token_budget,
+        provider_name=config.provider,
+        category_cooldown=_PHASE_COOLDOWN_SECONDS,
+        categories=categories_to_test,
+    )
+
+    # Log results per category
     all_missions = []
-    for cat_idx, category in enumerate(categories_to_test):
-        out.heading(f"Category: {category.value}", level=3)
+    for category in categories_to_test:
+        category_name = category.value
+        out.heading(f"Category: {category_name}", level=3)
 
-        # Cooldown between categories (skip before the first one)
-        if cat_idx > 0:
-            out.line(f"Cooldown {_PHASE_COOLDOWN_SECONDS}s...")
-            time.sleep(_PHASE_COOLDOWN_SECONDS)
-
-        try:
-            response = generate_category_missions(
-                analysis=result,
-                briefing_result=briefing_result,
-                category=category,
-                model=mission_model,  # Use fresh model instance
-                previous_missions=[m.title_plain for m in all_missions],
-                token_budget=token_budget,
-                provider_name=config.provider,
-            )
-
+        if category_name in pipeline_result.category_missions:
+            response = pipeline_result.category_missions[category_name]
             out.line(
                 f"{len(response.missions)} missions, {len(response.chains)} chains"
             )
+
+            # Log validation results if available
+            if category_name in pipeline_result.category_validations:
+                validation = pipeline_result.category_validations[category_name]
+                if validation.warnings:
+                    out.line(
+                        f"Validation warnings: {len(validation.warnings)}",
+                        console=False,
+                    )
 
             # Log full mission details
             for mission in response.missions:
@@ -289,15 +298,24 @@ def main() -> None:
                 out.line(f"*{mission.narrative_outro}*", console=False)
 
             all_missions.extend(response.missions)
-
-        except Exception as e:
-            out.line(f"Failed: {e}")
-            _log_api_response_body(out, e)
+        else:
+            # Find matching error
+            category_errors = [
+                e for e in pipeline_result.errors if e.startswith(category_name)
+            ]
+            if category_errors:
+                out.line(f"Failed: {category_errors[0]}")
+            else:
+                out.line("No results (category not in pipeline output)")
 
     # === Summary ===
     out.heading("Summary", level=2)
     out.line(f"Total missions generated: {len(all_missions)}")
-    out.line(f"Categories tested: {len(categories_to_test)}")
+    out.line(f"Categories completed: {len(pipeline_result.completed_categories)}/7")
+    if pipeline_result.errors:
+        out.line(f"Errors: {len(pipeline_result.errors)}")
+        for error in pipeline_result.errors:
+            out.line(f"  - {error}")
 
     difficulties = Counter(m.difficulty for m in all_missions)
     out.line(f"Difficulty breakdown: {dict(difficulties)}")

@@ -7,6 +7,7 @@ for categories that exceed max_tokens limits.
 
 from __future__ import annotations
 
+import functools
 import logging
 from typing import TYPE_CHECKING
 
@@ -23,7 +24,7 @@ from unfamiliar.llm.missions.schemas import (
     MissionItemResponse,
 )
 from unfamiliar.llm.retry import with_llm_retry
-from unfamiliar.llm.structured import detect_truncation
+from unfamiliar.llm.structured import create_structured_chain, detect_truncation
 
 if TYPE_CHECKING:
     from langchain_core.language_models.chat_models import BaseChatModel
@@ -90,7 +91,6 @@ def generate_category_missions(
     briefing_summary = briefing_result.briefing.summary
 
     # Create the structured output chain (provider-agnostic)
-    from unfamiliar.llm.structured import create_structured_chain
 
     chain = create_structured_chain(model, MISSION_PROMPT, CategoryMissionsResponse)
 
@@ -225,7 +225,6 @@ def generate_category_missions_multi(
     briefing_summary = briefing_result.briefing.summary
 
     # Create the structured output chain (provider-agnostic)
-    from unfamiliar.llm.structured import create_structured_chain
 
     chain = create_structured_chain(model, MISSION_PROMPT, CategoryMissionsResponse)
 
@@ -234,8 +233,6 @@ def generate_category_missions_multi(
     call_count = 0
     continue_hint: str | None = None
     seen_titles: set[str] = set()  # Track titles to avoid duplicates
-
-    total_attempts = 0
 
     try:
         while call_count < max_calls:
@@ -258,35 +255,26 @@ def generate_category_missions_multi(
             if continue_hint:
                 input_data["continue_from"] = continue_hint
 
-            # Track attempts for this call
-            call_attempts = 0
-            # Capture input_data at definition time to avoid B023
-            current_input = input_data
-
-            def invoke_chain(data: dict = current_input) -> CategoryMissionsResponse:
-                nonlocal call_attempts
-                call_attempts += 1
-                result = chain.invoke(data)
-                if not isinstance(result, CategoryMissionsResponse):
-                    raise TypeError(
-                        f"Expected CategoryMissionsResponse, "
-                        f"got {type(result).__name__}"
-                    )
-                return result
+            invoke_chain = functools.partial(chain.invoke, input_data)
 
             # Call LLM with retry handling
             try:
-                response = with_llm_retry(
+                raw_result = with_llm_retry(
                     invoke_chain,
                     max_attempts=5,
                     provider_name=provider_name,
                 )
-                total_attempts += call_attempts
+                if not isinstance(raw_result, CategoryMissionsResponse):
+                    raise TypeError(
+                        f"Expected CategoryMissionsResponse, "
+                        f"got {type(raw_result).__name__}"
+                    )
+                response = raw_result
             except AuthenticationError as exc:
                 logger.error(
                     "Mission generation failed for %s after %d attempts: %s",
                     category.value,
-                    total_attempts,
+                    call_count,
                     exc,
                 )
                 raise
@@ -305,7 +293,7 @@ def generate_category_missions_multi(
                 raise MissionGenerationError(
                     f"Failed to generate missions: {exc}",
                     category=category.value,
-                    attempts=total_attempts,
+                    attempts=call_count,
                 ) from exc
 
             # Check for truncation
@@ -386,7 +374,7 @@ def generate_category_missions_multi(
             raise MissionGenerationError(
                 f"Failed to generate missions: {exc}",
                 category=category.value,
-                attempts=total_attempts,
+                attempts=call_count,
             ) from exc
 
     # Validate at least one mission was generated
@@ -399,7 +387,7 @@ def generate_category_missions_multi(
         raise MissionGenerationError(
             "No missions generated after all calls",
             category=category.value,
-            attempts=total_attempts,
+            attempts=call_count,
         )
 
     logger.info(

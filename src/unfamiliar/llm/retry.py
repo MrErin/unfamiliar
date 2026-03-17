@@ -12,6 +12,7 @@ import time
 from typing import TYPE_CHECKING, TypeVar
 
 from unfamiliar.llm.exceptions import AuthenticationError
+from unfamiliar.llm.providers.factory import get_retry_delay
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -61,8 +62,6 @@ def with_llm_retry(
     # Resolve base_delay: explicit > provider-specific > default
     if base_delay is None:
         if provider_name:
-            from unfamiliar.llm.providers.factory import get_retry_delay
-
             base_delay = get_retry_delay(provider_name)
         else:
             base_delay = _DEFAULT_BASE_DELAY
