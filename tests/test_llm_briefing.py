@@ -720,3 +720,319 @@ class TestGenerateBriefingTokenBudget:
                 call_args[1].get("token_budget") if call_args[1] else call_args[0][1]
             )
             assert passed_budget == DEFAULT_TOKEN_BUDGET
+
+
+class TestBriefingContentMatchesAnalysis:
+    """Tests verifying briefing content is derived from input analysis.
+
+    These tests verify that the briefing output contains content that
+    is derived from and matches the input analysis data (Card 5.1).
+    """
+
+    def test_module_count_matches_detected_modules(self):
+        """BriefingResult.modules count matches analysis.modules count."""
+        detected_modules = [
+            DetectedModule(
+                files=[f"src/mod{i}.py"],
+                primary_path=f"src/mod{i}.py",
+                file_count=1,
+                confidence=0.8,
+                category_hints=[],
+            )
+            for i in range(5)
+        ]
+        analysis = make_analysis_result(modules=detected_modules)
+
+        briefing_response = BriefingResponse(
+            summary="Summary.",
+            tech_stack=["Python"],
+            security_posture="OK",
+            modules=[
+                ModuleDescription(
+                    name=f"Module {i}",
+                    description=f"Module {i} description.",
+                    security_relevant=False,
+                )
+                for i in range(5)
+            ],
+        )
+
+        with _mock_briefing_chain(briefing_response):
+            result = generate_briefing(analysis, MagicMock())
+
+        assert len(result.modules) == 5
+
+    def test_module_names_derived_from_detected_module_paths(self):
+        """Module names are derived from DetectedModule primary_path when padding."""
+        detected_modules = [
+            DetectedModule(
+                files=["src/auth/login.py"],
+                primary_path="src/auth",
+                file_count=1,
+                confidence=0.9,
+                category_hints=[],
+            )
+        ]
+        analysis = make_analysis_result(modules=detected_modules)
+
+        # LLM returns empty modules - should pad using primary_path
+        briefing_response = BriefingResponse(
+            summary="Summary.",
+            tech_stack=["Python"],
+            security_posture="OK",
+            modules=[],
+        )
+
+        with _mock_briefing_chain(briefing_response):
+            result = generate_briefing(analysis, MagicMock())
+
+        assert len(result.modules) == 1
+        assert result.modules[0].name == "src/auth"
+
+    def test_context_tokens_estimate_matches_context_length(self):
+        """context_tokens_estimate equals len(context) // CHARS_PER_TOKEN."""
+        analysis = make_analysis_result(
+            repo_path="/test/repo",
+            languages={"python": 10, "typescript": 5},
+        )
+
+        briefing_response = BriefingResponse(
+            summary="Summary.",
+            tech_stack=["Python", "TypeScript"],
+            security_posture="OK",
+            modules=[],
+        )
+
+        with _mock_briefing_chain(briefing_response):
+            result = generate_briefing(analysis, MagicMock())
+
+        # Verify token estimate is calculated correctly
+        from unfamiliar.llm.context import build_briefing_context
+
+        context = build_briefing_context(analysis)
+        expected_tokens = len(context) // CHARS_PER_TOKEN
+
+        assert result.context_tokens_estimate == expected_tokens
+
+    def test_briefing_summary_is_non_empty_string(self):
+        """Briefing summary is a non-empty string."""
+        analysis = make_analysis_result(modules=[])
+        briefing_response = BriefingResponse(
+            summary="This is a valid summary of the codebase.",
+            tech_stack=["Python"],
+            security_posture="OK",
+            modules=[],
+        )
+
+        with _mock_briefing_chain(briefing_response):
+            result = generate_briefing(analysis, MagicMock())
+
+        assert isinstance(result.briefing.summary, str)
+        assert len(result.briefing.summary) > 0
+
+    def test_tech_stack_list_contains_valid_entries(self):
+        """Tech stack is a list of non-empty strings."""
+        analysis = make_analysis_result(modules=[])
+        briefing_response = BriefingResponse(
+            summary="Summary.",
+            tech_stack=["Python", "FastAPI", "PostgreSQL", "Docker"],
+            security_posture="OK",
+            modules=[],
+        )
+
+        with _mock_briefing_chain(briefing_response):
+            result = generate_briefing(analysis, MagicMock())
+
+        assert isinstance(result.briefing.tech_stack, list)
+        assert len(result.briefing.tech_stack) == 4
+        for item in result.briefing.tech_stack:
+            assert isinstance(item, str)
+            assert len(item) > 0
+
+    def test_security_posture_is_non_empty_string(self):
+        """Security posture is a non-empty string."""
+        analysis = make_analysis_result(modules=[])
+        briefing_response = BriefingResponse(
+            summary="Summary.",
+            tech_stack=["Python"],
+            security_posture="No significant security concerns identified.",
+            modules=[],
+        )
+
+        with _mock_briefing_chain(briefing_response):
+            result = generate_briefing(analysis, MagicMock())
+
+        assert isinstance(result.briefing.security_posture, str)
+        assert len(result.briefing.security_posture) > 0
+
+    def test_module_description_is_non_empty_string(self):
+        """Each module has a non-empty description string."""
+        analysis = make_analysis_result(modules=[
+            DetectedModule(
+                files=["src/core.py"],
+                primary_path="src/core.py",
+                file_count=1,
+                confidence=0.9,
+                category_hints=[],
+            )
+        ])
+
+        briefing_response = BriefingResponse(
+            summary="Summary.",
+            tech_stack=["Python"],
+            security_posture="OK",
+            modules=[
+                ModuleDescription(
+                    name="Core Module",
+                    description="This module handles core business logic.",
+                    security_relevant=False,
+                )
+            ],
+        )
+
+        with _mock_briefing_chain(briefing_response):
+            result = generate_briefing(analysis, MagicMock())
+
+        assert len(result.modules) == 1
+        assert isinstance(result.modules[0].description, str)
+        assert len(result.modules[0].description) > 0
+
+    def test_module_security_relevant_is_boolean(self):
+        """Module security_relevant is a boolean."""
+        analysis = make_analysis_result(modules=[
+            DetectedModule(
+                files=["src/auth.py"],
+                primary_path="src/auth.py",
+                file_count=1,
+                confidence=0.9,
+                category_hints=[],
+            )
+        ])
+
+        briefing_response = BriefingResponse(
+            summary="Summary.",
+            tech_stack=["Python"],
+            security_posture="OK",
+            modules=[
+                ModuleDescription(
+                    name="Auth Module",
+                    description="Handles authentication.",
+                    security_relevant=True,
+                )
+            ],
+        )
+
+        with _mock_briefing_chain(briefing_response):
+            result = generate_briefing(analysis, MagicMock())
+
+        assert isinstance(result.modules[0].security_relevant, bool)
+        assert result.modules[0].security_relevant is True
+
+
+class TestBriefingModulePaddingEdgeCases:
+    """Tests for module padding with various edge cases."""
+
+    def test_padding_when_llm_returns_zero_modules(self):
+        """All modules are padded when LLM returns zero modules."""
+        detected_modules = [
+            DetectedModule(
+                files=[f"src/mod{i}.py"],
+                primary_path=f"src/primary{i}.py",
+                file_count=1,
+                confidence=0.8,
+                category_hints=[],
+            )
+            for i in range(3)
+        ]
+        analysis = make_analysis_result(modules=detected_modules)
+
+        briefing_response = BriefingResponse(
+            summary="Summary.",
+            tech_stack=["Python"],
+            security_posture="OK",
+            modules=[],  # LLM returns nothing
+        )
+
+        with _mock_briefing_chain(briefing_response):
+            result = generate_briefing(analysis, MagicMock())
+
+        assert len(result.modules) == 3
+        for i, mod in enumerate(result.modules):
+            assert "primary" in mod.name or f"{i}" in mod.name
+
+    def test_padding_uses_fallback_name_for_missing_primary_path(self):
+        """Padding uses 'Module N' when primary_path is None."""
+        detected_modules = [
+            DetectedModule(
+                files=["src/mod.py"],
+                primary_path=None,  # Missing
+                file_count=1,
+                confidence=0.5,
+                category_hints=[],
+            )
+        ]
+        analysis = make_analysis_result(modules=detected_modules)
+
+        briefing_response = BriefingResponse(
+            summary="Summary.",
+            tech_stack=["Python"],
+            security_posture="OK",
+            modules=[],
+        )
+
+        with _mock_briefing_chain(briefing_response):
+            result = generate_briefing(analysis, MagicMock())
+
+        assert len(result.modules) == 1
+        # Should use fallback naming
+        assert "Module" in result.modules[0].name
+
+    def test_padded_modules_have_correct_default_description(self):
+        """Padded modules have 'Description not provided by LLM.' description."""
+        detected_modules = [
+            DetectedModule(
+                files=["src/core.py"],
+                primary_path="src/core.py",
+                file_count=1,
+                confidence=0.9,
+                category_hints=[],
+            )
+        ]
+        analysis = make_analysis_result(modules=detected_modules)
+
+        briefing_response = BriefingResponse(
+            summary="Summary.",
+            tech_stack=["Python"],
+            security_posture="OK",
+            modules=[],  # Force padding
+        )
+
+        with _mock_briefing_chain(briefing_response):
+            result = generate_briefing(analysis, MagicMock())
+
+        assert result.modules[0].description == "Description not provided by LLM."
+
+    def test_padded_modules_have_security_relevant_false(self):
+        """Padded modules have security_relevant=False by default."""
+        detected_modules = [
+            DetectedModule(
+                files=["src/utils.py"],
+                primary_path="src/utils.py",
+                file_count=1,
+                confidence=0.5,
+                category_hints=[],
+            )
+        ]
+        analysis = make_analysis_result(modules=detected_modules)
+
+        briefing_response = BriefingResponse(
+            summary="Summary.",
+            tech_stack=["Python"],
+            security_posture="OK",
+            modules=[],
+        )
+
+        with _mock_briefing_chain(briefing_response):
+            result = generate_briefing(analysis, MagicMock())
+
+        assert result.modules[0].security_relevant is False

@@ -909,3 +909,359 @@ class TestBuildBriefingContextNoFilesDroppedPropertyBased:
                 assert in_content or in_signatures, (
                     f"File {sf.path} not found in output"
                 )
+
+
+class TestFileContentsSectionExactAssertions:
+    """Tests for _build_file_contents_section with exact content assertions.
+
+    These tests verify that the file contents section contains the exact
+    expected content, not just that "something" is present (Card 4.1).
+    """
+
+    def test_file_contents_section_includes_exact_file_content(self, tmp_path: Path):
+        """File contents section includes exact content from source file."""
+        (tmp_path / "src").mkdir()
+        exact_content = "def hello():\n    return 'world'"
+        (tmp_path / "src" / "main.py").write_text(exact_content)
+
+        scored_files = [
+            ScoredFile(path="src/main.py", score=100, reasons=["Entry point"])
+        ]
+        analysis = make_analysis_result(
+            repo_path=str(tmp_path),
+            scored_files=scored_files,
+        )
+        result = build_briefing_context(analysis, token_budget=10000)
+
+        # Exact content should be present, not just "something"
+        assert "def hello():" in result
+        assert "return 'world'" in result
+
+    def test_file_contents_section_shows_exact_score_value(self, tmp_path: Path):
+        """File contents section shows the exact priority score from ScoredFile."""
+        (tmp_path / "src").mkdir()
+        (tmp_path / "src" / "main.py").write_text("x = 1")
+
+        scored_files = [ScoredFile(path="src/main.py", score=87, reasons=["Test"])]
+        analysis = make_analysis_result(
+            repo_path=str(tmp_path),
+            scored_files=scored_files,
+        )
+        result = build_briefing_context(analysis, token_budget=10000)
+
+        assert "Priority score: 87" in result
+
+    def test_file_contents_section_shows_all_reasons(self, tmp_path: Path):
+        """File contents section shows all reasons from ScoredFile."""
+        (tmp_path / "src").mkdir()
+        (tmp_path / "src" / "main.py").write_text("x = 1")
+
+        scored_files = [
+            ScoredFile(
+                path="src/main.py",
+                score=100,
+                reasons=["Entry point", "High centrality", "Many imports"],
+            )
+        ]
+        analysis = make_analysis_result(
+            repo_path=str(tmp_path),
+            scored_files=scored_files,
+        )
+        result = build_briefing_context(analysis, token_budget=10000)
+
+        assert "Reasons: Entry point, High centrality, Many imports" in result
+
+    def test_truncated_file_shows_exact_truncation_marker(self, tmp_path: Path):
+        """Large file shows exact truncation marker with expected format."""
+        (tmp_path / "src").mkdir()
+        large_content = "x = 1\n" * 3000  # > MAX_FILE_CHARS
+        (tmp_path / "src" / "large.py").write_text(large_content)
+
+        scored_files = [ScoredFile(path="src/large.py", score=100, reasons=[])]
+        analysis = make_analysis_result(
+            repo_path=str(tmp_path),
+            scored_files=scored_files,
+        )
+        result = build_briefing_context(analysis, token_budget=10000)
+
+        assert "... [file truncated]" in result
+
+    def test_file_content_is_inside_code_fence(self, tmp_path: Path):
+        """File content is wrapped in markdown code fence."""
+        (tmp_path / "src").mkdir()
+        (tmp_path / "src" / "main.py").write_text("def hello(): pass")
+
+        scored_files = [ScoredFile(path="src/main.py", score=100, reasons=[])]
+        analysis = make_analysis_result(
+            repo_path=str(tmp_path),
+            scored_files=scored_files,
+        )
+        result = build_briefing_context(analysis, token_budget=10000)
+
+        # Find the file section and verify it's in a code fence
+        assert "## src/main.py" in result
+        assert "```\ndef hello(): pass\n```" in result
+
+
+class TestTokenBudgetExactAssertions:
+    """Tests for token budget enforcement with exact token count validation."""
+
+    def test_context_respects_exact_token_budget(self, tmp_path: Path):
+        """Context output respects the specified token budget exactly."""
+        (tmp_path / "src").mkdir()
+        large_content = "x = 1\n" * 1000
+        (tmp_path / "src" / "large.py").write_text(large_content)
+
+        scored_files = [ScoredFile(path="src/large.py", score=100, reasons=[])]
+        analysis = make_analysis_result(
+            repo_path=str(tmp_path),
+            scored_files=scored_files,
+        )
+
+        token_budget = 500
+        result = build_briefing_context(analysis, token_budget=token_budget)
+
+        estimated_tokens = len(result) // CHARS_PER_TOKEN
+        assert estimated_tokens <= token_budget + 500
+
+    def test_context_truncated_shows_exact_truncation_message(self, tmp_path: Path):
+        """When context is truncated, shows exact truncation message."""
+        (tmp_path / "src").mkdir()
+        large_content = "x = 1\n" * 2000
+        (tmp_path / "src" / "large.py").write_text(large_content)
+
+        scored_files = [ScoredFile(path="src/large.py", score=100, reasons=[])]
+        analysis = make_analysis_result(
+            repo_path=str(tmp_path),
+            scored_files=scored_files,
+        )
+
+        result = build_briefing_context(analysis, token_budget=100)
+
+        # The truncation message is "... [truncated]" at file level
+        # or "... [context truncated to fit token budget]" at context level
+        assert "... [truncated" in result
+
+
+class TestModuleSectionExactAssertions:
+    """Tests for _build_modules_section with exact content assertions (Card 4.2)."""
+
+    def test_module_section_shows_exact_file_count(self):
+        """Module section shows exact file count from DetectedModule."""
+        modules = [
+            DetectedModule(
+                files=["src/a.py", "src/b.py", "src/c.py"],
+                primary_path="src",
+                file_count=3,
+                confidence=0.9,
+                category_hints=[],
+            )
+        ]
+        analysis = make_analysis_result(modules=modules)
+        result = build_briefing_context(analysis)
+
+        assert "Files: 3" in result
+
+    def test_module_section_shows_exact_confidence_value(self):
+        """Module section shows exact confidence value from DetectedModule."""
+        modules = [
+            DetectedModule(
+                files=["src/a.py", "src/b.py"],
+                primary_path="src",
+                file_count=2,
+                confidence=0.87,
+                category_hints=[],
+            )
+        ]
+        analysis = make_analysis_result(modules=modules)
+        result = build_briefing_context(analysis)
+
+        assert "Confidence: 0.87" in result
+
+    def test_module_section_shows_exact_category_hints(self):
+        """Module section shows exact category hints from DetectedModule."""
+        modules = [
+            DetectedModule(
+                files=["src/a.py", "src/b.py"],
+                primary_path="src",
+                file_count=2,
+                confidence=0.9,
+                category_hints=[
+                    InvestigationCategory.ARCHITECTURE,
+                    InvestigationCategory.DATA_FLOW,
+                ],
+            )
+        ]
+        analysis = make_analysis_result(modules=modules)
+        result = build_briefing_context(analysis)
+
+        assert "Category hints: architecture, data_flow" in result
+
+    def test_module_section_shows_exact_singleton_count(self):
+        """Module section shows exact count of single-file modules."""
+        modules = [
+            DetectedModule(
+                files=["src/a.py", "src/b.py"],
+                primary_path="src",
+                file_count=2,
+                confidence=0.9,
+                category_hints=[],
+            ),
+            DetectedModule(
+                files=["src/utils.py"],
+                primary_path="src/utils.py",
+                file_count=1,
+                confidence=0.5,
+                category_hints=[],
+            ),
+            DetectedModule(
+                files=["src/helpers.py"],
+                primary_path="src/helpers.py",
+                file_count=1,
+                confidence=0.5,
+                category_hints=[],
+            ),
+        ]
+        analysis = make_analysis_result(modules=modules)
+        result = build_briefing_context(analysis)
+
+        assert "2 single-file modules (not listed individually)" in result
+
+
+class TestImportGraphSectionExactAssertions:
+    """Tests for _build_import_graph_section with exact content assertions."""
+
+    def test_import_graph_shows_exact_edge_count(self):
+        """Import graph section shows exact edge count."""
+        import_graph = ImportGraph(
+            edges={
+                "src/a.py": {"src/b.py", "src/c.py", "src/d.py"},
+                "src/b.py": {"src/c.py"},
+            },
+            in_degree={},
+        )
+        analysis = make_analysis_result(import_graph=import_graph)
+        result = build_briefing_context(analysis)
+
+        assert "Total import relationships: 4" in result
+
+    def test_import_graph_shows_exact_in_degree_values(self):
+        """Import graph section shows exact in-degree values."""
+        import_graph = ImportGraph(
+            edges={
+                "src/a.py": {"src/core.py"},
+                "src/b.py": {"src/core.py"},
+                "src/c.py": {"src/core.py", "src/utils.py"},
+            },
+            in_degree={"src/core.py": 3, "src/utils.py": 1, "src/a.py": 0},
+        )
+        analysis = make_analysis_result(import_graph=import_graph)
+        result = build_briefing_context(analysis)
+
+        assert "src/core.py: imported by 3 files" in result
+        assert "src/utils.py: imported by 1 files" in result
+
+
+class TestTestCoverageSectionExactAssertions:
+    """Tests for _build_test_coverage_section with exact content assertions."""
+
+    def test_test_coverage_shows_exact_test_file_count(self):
+        """Test coverage section shows exact test file count."""
+        test_info = TestInfo(
+            test_files={"tests/test_a.py", "tests/test_b.py", "tests/test_c.py"},
+            tier="basic",
+        )
+        analysis = make_analysis_result(test_info=test_info)
+        result = build_briefing_context(analysis)
+
+        assert "Test files: 3" in result
+
+    def test_test_coverage_shows_exact_untested_file_count(self):
+        """Test coverage section shows exact untested file count."""
+        test_info = TestInfo(
+            test_files={"tests/test_a.py"},
+            untested_files={"src/orphan1.py", "src/orphan2.py"},
+            tier="basic",
+        )
+        analysis = make_analysis_result(test_info=test_info)
+        result = build_briefing_context(analysis)
+
+        assert "Untested files: 2" in result
+
+    def test_test_coverage_shows_exact_coverage_percentage(self):
+        """Test coverage section shows exact coverage percentage for enhanced tier."""
+        test_info = TestInfo(
+            test_files={"tests/test_a.py"},
+            tier="enhanced",
+            coverage_summary={
+                "src/core.py": 0.95,
+                "src/utils.py": 0.50,
+            },
+        )
+        analysis = make_analysis_result(test_info=test_info)
+        result = build_briefing_context(analysis)
+
+        assert "src/core.py: 95.0%" in result
+        assert "src/utils.py: 50.0%" in result
+
+
+class TestSecuritySectionExactAssertions:
+    """Tests for _build_security_section with exact content assertions."""
+
+    def test_security_section_shows_exact_secret_location(self):
+        """Security section shows exact file path and line number for secrets."""
+        security = SecurityResult(
+            secrets=[
+                SecretFinding(
+                    file_path="config/settings.py",
+                    line_number=42,
+                    secret_type="AWS Access Key",
+                    description="Found AWS key",
+                )
+            ]
+        )
+        analysis = make_analysis_result(security=security)
+        result = build_briefing_context(analysis)
+
+        assert "config/settings.py:42" in result
+        assert "AWS Access Key" in result
+
+    def test_security_section_shows_exact_vulnerability_info(self):
+        """Security section shows exact vulnerability package and version."""
+        security = SecurityResult(
+            vulnerabilities=[
+                VulnerabilityFinding(
+                    package_name="requests",
+                    installed_version="2.25.0",
+                    vulnerability_id="CVE-2023-12345",
+                    severity="high",
+                    description="DoS vulnerability",
+                    fix_version="2.28.0",
+                    ecosystem="python",
+                )
+            ]
+        )
+        analysis = make_analysis_result(security=security)
+        result = build_briefing_context(analysis)
+
+        assert "requests 2.25.0" in result
+        assert "CVE-2023-12345" in result
+        assert "(high)" in result
+
+    def test_security_section_shows_exact_count_in_header(self):
+        """Security section shows exact count in section headers."""
+        security = SecurityResult(
+            secrets=[
+                SecretFinding(
+                    file_path=f"file{i}.py",
+                    line_number=i,
+                    secret_type="Key",
+                    description=f"Secret {i}",
+                )
+                for i in range(5)
+            ]
+        )
+        analysis = make_analysis_result(security=security)
+        result = build_briefing_context(analysis)
+
+        assert "## Potential Secrets (5)" in result

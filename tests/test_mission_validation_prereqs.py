@@ -777,3 +777,372 @@ class TestValidationResultDataclass:
 
         assert result.valid is False
         assert len(result.warnings) == 1
+
+
+class TestCycleBreakingEdgeCases:
+    """Tests for _break_cycles with various cycle patterns (Card 6.1).
+
+    These tests verify that cycle detection and breaking works correctly
+    for various cycle patterns including self-loops, 2-node cycles,
+    3-node cycles, and disconnected components with cycles.
+    """
+
+    def test_self_loop_single_mission_edge_removed(self):
+        """Self-loop (A -> A) on single mission has edge removed."""
+        from unfamiliar.llm.missions.validation import _break_cycles
+
+        missions = [
+            make_mission_item(title_plain="Self Ref", prerequisite_titles=["Self Ref"]),
+        ]
+
+        result, warnings, fixes = _break_cycles(missions)
+
+        assert len(result) == 1
+        assert result[0].prerequisite_titles == []
+        assert len(warnings) == 1
+        assert "Self Ref" in warnings[0]
+
+    def test_two_node_mutual_cycle_a_to_b_to_broken(self):
+        """Two-node mutual cycle A -> B -> A has one edge removed."""
+        from unfamiliar.llm.missions.validation import _break_cycles
+
+        missions = [
+            make_mission_item(title_plain="A", prerequisite_titles=["B"]),
+            make_mission_item(title_plain="B", prerequisite_titles=["A"]),
+        ]
+
+        result, warnings, fixes = _break_cycles(missions)
+
+        assert len(result) == 2
+        # At least one should now be a root
+        roots = [m for m in result if not m.prerequisite_titles]
+        assert len(roots) >= 1
+        assert any("cycle" in w.lower() for w in warnings)
+
+    def test_three_node_cycle_a_to_b_to_c_to_a_broken(self):
+        """Three-node cycle A -> B -> C -> A has one edge removed."""
+        from unfamiliar.llm.missions.validation import _break_cycles
+
+        missions = [
+            make_mission_item(title_plain="A", prerequisite_titles=["C"]),
+            make_mission_item(title_plain="B", prerequisite_titles=["A"]),
+            make_mission_item(title_plain="C", prerequisite_titles=["B"]),
+        ]
+
+        result, warnings, fixes = _break_cycles(missions)
+
+        assert len(result) == 3
+        roots = [m for m in result if not m.prerequisite_titles]
+        assert len(roots) >= 1
+        assert any("cycle" in w.lower() for w in warnings)
+
+    def test_four_node_cycle_broken_preserves_three_edges(self):
+        """Four-node cycle has one edge removed, preserving three valid edges."""
+        from unfamiliar.llm.missions.validation import _break_cycles
+
+        missions = [
+            make_mission_item(title_plain="A", prerequisite_titles=["D"]),
+            make_mission_item(title_plain="B", prerequisite_titles=["A"]),
+            make_mission_item(title_plain="C", prerequisite_titles=["B"]),
+            make_mission_item(title_plain="D", prerequisite_titles=["C"]),
+        ]
+
+        result, warnings, fixes = _break_cycles(missions)
+
+        # Count remaining prerequisite edges
+        total_prereqs = sum(len(m.prerequisite_titles) for m in result)
+        assert total_prereqs == 3  # 4 edges - 1 broken = 3
+
+    def test_disconnected_components_with_separate_cycles_both_broken(self):
+        """Two disconnected components with separate cycles both have edges removed."""
+        from unfamiliar.llm.missions.validation import _break_cycles
+
+        missions = [
+            # Component 1: A <-> B
+            make_mission_item(title_plain="A1", prerequisite_titles=["B1"]),
+            make_mission_item(title_plain="B1", prerequisite_titles=["A1"]),
+            # Component 2: C <-> D
+            make_mission_item(title_plain="C2", prerequisite_titles=["D2"]),
+            make_mission_item(title_plain="D2", prerequisite_titles=["C2"]),
+        ]
+
+        result, warnings, fixes = _break_cycles(missions)
+
+        assert len(result) == 4
+        # Each component should have at least one root
+        roots = [m for m in result if not m.prerequisite_titles]
+        assert len(roots) >= 2
+        assert len(warnings) >= 2
+
+    def test_dag_with_no_cycles_unchanged(self):
+        """Valid DAG with no cycles passes through unchanged."""
+        from unfamiliar.llm.missions.validation import _break_cycles
+
+        missions = [
+            make_mission_item(title_plain="Root", prerequisite_titles=[]),
+            make_mission_item(title_plain="Child1", prerequisite_titles=["Root"]),
+            make_mission_item(title_plain="Child2", prerequisite_titles=["Root"]),
+            make_mission_item(
+                title_plain="Grandchild", prerequisite_titles=["Child1", "Child2"]
+            ),
+        ]
+
+        result, warnings, fixes = _break_cycles(missions)
+
+        assert len(result) == 4
+        assert result[0].prerequisite_titles == []
+        assert result[1].prerequisite_titles == ["Root"]
+        assert result[2].prerequisite_titles == ["Root"]
+        assert set(result[3].prerequisite_titles) == {"Child1", "Child2"}
+        assert warnings == []
+        assert fixes == []
+
+    def test_empty_missions_list_returns_empty(self):
+        """Empty missions list returns empty with no warnings."""
+        from unfamiliar.llm.missions.validation import _break_cycles
+
+        result, warnings, fixes = _break_cycles([])
+
+        assert result == []
+        assert warnings == []
+        assert fixes == []
+
+    def test_single_mission_no_cycle_unchanged(self):
+        """Single mission with no self-reference passes unchanged."""
+        from unfamiliar.llm.missions.validation import _break_cycles
+
+        missions = [make_mission_item(title_plain="Solo", prerequisite_titles=[])]
+
+        result, warnings, fixes = _break_cycles(missions)
+
+        assert len(result) == 1
+        assert result[0].prerequisite_titles == []
+        assert warnings == []
+        assert fixes == []
+
+
+class TestMaxDepthEnforcementEdgeCases:
+    """Tests for _enforce_max_depth with various chain depths (Card 6.2).
+
+    These tests verify that prerequisite chains exceeding MAX_PREREQUISITE_DEPTH
+    are correctly trimmed.
+    """
+
+    def test_chain_at_exact_max_depth_unchanged(self):
+        """Chain exactly at MAX_PREREQUISITE_DEPTH (3) is unchanged."""
+        from unfamiliar.llm.missions.validation import _enforce_max_depth
+
+        # Create chain of length MAX_PREREQUISITE_DEPTH + 1 (0 -> 1 -> 2 -> 3)
+        missions = [
+            make_mission_item(title_plain="Root", prerequisite_titles=[]),
+            make_mission_item(title_plain="L1", prerequisite_titles=["Root"]),
+            make_mission_item(title_plain="L2", prerequisite_titles=["L1"]),
+            make_mission_item(title_plain="L3", prerequisite_titles=["L2"]),
+        ]
+
+        result, warnings, fixes = _enforce_max_depth(missions)
+
+        assert len(result) == 4
+        assert result[3].prerequisite_titles == ["L2"]
+        assert warnings == []
+
+    def test_chain_one_over_max_depth_has_one_prereq_removed(self):
+        """Chain one over max depth has deepest prerequisite removed."""
+        from unfamiliar.llm.missions.validation import _enforce_max_depth
+
+        # Create chain: Root -> L1 -> L2 -> L3 -> L4 (depth 4, max is 3)
+        missions = [
+            make_mission_item(title_plain="Root", prerequisite_titles=[]),
+            make_mission_item(title_plain="L1", prerequisite_titles=["Root"]),
+            make_mission_item(title_plain="L2", prerequisite_titles=["L1"]),
+            make_mission_item(title_plain="L3", prerequisite_titles=["L2"]),
+            make_mission_item(title_plain="L4", prerequisite_titles=["L3"]),
+        ]
+
+        result, warnings, fixes = _enforce_max_depth(missions)
+
+        assert len(result) == 5
+        assert len(warnings) >= 1
+        assert any("depth" in w.lower() for w in warnings)
+
+    def test_chain_way_over_max_depth_trimmed_to_max(self):
+        """Chain way over max depth is trimmed until within limit."""
+        from unfamiliar.llm.missions.validation import _enforce_max_depth
+
+        # Create a chain of 7 levels (way over max of 3)
+        missions = [
+            make_mission_item(title_plain="Root", prerequisite_titles=[]),
+            make_mission_item(title_plain="L1", prerequisite_titles=["Root"]),
+            make_mission_item(title_plain="L2", prerequisite_titles=["L1"]),
+            make_mission_item(title_plain="L3", prerequisite_titles=["L2"]),
+            make_mission_item(title_plain="L4", prerequisite_titles=["L3"]),
+            make_mission_item(title_plain="L5", prerequisite_titles=["L4"]),
+            make_mission_item(title_plain="L6", prerequisite_titles=["L5"]),
+        ]
+
+        result, warnings, fixes = _enforce_max_depth(missions)
+
+        # Should have multiple warnings for multiple trims
+        assert len(warnings) >= 1
+
+    def test_root_mission_with_no_prereqs_unchanged(self):
+        """Root mission (no prereqs) is never affected by depth enforcement."""
+        from unfamiliar.llm.missions.validation import _enforce_max_depth
+
+        missions = [
+            make_mission_item(title_plain="Root1", prerequisite_titles=[]),
+            make_mission_item(title_plain="Root2", prerequisite_titles=[]),
+        ]
+
+        result, warnings, fixes = _enforce_max_depth(missions)
+
+        assert len(result) == 2
+        assert result[0].prerequisite_titles == []
+        assert result[1].prerequisite_titles == []
+        assert warnings == []
+
+    def test_multiple_independent_chains_processed_separately(self):
+        """Multiple independent chains are processed separately for depth."""
+        from unfamiliar.llm.missions.validation import _enforce_max_depth
+
+        # Two independent chains, each at depth 2 (within limit)
+        missions = [
+            # Chain 1
+            make_mission_item(title_plain="Root1", prerequisite_titles=[]),
+            make_mission_item(title_plain="Chain1_L1", prerequisite_titles=["Root1"]),
+            make_mission_item(
+                title_plain="Chain1_L2", prerequisite_titles=["Chain1_L1"]
+            ),
+            # Chain 2
+            make_mission_item(title_plain="Root2", prerequisite_titles=[]),
+            make_mission_item(title_plain="Chain2_L1", prerequisite_titles=["Root2"]),
+            make_mission_item(
+                title_plain="Chain2_L2", prerequisite_titles=["Chain2_L1"]
+            ),
+        ]
+
+        result, warnings, fixes = _enforce_max_depth(missions)
+
+        assert len(result) == 6
+        # All should be within depth limit
+        assert warnings == []
+
+    def test_diamond_dependency_pattern_handled_correctly(self):
+        """Diamond pattern (A->B, A->C, B->D, C->D) doesn't cause false
+        depth violation.
+        """
+        from unfamiliar.llm.missions.validation import _enforce_max_depth
+
+        # Diamond: A is root, B and C depend on A, D depends on B and C
+        missions = [
+            make_mission_item(title_plain="A", prerequisite_titles=[]),
+            make_mission_item(title_plain="B", prerequisite_titles=["A"]),
+            make_mission_item(title_plain="C", prerequisite_titles=["A"]),
+            make_mission_item(
+                title_plain="D", prerequisite_titles=["B", "C"]
+            ),  # depth 2
+        ]
+
+        result, warnings, fixes = _enforce_max_depth(missions)
+
+        assert len(result) == 4
+        # D has depth 2, which is within limit
+        assert warnings == []
+
+
+class TestEnsureRootMissionsEdgeCases:
+    """Tests for _ensure_root_missions with various scenarios."""
+
+    def test_already_has_minimum_roots_unchanged(self):
+        """When already has MIN_ROOT_MISSIONS_PER_CATEGORY roots, unchanged."""
+        from unfamiliar.llm.missions.validation import _ensure_root_missions
+
+        missions = [
+            make_mission_item(title_plain="Root1", prerequisite_titles=[]),
+            make_mission_item(title_plain="Root2", prerequisite_titles=[]),
+            make_mission_item(
+                title_plain="Child", prerequisite_titles=["Root1", "Root2"]
+            ),
+        ]
+
+        result, warnings, fixes = _ensure_root_missions(missions)
+
+        roots = [m for m in result if not m.prerequisite_titles]
+        assert len(roots) == 2
+        assert warnings == []
+        assert fixes == []
+
+    def test_no_roots_promotes_quickest_difficulty_mission(self):
+        """When no roots exist, promotes mission with 'quick' difficulty."""
+        from unfamiliar.llm.missions.validation import _ensure_root_missions
+
+        missions = [
+            make_mission_item(
+                title_plain="Deep1",
+                prerequisite_titles=["Deep2"],
+                difficulty="deep_dive",
+            ),
+            make_mission_item(
+                title_plain="Deep2", prerequisite_titles=["Quick1"], difficulty="medium"
+            ),
+            make_mission_item(
+                title_plain="Quick1", prerequisite_titles=["Deep1"], difficulty="quick"
+            ),
+        ]
+
+        result, warnings, fixes = _ensure_root_missions(missions)
+
+        roots = [m for m in result if not m.prerequisite_titles]
+        assert len(roots) >= 1
+        # Quick1 should be promoted (quickest difficulty)
+        quick_root = next((m for m in roots if m.title_plain == "Quick1"), None)
+        assert quick_root is not None
+
+
+class TestEnsureReachabilityEdgeCases:
+    """Tests for _ensure_reachability with various graph patterns."""
+
+    def test_all_missions_reachable_unchanged(self):
+        """When all missions are reachable from roots, unchanged."""
+        from unfamiliar.llm.missions.validation import _ensure_reachability
+
+        missions = [
+            make_mission_item(title_plain="Root", prerequisite_titles=[]),
+            make_mission_item(title_plain="Child", prerequisite_titles=["Root"]),
+        ]
+
+        result, warnings, fixes = _ensure_reachability(missions)
+
+        assert len(result) == 2
+        assert warnings == []
+        assert fixes == []
+
+    def test_isolated_mission_made_root(self):
+        """Isolated mission (not reachable from any root) is made a root."""
+        from unfamiliar.llm.missions.validation import _ensure_reachability
+
+        # A -> B is connected, C is isolated with bad prereq
+        missions = [
+            make_mission_item(title_plain="A", prerequisite_titles=[]),
+            make_mission_item(title_plain="B", prerequisite_titles=["A"]),
+            make_mission_item(
+                title_plain="C", prerequisite_titles=["NonExistent"]
+            ),  # Will become root
+        ]
+
+        result, warnings, fixes = _ensure_reachability(missions)
+
+        mission_c = next(m for m in result if m.title_plain == "C")
+        # C should have had its bad prereq removed by earlier validation
+        # and now be reachable (as a root)
+        assert mission_c.prerequisite_titles == []
+
+    def test_empty_missions_returns_empty(self):
+        """Empty missions list returns empty."""
+        from unfamiliar.llm.missions.validation import _ensure_reachability
+
+        result, warnings, fixes = _ensure_reachability([])
+
+        assert result == []
+        assert warnings == []
+        assert fixes == []

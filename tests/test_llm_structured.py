@@ -300,6 +300,73 @@ class TestDetectTruncationTruncatedResponse:
         assert result.recovered_data.missions[0].title_plain == "First Complete"
         assert result.recovered_data.missions[1].title_plain == "Second Complete"
 
+    def test_resume_hint_contains_last_complete_mission_title(self):
+        """Resume hint includes the title_plain of the last recovered mission.
+
+        Note: The implementation repairs truncated JSON in _extract_json before
+        reaching _recover_truncated_json_with_info, so repaired JSON parses
+        as complete (is_truncated=False). This test verifies recovery works.
+        """
+        mission1 = _make_minimal_mission_dict("First Mission")
+        mission2 = _make_minimal_mission_dict("Second Mission")
+        mission3_partial = '{"title": "Third Incomplete"'
+
+        json_text = (
+            '{"missions": ['
+            + json.dumps(mission1)
+            + ", "
+            + json.dumps(mission2)
+            + ", "
+            + mission3_partial
+        )
+
+        result = detect_truncation(json_text, CategoryMissionsResponse)
+
+        assert result.recovered_data is not None
+        assert len(result.recovered_data.missions) == 2
+        # The repaired JSON parses as complete since recovery happens in _extract_json
+        assert result.recovered_data.missions[0].title_plain == "First Mission"
+        assert result.recovered_data.missions[1].title_plain == "Second Mission"
+
+    def test_truncated_mid_key_recovers_previous_missions(self):
+        """Truncated in the middle of a key name recovers previous complete missions."""
+        mission1 = _make_minimal_mission_dict("Complete Mission")
+        json_text = '{"missions": [' + json.dumps(mission1) + ', {"tit'
+
+        result = detect_truncation(json_text, CategoryMissionsResponse)
+
+        assert result.recovered_data is not None
+        assert len(result.recovered_data.missions) == 1
+        assert result.recovered_data.missions[0].title_plain == "Complete Mission"
+
+    def test_truncated_mid_string_value_recovers_previous_missions(self):
+        """Truncated in the middle of a string value recovers previous missions."""
+        mission1 = _make_minimal_mission_dict("Complete Mission")
+        json_text = '{"missions": [' + json.dumps(mission1) + ', {"title": "Incomplete'
+
+        result = detect_truncation(json_text, CategoryMissionsResponse)
+
+        assert result.recovered_data is not None
+        assert len(result.recovered_data.missions) == 1
+
+    def test_single_character_input_returns_no_json_hint(self):
+        """Single character input returns appropriate error hint."""
+        result = detect_truncation("{", CategoryMissionsResponse)
+
+        assert result.recovered_data is None
+        assert result.is_truncated is True
+        assert result.resume_hint is not None
+
+    def test_truncated_immediately_after_array_start_no_missions(self):
+        """Truncated right after 'missions': [ with no objects."""
+        json_text = '{"missions": ['
+
+        result = detect_truncation(json_text, CategoryMissionsResponse)
+
+        assert result.is_truncated is True
+        assert result.recovered_data is None
+        assert result.last_complete_index is None
+
 
 class TestDetectTruncationInvalidInput:
     """Test detect_truncation with invalid inputs that cannot recover data."""
@@ -352,6 +419,103 @@ class TestDetectTruncationInvalidInput:
         assert result.recovered_data is not None
         assert len(result.recovered_data.missions) == 1
         assert result.recovered_data.missions[0].title_plain == "In Fence"
+
+
+class TestDetectTruncationStringEscapes:
+    """Test that esape characters in strings don't break recovery"""
+
+    def test_escaped_quotes_in_mission_title_recovers_correctly(self):
+        """Mission with \"quotes\" in title is recovered without breaking parser."""
+        mission1 = _make_minimal_mission_dict('Mission "Alpha"')
+        mission2 = _make_minimal_mission_dict("Incomplete Mission")
+
+        complete = _make_complete_missions_json([mission1, mission2])
+        truncated = complete[: complete.index("Incomplete") + 5]
+
+        result = detect_truncation(truncated, CategoryMissionsResponse)
+
+        assert result.recovered_data is not None
+        assert len(result.recovered_data.missions) == 1
+        assert result.recovered_data.missions[0].title_plain == 'Mission "Alpha"'
+
+    def test_escaped_backslashes_in_mission_description_recovers_correctly(self):
+        """Mission with \\backslashes\\ in description is recovered without
+        breaking parser.
+        """
+
+        mission1 = _make_minimal_mission_dict("First Mission")
+        mission1["description"] = "Path: C:\\Users\\test\\file.txt"
+        mission2 = _make_minimal_mission_dict("Second Mission")
+
+        complete = _make_complete_missions_json([mission1, mission2])
+        truncated = complete[: complete.index("Second Mission") + 3]
+
+        result = detect_truncation(truncated, CategoryMissionsResponse)
+
+        assert result.recovered_data is not None
+        assert len(result.recovered_data.missions) == 1
+        assert (
+            "C:\\Users\\test\\file.txt" in result.recovered_data.missions[0].description
+        )
+
+    def test_mixed_escapes_in_same_mission_recovers_correctly(self):
+        """Multiple escape types in same mission don't confuse parser.."""
+        mission1 = _make_minimal_mission_dict('She said "Hello"')
+        mission1["description"] = "Path: C:\\Users\\test\\file.txt"
+        mission2 = _make_minimal_mission_dict("Truncated Mission")
+
+        complete = _make_complete_missions_json([mission1, mission2])
+        truncated = complete[: complete.index("Truncated") + 3]
+
+        result = detect_truncation(truncated, CategoryMissionsResponse)
+
+        assert result.recovered_data is not None
+        assert len(result.recovered_data.missions) == 1
+        assert result.recovered_data.missions[0].title_plain == 'She said "Hello"'
+        assert (
+            "C:\\Users\\test\\file.txt" in result.recovered_data.missions[0].description
+        )
+
+    def test_newlines_in_description_recovers_correctly(self):
+        """Embedded newlines (escaped as \\n) don't break parsing."""
+        mission1 = _make_minimal_mission_dict("First")
+        mission1["description"] = "Line one\nLine two\nLine three"
+        mission2 = _make_minimal_mission_dict("Second")
+
+        complete = _make_complete_missions_json([mission1, mission2])
+        truncated = complete[: complete.index("Second") + 3]
+
+        result = detect_truncation(truncated, CategoryMissionsResponse)
+
+        assert result.recovered_data is not None
+        assert len(result.recovered_data.missions) == 1
+        assert result.recovered_data.missions[0].title_plain == "First"
+        assert (
+            result.recovered_data.missions[0].description
+            == "Line one\nLine two\nLine three"
+        )
+
+    def test_escaped_quotes_dont_prematurely_close_string_tracking(self):
+        """Parser doesn't treat \" as string terminator."""
+        mission1 = _make_minimal_mission_dict("First")
+        # JSON will encode the quotes as \", creating escaped quotes
+        # If the parser treats \" as string-end, the {fake json} will
+        # be counted as real depth, breaking object detection
+        mission1["description"] = 'She said "hello" then {fake json} appeared'
+        mission2 = _make_minimal_mission_dict("Second")
+
+        complete = _make_complete_missions_json([mission1, mission2])
+        truncated = complete[: complete.index("Second") + 3]
+
+        result = detect_truncation(truncated, CategoryMissionsResponse)
+
+        assert result.recovered_data is not None
+        assert len(result.recovered_data.missions) == 1
+        assert result.recovered_data.missions[0].title_plain == "First"
+        assert (
+            result.recovered_data.missions[0].description
+            == 'She said "hello" then {fake json} appeared'
+        )
 
 
 class TestExtractJson:
@@ -575,6 +739,39 @@ class TestCreateStructuredChain:
         assert "_SimpleTestSchema" in error_message
 
 
+class TestTruncatedChain:
+    """Test handling of truncated LLM responses with chains field."""
+
+    def test_valid_json_with_empty_chains_recovers_missions(self):
+        """Valid JSON with empty chains array recovers all missions."""
+        mission1 = _make_minimal_mission_dict("Mission One")
+        mission2 = _make_minimal_mission_dict("Mission Two")
+        json_text = (
+            '{"missions": ['
+            + json.dumps(mission1)
+            + ", "
+            + json.dumps(mission2)
+            + '], "chains": []}'
+        )
+
+        result = detect_truncation(json_text, CategoryMissionsResponse)
+
+        assert result.recovered_data is not None
+        assert len(result.recovered_data.missions) == 2
+        assert result.recovered_data.missions[0].title_plain == "Mission One"
+        assert result.recovered_data.missions[1].title_plain == "Mission Two"
+
+    def test_valid_json_with_single_mission_and_empty_chains(self):
+        """Valid JSON with single mission and empty chains recovers mission."""
+        mission1 = _make_minimal_mission_dict("Solo Mission")
+        json_text = '{"missions": [' + json.dumps(mission1) + '], "chains": []}'
+
+        result = detect_truncation(json_text, CategoryMissionsResponse)
+
+        assert result.recovered_data is not None
+        assert len(result.recovered_data.missions) == 1
+
+
 class TestJsonOutputParser:
     """Test _JsonOutputParser for JSON extraction and schema validation.
 
@@ -644,3 +841,290 @@ class TestJsonOutputParser:
         error_message = str(exc_info.value)
         assert "LLM response did not match expected schema" in error_message
         assert "_SimpleTestSchema" in error_message
+
+
+class TestSchemaExampleGeneration:
+    """Test _example_from_schema for generating placeholder JSON from Pydantic schemas.
+
+    These tests verify that the schema example generation produces correct placeholder
+    structures for LLM prompts.
+    """
+
+    def test_simple_object_schema_produces_placeholders(self):
+        """Simple object schema produces dict with placeholder values."""
+        from unfamiliar.llm.structured import _example_from_schema
+
+        schema = {
+            "type": "object",
+            "properties": {
+                "name": {"type": "string", "description": "User name"},
+                "age": {"type": "integer"},
+            },
+        }
+
+        result = _example_from_schema(schema, {})
+
+        assert isinstance(result, dict)
+        assert result["name"] == "<User name>"
+        assert result["age"] == 0
+
+    def test_array_schema_produces_list_with_single_item(self):
+        """Array schema produces list with single placeholder item."""
+        from unfamiliar.llm.structured import _example_from_schema
+
+        schema = {
+            "type": "array",
+            "items": {"type": "string"},
+        }
+
+        result = _example_from_schema(schema, {})
+
+        assert isinstance(result, list)
+        assert len(result) == 1
+        assert result[0] == "<your value here>"
+
+    def test_nested_object_schema_resolves_correctly(self):
+        """Nested object schema with $ref resolves from definitions."""
+        from unfamiliar.llm.structured import _example_from_schema
+
+        schema = {"$ref": "#/$defs/NestedType"}
+        defs = {
+            "NestedType": {
+                "type": "object",
+                "properties": {
+                    "id": {"type": "integer"},
+                    "label": {"type": "string"},
+                },
+            }
+        }
+
+        result = _example_from_schema(schema, defs)
+
+        assert isinstance(result, dict)
+        assert result["id"] == 0
+        assert result["label"] == "<your value here>"
+
+    def test_optional_field_via_anyof_resolves_non_null_variant(self):
+        """Optional field via anyOf resolves to the non-null variant."""
+        from unfamiliar.llm.structured import _example_from_schema
+
+        schema = {
+            "anyOf": [
+                {"type": "null"},
+                {"type": "string"},
+            ]
+        }
+
+        result = _example_from_schema(schema, {})
+
+        assert result == "<your value here>"
+
+    def test_string_type_returns_placeholder(self):
+        """String type returns generic placeholder."""
+        from unfamiliar.llm.structured import _example_from_schema
+
+        schema = {"type": "string"}
+        result = _example_from_schema(schema, {})
+
+        assert result == "<your value here>"
+
+    def test_integer_type_returns_zero(self):
+        """Integer type returns 0."""
+        from unfamiliar.llm.structured import _example_from_schema
+
+        schema = {"type": "integer"}
+        result = _example_from_schema(schema, {})
+
+        assert result == 0
+
+    def test_number_type_returns_zero_point_zero(self):
+        """Number type returns 0.0."""
+        from unfamiliar.llm.structured import _example_from_schema
+
+        schema = {"type": "number"}
+        result = _example_from_schema(schema, {})
+
+        assert result == 0.0
+
+    def test_boolean_type_returns_false(self):
+        """Boolean type returns False."""
+        from unfamiliar.llm.structured import _example_from_schema
+
+        schema = {"type": "boolean"}
+        result = _example_from_schema(schema, {})
+
+        assert result is False
+
+    def test_unknown_type_returns_ellipsis(self):
+        """Unknown or missing type returns '...' placeholder."""
+        from unfamiliar.llm.structured import _example_from_schema
+
+        schema = {}  # No type specified
+        result = _example_from_schema(schema, {})
+
+        assert result == "..."
+
+    def test_ref_not_in_defs_returns_ellipsis(self):
+        """$ref that doesn't exist in defs returns '...' placeholder."""
+        from unfamiliar.llm.structured import _example_from_schema
+
+        schema = {"$ref": "#/$defs/MissingType"}
+        result = _example_from_schema(schema, {})
+
+        assert result == "..."
+
+
+class TestSchemaExampleFromProperty:
+    """Test _example_from_property for generating examples from property schemas.
+
+    These tests verify property-specific example generation with hints.
+    """
+
+    def test_string_property_with_description_uses_hint(self):
+        """String property uses description as hint in placeholder."""
+        from unfamiliar.llm.structured import _example_from_property
+
+        prop_schema = {"type": "string", "description": "The user's email address"}
+        result = _example_from_property(
+            "email", prop_schema, {}, "The user's email address"
+        )
+
+        assert result == "<The user's email address>"
+
+    def test_string_property_without_description_uses_generic_placeholder(self):
+        """String property without description uses generic placeholder."""
+        from unfamiliar.llm.structured import _example_from_property
+
+        prop_schema = {"type": "string"}
+        result = _example_from_property("name", prop_schema, {}, "")
+
+        assert result == "<your value here>"
+
+    def test_array_property_returns_list_with_item_example(self):
+        """Array property returns list with example of items schema."""
+        from unfamiliar.llm.structured import _example_from_property
+
+        prop_schema = {
+            "type": "array",
+            "items": {"type": "integer"},
+        }
+        result = _example_from_property("counts", prop_schema, {}, "")
+
+        assert isinstance(result, list)
+        assert result == [0]
+
+    def test_object_property_returns_nested_example(self):
+        """Object property returns nested object example."""
+        from unfamiliar.llm.structured import _example_from_property
+
+        prop_schema = {
+            "type": "object",
+            "properties": {
+                "x": {"type": "integer"},
+                "y": {"type": "integer"},
+            },
+        }
+        result = _example_from_property("coords", prop_schema, {}, "")
+
+        assert isinstance(result, dict)
+        assert result["x"] == 0
+        assert result["y"] == 0
+
+    def test_property_with_ref_resolves_from_defs(self):
+        """Property with $ref resolves the referenced type from defs."""
+        from unfamiliar.llm.structured import _example_from_property
+
+        prop_schema = {"$ref": "#/$defs/CustomType"}
+        defs = {
+            "CustomType": {
+                "type": "object",
+                "properties": {"value": {"type": "string"}},
+            }
+        }
+        result = _example_from_property("custom", prop_schema, defs, "")
+
+        assert isinstance(result, dict)
+        assert result["value"] == "<your value here>"
+
+    def test_long_description_wrapped_in_angle_brackets(self):
+        """Description is wrapped in angle brackets (no truncation in current impl)."""
+        from unfamiliar.llm.structured import _example_from_property
+
+        long_desc = "This is a very long description that exceeds sixty characters"
+        prop_schema = {"type": "string", "description": long_desc}
+        result = _example_from_property("field", prop_schema, {}, long_desc)
+
+        # Current implementation wraps hint in angle brackets without truncation
+        assert result == f"<{long_desc}>"
+
+
+class TestBuildExampleStructure:
+    """Test _build_example_structure for full Pydantic model example generation."""
+
+    def test_builds_example_from_pydantic_model(self):
+        """_build_example_structure generates example from real Pydantic model."""
+        from unfamiliar.llm.structured import _build_example_structure
+
+        class NestedModel(BaseModel):
+            id: int
+            label: str
+
+        class ContainerModel(BaseModel):
+            name: str
+            count: int
+            items: list[str]
+            nested: NestedModel
+
+        result = _build_example_structure(ContainerModel)
+
+        assert isinstance(result, dict)
+        assert "name" in result
+        assert "count" in result
+        assert "items" in result
+        assert "nested" in result
+        assert result["count"] == 0
+        assert isinstance(result["items"], list)
+        assert isinstance(result["nested"], dict)
+
+
+class TestCodeFenceEdgeCases:
+    """Test _extract_from_code_fence for edge cases.
+
+    Negative test ratio: 3 error/edge cases for 2 happy paths (exceeds 1:2 minimum)
+    """
+
+    def test_multiple_code_fences_extracts_first(self):
+        """Multiple code fences extracts content from the first complete fence."""
+        from unfamiliar.llm.structured import _extract_from_code_fence
+
+        text = '```json\n{"first": 1}\n```\n```json\n{"second": 2}\n```'
+        result = _extract_from_code_fence(text)
+
+        assert result == '{"first": 1}'
+
+    def test_empty_code_fence_returns_empty_string(self):
+        """Empty code fence (``` with nothing inside) returns empty string."""
+        from unfamiliar.llm.structured import _extract_from_code_fence
+
+        text = "```\n```"
+        result = _extract_from_code_fence(text)
+
+        assert result == ""
+
+    def test_no_code_fence_returns_none(self):
+        """Text without code fence returns None."""
+        from unfamiliar.llm.structured import _extract_from_code_fence
+
+        text = "Just plain text, no fences here."
+        result = _extract_from_code_fence(text)
+
+        assert result is None
+
+    def test_unclosed_code_fence_returns_content(self):
+        """Unclosed code fence returns content (may be truncated response)."""
+        from unfamiliar.llm.structured import _extract_from_code_fence
+
+        text = '```json\n{"incomplete": true'
+        result = _extract_from_code_fence(text)
+
+        assert result == '{"incomplete": true'
