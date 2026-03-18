@@ -107,10 +107,8 @@ def investigate(
             fg=typer.colors.CYAN,
         )
 
-    typer.secho(
-        "\nTUI coming in Phase 14 — use 'unfamiliar campaigns' to view progress",
-        fg=typer.colors.CYAN,
-    )
+    typer.secho("\nLaunching investigation terminal...", fg=typer.colors.CYAN)
+    _launch_tui(campaign_dir, campaign.id)
 
 
 @app.command()
@@ -222,9 +220,10 @@ def resume() -> None:
     )
 
     typer.secho(
-        "\nTUI coming in Phase 14 — use 'unfamiliar campaigns' to view all",
-        fg=typer.colors.YELLOW,
+        "\nLaunching investigation terminal...",
+        fg=typer.colors.CYAN,
     )
+    _launch_tui(campaign_dir, campaign.id)
 
 
 @app.command()
@@ -298,3 +297,15 @@ def _validate_git_repo(path: Path) -> None:
             err=True,
         )
         raise typer.Exit(1)
+
+
+def _launch_tui(campaign_dir: Path, campaign_id: int) -> None:
+    """Launch the TUI application.
+
+    Args:
+        campaign_dir: Path to the campaign directory.
+        campaign_id: ID of the campaign to load.
+    """
+    from unfamiliar.tui import run_tui
+
+    run_tui(campaign_dir, campaign_id)

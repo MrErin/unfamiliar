@@ -69,6 +69,7 @@ class TestValidateGitRepo:
             patch(
                 "unfamiliar.cli.get_campaign_progress",
             ) as mock_progress,
+            patch("unfamiliar.cli._launch_tui"),
         ):
             # Mock progress to return something sensible
             from unfamiliar.campaign.types import CampaignProgress
@@ -138,7 +139,10 @@ class TestCommandRouting:
 
     def test_resume_command_exists(self):
         """resume command is registered."""
-        with patch("unfamiliar.cli.load_config"):
+        with (
+            patch("unfamiliar.cli.load_config"),
+            patch("unfamiliar.cli.resume_campaign", return_value=None),
+        ):
             result = runner.invoke(app, ["resume"])
 
         assert result.exit_code == 0

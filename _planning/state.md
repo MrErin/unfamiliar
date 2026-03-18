@@ -1,14 +1,74 @@
 # Project State
 
 ## Current Phase
-Phase: 15
-Status: ua-testing
+Phase: 16
+Status: complete
 Last Updated: 2026-03-18
 
 ## Requirements Location
 `_planning/requirements.md`
 
 ## Session Log
+### 2026-03-18 (UA Confirmation — Phase 16)
+- UA Testing: Complete
+- Issues found and fixed during testing:
+  1. CSS variable resolution — removed DEFAULT_CSS from widgets (variables only in noir.tcss)
+  2. Widget lifecycle timing — parent on_mount fires before children exist, fixed with call_after_refresh()
+  3. Rich style string syntax — changed `color('#hex')` to `#hex` in style strings
+  4. Widget method naming — renamed `_render()` to `_update_children()` (collision with Textual internal)
+- Interface contract updates documented in ua_testing.md for future reference
+- Tests: 903 passing
+- Status: Phase complete. All good.
+
+### 2026-03-18 (Review Session — Phase 16)
+- Reviewed: All 11 tasks completed correctly
+- Verified: Test fixture script seeds realistic campaign data
+- Verified: Theme system with Film Noir theme (10 aliases, 17 vocabulary terms, 325-line TCSS)
+- Verified: View data models (10 frozen dataclasses, no DB/Textual deps)
+- Verified: Query layer (7 functions bridging DB to view data)
+- Verified: Custom widgets (InvestigationHeader, CommandReference, ContentArea, CommandInput)
+- Verified: Command router (10 commands, multi-word alias support)
+- Verified: Main app (layout composition, 10 command handlers, key bindings)
+- Verified: CLI integration (_launch_tui helper, investigate/resume now launch TUI)
+- Tests: 903 passing
+- Created: phase_summary.md, ua_testing.md
+- Status: Ready for UA testing
+- Next: User tests TUI with seeded campaign, then `/plan:review` to close phase
+
+### 2026-03-18 (Build Session — Phase 16)
+- Completed: Phase 16 build — TUI Layout, Widgets, and Command Routing (11 tasks)
+- Created: Test fixture script (`_planning/fixtures/seed_test_campaign.py`)
+- Created: Theme system with Film Noir theme
+  - `tui/themes/__init__.py`: ThemeConfig dataclass, get_theme, register_theme
+  - `tui/themes/film_noir/theme.py`: FILM_NOIR_THEME constant with aliases and vocabulary
+  - `tui/themes/film_noir/noir.tcss`: Film Noir TCSS stylesheet
+- Created: View data models (`tui/views.py`)
+  - HeaderData, CommandInfo, FileRefData, MissionSummary, MissionDetail
+  - CategoryProgressData, ChainSummary, StatusData, BriefingData, CompletionData
+- Created: Data query layer (`tui/queries.py`)
+  - load_header_data, load_status_data, load_available_missions
+  - load_mission_detail, load_briefing_data, load_chain_summaries
+- Created: Custom widgets
+  - `tui/widgets/header.py`: InvestigationHeader
+  - `tui/widgets/command_ref.py`: CommandReference
+  - `tui/widgets/content.py`: ContentArea with show_* methods
+  - `tui/widgets/command_input.py`: CommandInput with CommandSubmitted message
+- Created: Command router (`tui/commands.py`)
+  - CommandRouter with parse() and get_commands()
+  - 10 canonical commands with themed aliases
+- Created: Main app (`tui/app.py`)
+  - UnfamiliarApp with layout composition
+  - Command handlers for all 10 commands
+  - Key bindings (q, ?, escape)
+- Updated: CLI integration (`cli.py`)
+  - investigate command now launches TUI
+  - resume command now launches TUI
+  - Added _launch_tui helper function
+- Tests: 903 passing
+- Linting: All checks pass
+- Status: Build complete. Ready for review.
+- Next: Clear context, run `/plan:review` for independent verification
+
 ### 2026-03-18 (Review Session — Phase 15)
 - Reviewed: All phase 15 code (pipeline.py, validation.py, persister.py, prompts.py, structured.py)
 - Verified: All 8 tasks completed correctly

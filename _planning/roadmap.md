@@ -24,7 +24,7 @@ Created: 2026-03-02
 - [x] Phase 13: Campaign orchestration and CLI commands
 - [x] Phase 14: Provider-agnostic LLM factory — drop ChatZhipuAI, config-driven providers *(inserted 2026-03-18)*
 - [x] Phase 15: Pipeline output quality — wire validated data, fix chain linking, improve truncation recovery *(inserted 2026-03-18)*
-- [ ] Phase 16: TUI — layout, widgets, and command routing
+- [x] Phase 16: TUI — layout, widgets, and command routing
 - [ ] Phase 17: TUI — screens and interaction flows
 - [ ] Phase 18: Film Noir theme and narrative
 - [ ] Phase 19: Tests for phases 13–18 (campaign, CLI, TUI, theme, provider factory, output quality)
