@@ -153,7 +153,7 @@ class ContentArea(Widget):
             text.append("\n")
 
         text.append(
-            "Use 'mission <number>' to view details.\n",
+            "Type 'next <N>' to start a lead, or 'mission <N>' to peek.\n",
             style="dim #5a574d",
         )
 

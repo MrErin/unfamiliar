@@ -37,8 +37,8 @@ class CommandDef:
 COMMANDS: list[CommandDef] = [
     CommandDef(
         name="next",
-        description="Show available missions and pick one to start",
-        accepts_args=False,
+        description="Show available missions or start one by number",
+        accepts_args=True,
     ),
     CommandDef(
         name="complete",
@@ -57,8 +57,8 @@ COMMANDS: list[CommandDef] = [
     ),
     CommandDef(
         name="mission",
-        description="Show current active mission details",
-        accepts_args=False,
+        description="Show current or numbered mission details",
+        accepts_args=True,
     ),
     CommandDef(
         name="notebook",
@@ -148,11 +148,12 @@ class CommandRouter:
                 args = words[i:]
                 return (canonical, args)
 
-        # Try canonical names
-        first_word = words[0]
-        for cmd in COMMANDS:
-            if cmd.name == first_word:
-                return (cmd.name, words[1:])
+        # Try canonical names (multi-word canonicals checked longest-first)
+        for i in range(len(words), 0, -1):
+            potential_canonical = " ".join(words[:i])
+            for cmd in COMMANDS:
+                if cmd.name == potential_canonical:
+                    return (cmd.name, words[i:])
 
         # Unknown command
         return ("unknown", [raw_input])

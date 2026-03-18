@@ -12,6 +12,7 @@ Status flow:
 
 import logging
 
+from unfamiliar.campaign.types import CompletionResult
 from unfamiliar.constants import CompletionMethod, MissionStatus
 from unfamiliar.db import CampaignDB
 
@@ -30,7 +31,7 @@ class MissionStatusError(Exception):
 def complete_mission(
     db: CampaignDB,
     mission_id: int,
-) -> tuple[int, list[int]]:
+) -> CompletionResult:
     """Mark a mission as completed via self-report and unlock dependents.
 
     Finds all missions that depend on this mission (have it as a prerequisite).
@@ -42,7 +43,7 @@ def complete_mission(
         mission_id: ID of the mission to complete.
 
     Returns:
-        Tuple of (completed_mission_id, list of newly unlocked mission IDs).
+        CompletionResult with mission_id and list of newly unlocked mission IDs.
 
     Raises:
         MissionStatusError: If mission not found, already completed, or LOCKED.
@@ -82,7 +83,7 @@ def complete_mission(
     # Find and unlock eligible dependents
     unlocked_ids = _unlock_eligible_dependents(db, mission_id)
 
-    return mission_id, unlocked_ids
+    return CompletionResult(mission_id=mission_id, unlocked_ids=unlocked_ids)
 
 
 def unlock_mission(db: CampaignDB, mission_id: int) -> None:

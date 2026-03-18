@@ -1,14 +1,39 @@
 # Project State
 
 ## Current Phase
-Phase: 16
-Status: complete
+Phase: 17
+Status: ua-testing
 Last Updated: 2026-03-18
 
 ## Requirements Location
 `_planning/requirements.md`
 
 ## Session Log
+### 2026-03-18 (Build Session — Phase 17)
+- Completed: Phase 17 build — TUI Screens and Interaction Flows (8 tasks)
+- Fixed Bug: `complete_mission()` return type — changed from `tuple[int, list[int]]` to `CompletionResult` dataclass
+- Created: Mission list cache (`_mission_list_cache`) for selection by number
+- Implemented: `next <N>` and `mission <N>` commands with cache validation
+- Implemented: Session resume flow with in-progress mission detection and contextual welcome
+- Created: `tui/screens/` package with `ConfirmModal` for confirmations
+- Implemented: End campaign confirmation modal with campaign status update
+- Implemented: Quit confirmation when mission in progress
+- Added: Toast notifications for state changes (started, completed, unlocked)
+- Fixed: Error handling with `MissionStatusError` catching throughout
+- Fixed: Cache invalidation on status-changing commands
+- Updated: Hint text in ContentArea for clearer instructions
+- Files changed:
+  - `campaign/missions.py`: Fixed return type, added CompletionResult import
+  - `tui/app.py`: Full implementation of all 8 tasks
+  - `tui/commands.py`: Updated next/mission commands to accept args
+  - `tui/widgets/content.py`: Updated hint text
+  - `tui/screens/__init__.py`: Created exports
+  - `tui/screens/confirm.py`: Created ConfirmModal
+- Tests: 903 passing
+- Linting: All checks pass
+- Status: Build complete. Ready for review.
+- Next: Clear context, run `/plan:review` for independent verification
+
 ### 2026-03-18 (UA Confirmation — Phase 16)
 - UA Testing: Complete
 - Issues found and fixed during testing:

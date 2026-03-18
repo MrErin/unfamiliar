@@ -17,18 +17,26 @@ from typing import TYPE_CHECKING
 from textual.app import App, ComposeResult
 from textual.containers import Container, Horizontal
 
-from unfamiliar.campaign.missions import complete_mission, unlock_mission
+from unfamiliar.campaign.missions import (
+    MissionStatusError,
+    complete_mission,
+    start_mission,
+    unlock_mission,
+)
+from unfamiliar.constants import CampaignStatus
 from unfamiliar.db import CampaignDB, open_campaign_db
 from unfamiliar.tui.commands import CommandRouter
 from unfamiliar.tui.queries import (
     load_available_missions,
     load_briefing_data,
     load_header_data,
+    load_in_progress_missions,
     load_mission_detail,
     load_status_data,
 )
+from unfamiliar.tui.screens import ConfirmModal
 from unfamiliar.tui.themes import get_theme
-from unfamiliar.tui.views import CompletionData
+from unfamiliar.tui.views import CompletionData, MissionSummary
 from unfamiliar.tui.widgets import (
     CommandInput,
     CommandReference,
@@ -59,6 +67,7 @@ class UnfamiliarApp(App):
         theme: Theme configuration.
         router: Command router for parsing input.
         current_mission_id: ID of the currently selected/in-progress mission.
+        _mission_list_cache: Cache of last displayed mission list for selection.
     """
 
     CSS_PATH = None  # Will be set dynamically from theme
@@ -98,6 +107,9 @@ class UnfamiliarApp(App):
         self.campaign: Campaign | None = None
         self.current_mission_id: int | None = None
 
+        # Mission list cache for selection by number
+        self._mission_list_cache: list[MissionSummary] = []
+
     def compose(self) -> ComposeResult:
         """Compose the application layout."""
         yield InvestigationHeader(id="main-header")
@@ -125,8 +137,28 @@ class UnfamiliarApp(App):
         commands = self.router.get_commands()
         self.query_one(CommandReference).update_commands(commands)
 
-        # Show welcome message
-        self.query_one(ContentArea).show_welcome(header_data.campaign_name)
+        # Resume flow: check for in-progress missions
+        in_progress = load_in_progress_missions(self.db, self.campaign_id)
+        if in_progress:
+            # Set the most recent in-progress mission as current
+            self.current_mission_id = in_progress[0].id
+            self.query_one(ContentArea).show_text(
+                f"[bold]Welcome back, Detective.[/]\n\n"
+                f"You were investigating: [italic]{in_progress[0].title_plain}[/]\n\n"
+                f"Type [bold]mission[/] to review, or [bold]complete[/] to close it."
+            )
+        elif header_data.available > 0:
+            self.query_one(ContentArea).show_text(
+                f"[bold]Welcome back, Detective.[/]\n\n"
+                f"You have {header_data.available} leads waiting.\n"
+                f"Type [bold]next[/] to see them."
+            )
+        else:
+            self.query_one(ContentArea).show_text(
+                "[bold]Welcome back, Detective.[/]\n\n"
+                "All leads are closed or locked.\n"
+                "Type [bold]status[/] to see the case board."
+            )
 
     def on_unmount(self) -> None:
         """Clean up on unmount."""
@@ -139,9 +171,6 @@ class UnfamiliarApp(App):
         Args:
             event: The command submitted event.
         """
-        if self.router is None:
-            return
-
         # Parse the command
         canonical, args = self.router.parse(event.command)
 
@@ -157,12 +186,77 @@ class UnfamiliarApp(App):
     # --- Command Handlers ---
 
     def _handle_next(self, args: list[str]) -> None:
-        """Handle 'next' command — show available missions."""
+        """Handle 'next' command — show available missions or start one by number."""
         if self.db is None:
             return
 
-        missions = load_available_missions(self.db, self.campaign_id)
-        self.query_one(ContentArea).show_missions(missions)
+        if not args:
+            # No args: show available missions list
+            missions = load_available_missions(self.db, self.campaign_id)
+            self._mission_list_cache = missions
+            self.query_one(ContentArea).show_missions(missions)
+        else:
+            # With number: start the selected mission
+            try:
+                index = int(args[0]) - 1  # Convert 1-indexed to 0-indexed
+            except ValueError:
+                self.query_one(ContentArea).show_error(
+                    f"Invalid number: {args[0]}. Use a number from the list."
+                )
+                return
+
+            if not self._mission_list_cache:
+                self.query_one(ContentArea).show_error(
+                    "Run [bold]next[/] first to see available leads."
+                )
+                return
+
+            if index < 0 or index >= len(self._mission_list_cache):
+                self.query_one(ContentArea).show_error(
+                    f"Number {args[0]} out of range. "
+                    f"Valid range: 1–{len(self._mission_list_cache)}"
+                )
+                return
+
+            mission = self._mission_list_cache[index]
+            self._start_mission(mission.id)
+
+    def _start_mission(self, mission_id: int) -> None:
+        """Start a mission and set it as current.
+
+        Args:
+            mission_id: ID of the mission to start.
+        """
+        if self.db is None or self.campaign is None:
+            return
+
+        try:
+            start_mission(self.db, mission_id)
+        except MissionStatusError as e:
+            self.query_one(ContentArea).show_error(str(e))
+            return
+
+        self.current_mission_id = mission_id
+
+        # Load and show mission detail
+        try:
+            detail = load_mission_detail(self.db, mission_id)
+            self.query_one(ContentArea).show_mission_detail(detail)
+            self.notify(
+                f"Lead started: {detail.title_plain}",
+                title="On the case",
+                severity="information",
+            )
+        except ValueError as e:
+            self.query_one(ContentArea).show_error(str(e))
+            return
+
+        # Update header
+        progress = load_header_data(self.db, self.campaign)
+        self.query_one(InvestigationHeader).update_data(progress)
+
+        # Invalidate cache since availability may have changed
+        self._mission_list_cache = []
 
     def _handle_complete(self, args: list[str]) -> None:
         """Handle 'complete' command — complete current mission."""
@@ -175,8 +269,11 @@ class UnfamiliarApp(App):
             )
             return
 
-        # Complete the mission
-        result = complete_mission(self.db, self.current_mission_id)
+        try:
+            result = complete_mission(self.db, self.current_mission_id)
+        except MissionStatusError as e:
+            self.query_one(ContentArea).show_error(str(e))
+            return
 
         # Get mission detail for outro
         mission = self.db.mission_repo.get(self.current_mission_id)
@@ -204,8 +301,19 @@ class UnfamiliarApp(App):
         )
         self.query_one(ContentArea).show_completion(completion_data)
 
+        # Notify about unlocks
+        if result.unlocked_ids:
+            self.notify(
+                f"{len(result.unlocked_ids)} new lead(s) unlocked",
+                title="Lock picked",
+                severity="information",
+            )
+
         # Clear current mission
         self.current_mission_id = None
+
+        # Invalidate cache
+        self._mission_list_cache = []
 
         # Update header
         self.query_one(InvestigationHeader).update_data(progress)
@@ -227,21 +335,52 @@ class UnfamiliarApp(App):
         self.query_one(ContentArea).show_briefing(briefing_data)
 
     def _handle_mission(self, args: list[str]) -> None:
-        """Handle 'mission' command — show current mission details."""
+        """Handle 'mission' command — show current or numbered mission details."""
         if self.db is None:
             return
 
-        if self.current_mission_id is None:
-            self.query_one(ContentArea).show_error(
-                "No active lead. Use 'next' to see available leads."
-            )
-            return
+        if not args:
+            # No args: show current mission
+            if self.current_mission_id is None:
+                self.query_one(ContentArea).show_error(
+                    "No active lead. Use 'next' to see available leads."
+                )
+                return
 
-        try:
-            detail = load_mission_detail(self.db, self.current_mission_id)
-            self.query_one(ContentArea).show_mission_detail(detail)
-        except ValueError as e:
-            self.query_one(ContentArea).show_error(str(e))
+            try:
+                detail = load_mission_detail(self.db, self.current_mission_id)
+                self.query_one(ContentArea).show_mission_detail(detail)
+            except ValueError as e:
+                self.query_one(ContentArea).show_error(str(e))
+        else:
+            # With number: view mission detail without starting
+            try:
+                index = int(args[0]) - 1  # Convert 1-indexed to 0-indexed
+            except ValueError:
+                self.query_one(ContentArea).show_error(
+                    f"Invalid number: {args[0]}. Use a number from the list."
+                )
+                return
+
+            if not self._mission_list_cache:
+                self.query_one(ContentArea).show_error(
+                    "Run [bold]next[/] first to see available leads."
+                )
+                return
+
+            if index < 0 or index >= len(self._mission_list_cache):
+                self.query_one(ContentArea).show_error(
+                    f"Number {args[0]} out of range. "
+                    f"Valid range: 1–{len(self._mission_list_cache)}"
+                )
+                return
+
+            mission = self._mission_list_cache[index]
+            try:
+                detail = load_mission_detail(self.db, mission.id)
+                self.query_one(ContentArea).show_mission_detail(detail)
+            except ValueError as e:
+                self.query_one(ContentArea).show_error(str(e))
 
     def _handle_notebook(self, args: list[str]) -> None:
         """Handle 'notebook' command — print notebook path (v1.1 placeholder)."""
@@ -273,41 +412,73 @@ class UnfamiliarApp(App):
             unlock_mission(self.db, mission_id)
             mission = self.db.mission_repo.get(mission_id)
             if mission:
-                self.query_one(ContentArea).show_text(
-                    f"[bold color('#4a7c4e')]Unlocked:[/] {mission.title}"
+                self.notify(
+                    f"Unlocked: {mission.title_plain}",
+                    title="Lock picked",
+                    severity="information",
                 )
                 # Update header
                 if self.campaign:
                     progress = load_header_data(self.db, self.campaign)
                     self.query_one(InvestigationHeader).update_data(progress)
-        except Exception as e:
-            self.query_one(ContentArea).show_error(f"Failed to unlock: {e}")
+                # Invalidate cache
+                self._mission_list_cache = []
+        except MissionStatusError as e:
+            self.query_one(ContentArea).show_error(str(e))
 
     def _handle_help(self, args: list[str]) -> None:
         """Handle 'help' command — show all commands."""
-        if self.router is None:
-            return
-
         commands = self.router.get_commands()
         self.query_one(ContentArea).show_help(commands)
 
     def _handle_quit(self, args: list[str]) -> None:
-        """Handle 'quit' command — exit app."""
-        self.exit()
+        """Handle 'quit' command — exit app with optional confirmation."""
+        self._confirm_quit()
 
     def _handle_end_campaign(self, args: list[str]) -> None:
         """Handle 'end campaign' command — close campaign and exit."""
         if self.db is None or self.campaign is None:
             return
 
-        # TODO: Generate final report
+        def on_confirm(confirmed: bool) -> None:
+            """Callback for confirmation modal."""
+            if confirmed:
+                self._close_campaign()
+            else:
+                self.notify("Case remains open.", severity="information")
+
+        self.push_screen(
+            ConfirmModal(
+                message="Close the case? This ends the investigation.",
+                confirm_label="Close Case",
+            ),
+            on_confirm,
+        )
+
+    def _close_campaign(self) -> None:
+        """Close the campaign and show summary."""
+        if self.db is None or self.campaign is None:
+            return
+
+        # Update campaign status to CLOSED
+        self.db.campaign_repo.update(
+            self.campaign_id,
+            status=CampaignStatus.CLOSED,
+        )
+
+        # Get final progress
+        progress = load_header_data(self.db, self.campaign)
+
+        # Show summary
         self.query_one(ContentArea).show_text(
-            "[bold color('#c9a227')]Case Closed[/]\n\n"
+            f"[bold color('#c9a227')]Case Closed[/]\n\n"
+            f"Leads closed: {progress.completed}/{progress.total}\n\n"
             "The investigation has concluded.\n"
             "Thank you for your service, Detective."
         )
+
         # Exit after a moment
-        self.call_later(2.0, self.exit)
+        self.set_timer(3.0, self.exit)
 
     def _handle_unknown(self, raw: str) -> None:
         """Handle unknown command."""
@@ -320,7 +491,28 @@ class UnfamiliarApp(App):
 
     def action_quit(self) -> None:
         """Handle quit action (q key)."""
-        self.exit()
+        self._confirm_quit()
+
+    def _confirm_quit(self) -> None:
+        """Show quit confirmation if mission in progress, else exit."""
+        if self.current_mission_id is None:
+            self.exit()
+            return
+
+        def on_confirm(confirmed: bool) -> None:
+            """Callback for confirmation modal."""
+            if confirmed:
+                self.exit()
+            else:
+                self.notify("Staying on the case.", severity="information")
+
+        self.push_screen(
+            ConfirmModal(
+                message="You have an active lead. Quit anyway? Your progress is saved.",
+                confirm_label="Quit",
+            ),
+            on_confirm,
+        )
 
     def action_help(self) -> None:
         """Handle help action (? key)."""
