@@ -14,6 +14,7 @@ dependencies = [
     "langchain-core>=0.3",
     "langchain-anthropic>=0.3",
     "langchain-community>=0.3",
+    "langchain-openai>=0.3",
     "langgraph>=0.4",
     "langgraph-checkpoint-sqlite",
     "textual>=1.0",
@@ -25,7 +26,6 @@ dependencies = [
     "tree-sitter-typescript>=0.23",
     "detect-secrets>=1.4",
     "pip-audit>=2.7",
-    "pyjwt>=2.0", # Required for GLM/Zhipu provider JWT tokens
     "pathspec>=0.12", # For gitignore-compatible pattern matching
 ]
 

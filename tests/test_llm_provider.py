@@ -12,9 +12,13 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from unfamiliar.config import APIKeyError, UnfamiliarConfig
+from unfamiliar.config import APIKeyError, LLMConfig, UnfamiliarConfig
 from unfamiliar.llm.exceptions import ProviderError
-from unfamiliar.llm.providers.factory import create_chat_model, get_retry_delay
+from unfamiliar.llm.providers.factory import (
+    create_chat_model,
+    get_provider_config,
+    get_retry_delay,
+)
 
 
 class TestValidAnthropicProvider:
@@ -61,7 +65,6 @@ class TestValidAnthropicProvider:
             model_provider="anthropic",
             api_key="sk-test-key",
             temperature=0.2,
-            max_tokens=4095,
             max_retries=2,
         )
 
@@ -90,14 +93,14 @@ class TestValidAnthropicProvider:
 class TestValidGlmProvider:
     """Tests for valid glm provider configuration."""
 
-    def test_returns_model_from_create_glm_model(self):
-        """Valid glm provider returns the model from _create_glm_model."""
+    def test_returns_model_from_init_chat_model(self):
+        """Valid glm provider returns the model from init_chat_model."""
         config = UnfamiliarConfig(provider="glm")
-        mock_model = MagicMock(name="ChatZhipuAI")
+        mock_model = MagicMock(name="ChatOpenAI")
 
         with (
             patch(
-                "unfamiliar.llm.providers.factory._create_glm_model",
+                "unfamiliar.llm.providers.factory.init_chat_model",
                 return_value=mock_model,
             ),
             patch(
@@ -109,17 +112,39 @@ class TestValidGlmProvider:
 
         assert result is mock_model
 
-    def test_create_glm_model_called_with_api_key(self):
-        """_create_glm_model receives the resolved API key."""
+    def test_init_chat_model_called_with_openai_provider(self):
+        """GLM uses model_provider='openai' with base_url."""
         config = UnfamiliarConfig(provider="glm")
-        mock_model = MagicMock(name="ChatZhipuAI")
-        expected_key = "glm-test-key-12345"
+        mock_model = MagicMock(name="ChatOpenAI")
 
         with (
             patch(
-                "unfamiliar.llm.providers.factory._create_glm_model",
+                "unfamiliar.llm.providers.factory.init_chat_model",
                 return_value=mock_model,
-            ) as mock_create,
+            ) as mock_init,
+            patch(
+                "unfamiliar.llm.providers.factory.resolve_api_key",
+                return_value="glm-test-key",
+            ),
+        ):
+            create_chat_model(config)
+
+        call_kwargs = mock_init.call_args.kwargs
+        assert call_kwargs["model_provider"] == "openai"
+        assert call_kwargs["base_url"] == "https://open.bigmodel.cn/api/paas/v4/"
+        assert call_kwargs["model"] == "glm-4-flash"
+
+    def test_glm_api_key_passed_to_init_chat_model(self):
+        """The resolved API key is passed to init_chat_model for GLM."""
+        config = UnfamiliarConfig(provider="glm")
+        mock_model = MagicMock(name="ChatOpenAI")
+        expected_key = "zhipu-test-key-12345"
+
+        with (
+            patch(
+                "unfamiliar.llm.providers.factory.init_chat_model",
+                return_value=mock_model,
+            ) as mock_init,
             patch(
                 "unfamiliar.llm.providers.factory.resolve_api_key",
                 return_value=expected_key,
@@ -127,8 +152,8 @@ class TestValidGlmProvider:
         ):
             create_chat_model(config)
 
-        # _create_glm_model is called with the API key, model name, and max_tokens
-        mock_create.assert_called_once_with(expected_key, "glm-4-flash", 4095)
+        call_kwargs = mock_init.call_args.kwargs
+        assert call_kwargs["api_key"] == expected_key
 
 
 class TestProviderCaseInsensitive:
@@ -177,15 +202,15 @@ class TestProviderCaseInsensitive:
         assert call_kwargs["model_provider"] == "anthropic"
 
     def test_glm_uppercase_resolves(self):
-        """'GLM' all uppercase resolves to glm provider."""
+        """'GLM' all uppercase resolves to glm provider via init_chat_model."""
         config = UnfamiliarConfig(provider="GLM")
-        mock_model = MagicMock(name="ChatZhipuAI")
+        mock_model = MagicMock(name="ChatOpenAI")
 
         with (
             patch(
-                "unfamiliar.llm.providers.factory._create_glm_model",
+                "unfamiliar.llm.providers.factory.init_chat_model",
                 return_value=mock_model,
-            ) as mock_create,
+            ) as mock_init,
             patch(
                 "unfamiliar.llm.providers.factory.resolve_api_key",
                 return_value="glm-test-key",
@@ -194,7 +219,8 @@ class TestProviderCaseInsensitive:
             result = create_chat_model(config)
 
         assert result is mock_model
-        mock_create.assert_called_once_with("glm-test-key", "glm-4-flash", 4095)
+        call_kwargs = mock_init.call_args.kwargs
+        assert call_kwargs["model_provider"] == "openai"
 
     def test_provider_with_whitespace_stripped(self):
         """Provider name with leading/trailing whitespace is stripped."""
@@ -332,7 +358,7 @@ class TestInitChatModelImportError:
                 side_effect=ImportError("anthropic package not installed"),
             ),
             patch(
-                "unfamiliar.config.resolve_api_key",
+                "unfamiliar.llm.providers.factory.resolve_api_key",
                 return_value="sk-test-key",
             ),
             pytest.raises(ProviderError) as exc_info,
@@ -341,7 +367,7 @@ class TestInitChatModelImportError:
 
         error_message = str(exc_info.value)
         assert isinstance(exc_info.value, ProviderError)
-        assert "No API key found for provider 'anthropic'" in error_message
+        assert "package not installed" in error_message
 
     def test_import_error_preserves_provider_name(self):
         """ProviderError for ImportError includes provider name."""
@@ -407,321 +433,299 @@ class TestGetRetryDelay:
         assert result == 1.0
 
 
-class TestGetEffectiveTokenBudget:
-    """Tests for get_effective_token_budget function.
+class TestGetProviderConfig:
+    """Tests for get_provider_config function."""
 
-    Verifies token budget capping based on provider limits:
-    - Anthropic: no cap (returns config.token_budget unchanged)
-    - GLM: no cap (paid accounts have no TPM restriction)
-    - Unknown providers: no cap
-    """
+    def test_returns_anthropic_defaults(self):
+        """Anthropic provider returns default config."""
+        config = UnfamiliarConfig(provider="anthropic")
+        result = get_provider_config("anthropic", config)
 
-    def test_anthropic_with_large_budget_returns_unchanged(self):
-        """Anthropic has no token budget cap, returns config value unchanged."""
-        from unfamiliar.llm.providers.factory import get_effective_token_budget
+        assert result.langchain_provider == "anthropic"
+        assert result.default_model == "claude-sonnet-4-5-2025-929"
+        assert result.api_key_env == "ANTHROPIC_API_KEY"
+        assert result.base_url is None
+        assert result.retry_base_delay == 1.0
 
-        config = UnfamiliarConfig(provider="anthropic", token_budget=100000)
-        result = get_effective_token_budget(config)
-        assert result == 100000
-
-    def test_glm_with_large_budget_returns_unchanged(self):
-        """GLM has no token budget cap, returns config value unchanged."""
-        from unfamiliar.llm.providers.factory import get_effective_token_budget
-
-        config = UnfamiliarConfig(provider="glm", token_budget=100000)
-        result = get_effective_token_budget(config)
-        assert result == 100000
-
-    def test_unknown_provider_returns_budget_unchanged(self):
-        """Unknown providers have no cap, returns config value unchanged."""
-        from unfamiliar.llm.providers.factory import get_effective_token_budget
-
-        config = UnfamiliarConfig(provider="unknown_provider", token_budget=50000)
-        result = get_effective_token_budget(config)
-        assert result == 50000
-
-    def test_glm_uppercase_is_case_insensitive(self):
-        """Provider name 'GLM' (uppercase) returns budget unchanged."""
-        from unfamiliar.llm.providers.factory import get_effective_token_budget
-
-        config = UnfamiliarConfig(provider="GLM", token_budget=100000)
-        result = get_effective_token_budget(config)
-        assert result == 100000
-
-
-class TestMaxTokensForGlmModel:
-    """Tests for _max_tokens_for_glm_model model-family detection."""
-
-    def test_flash_model_returns_4095(self):
-        """Flash models return 4095 (documented hardware ceiling)."""
-        from unfamiliar.llm.providers.factory import _max_tokens_for_glm_model
-
-        assert _max_tokens_for_glm_model("glm-4-flash") == 4095
-        assert _max_tokens_for_glm_model("glm-4.7-Flash") == 4095
-
-    def test_standard_model_returns_4096(self):
-        """Non-Flash models return 4096."""
-        from unfamiliar.llm.providers.factory import _max_tokens_for_glm_model
-
-        assert _max_tokens_for_glm_model("glm-4") == 4096
-        assert _max_tokens_for_glm_model("glm-4.7") == 4096
-
-    def test_glm5_returns_4096(self):
-        """GLM-5 returns 4096 (supports up to 128K, but 4096 is practical default)."""
-        from unfamiliar.llm.providers.factory import _max_tokens_for_glm_model
-
-        assert _max_tokens_for_glm_model("glm-5") == 4096
-
-    def test_create_chat_model_with_glm5_override_uses_4096(self):
-        """UNFAMILIAR_MODEL=glm-5 results in max_tokens=4096."""
+    def test_returns_glm_defaults(self):
+        """GLM provider returns default config with base_url."""
         config = UnfamiliarConfig(provider="glm")
-        mock_model = MagicMock(name="ChatZhipuAI")
+        result = get_provider_config("glm", config)
+
+        assert result.langchain_provider == "openai"
+        assert result.default_model == "glm-4-flash"
+        assert result.api_key_env == "ZHIPUAI_API_KEY"
+        assert result.base_url == "https://open.bigmodel.cn/api/paas/v4/"
+        assert result.retry_base_delay == 2.0
+
+    def test_unknown_provider_raises_provider_error(self):
+        """Unknown provider raises ProviderError."""
+        config = UnfamiliarConfig(provider="unknown")
+
+        with pytest.raises(ProviderError) as exc_info:
+            get_provider_config("unknown", config)
+
+        assert "Unknown provider" in str(exc_info.value)
+
+    def test_config_model_overrides_default(self):
+        """config.llm.model overrides default model."""
+        config = UnfamiliarConfig(
+            provider="glm",
+            llm=LLMConfig(model="glm-5"),
+        )
+        result = get_provider_config("glm", config)
+
+        assert result.default_model == "glm-5"
+
+    def test_config_base_url_overrides_default(self):
+        """config.llm.base_url overrides default base_url."""
+        config = UnfamiliarConfig(
+            provider="glm",
+            llm=LLMConfig(base_url="https://custom.api.endpoint/"),
+        )
+        result = get_provider_config("glm", config)
+
+        assert result.base_url == "https://custom.api.endpoint/"
+
+    def test_config_api_key_env_overrides_default(self):
+        """config.llm.api_key_env overrides default env var."""
+        config = UnfamiliarConfig(
+            provider="glm",
+            llm=LLMConfig(api_key_env="MY_CUSTOM_GLM_KEY"),
+        )
+        result = get_provider_config("glm", config)
+
+        assert result.api_key_env == "MY_CUSTOM_GLM_KEY"
+
+    def test_config_max_tokens_not_in_provider_config(self):
+        """max_tokens is handled in create_chat_model, not ProviderConfig."""
+        config = UnfamiliarConfig(
+            provider="anthropic",
+            llm=LLMConfig(max_tokens=8192),
+        )
+        result = get_provider_config("anthropic", config)
+
+        # ProviderConfig doesn't have max_tokens field
+        assert not hasattr(result, "max_tokens")
+
+
+class TestMaxTokensHandling:
+    """Tests for max_tokens handling in create_chat_model."""
+
+    def test_max_tokens_omitted_when_not_configured(self):
+        """max_tokens is omitted from init_chat_model when not set anywhere."""
+        config = UnfamiliarConfig(provider="anthropic")
+        mock_model = MagicMock(name="ChatAnthropic")
 
         with (
             patch(
-                "unfamiliar.llm.providers.factory._create_glm_model",
+                "unfamiliar.llm.providers.factory.init_chat_model",
                 return_value=mock_model,
-            ) as mock_create,
+            ) as mock_init,
             patch(
                 "unfamiliar.llm.providers.factory.resolve_api_key",
-                return_value="glm-test-key",
-            ),
-            patch.dict(os.environ, {"UNFAMILIAR_MODEL": "glm-5"}),
-        ):
-            create_chat_model(config)
-
-        mock_create.assert_called_once_with("glm-test-key", "glm-5", 4096)
-
-    def test_env_max_tokens_overrides_model_family_default(self):
-        """UNFAMILIAR_MAX_TOKENS takes precedence over model-family detection."""
-        config = UnfamiliarConfig(provider="glm")
-        mock_model = MagicMock(name="ChatZhipuAI")
-
-        with (
-            patch(
-                "unfamiliar.llm.providers.factory._create_glm_model",
-                return_value=mock_model,
-            ) as mock_create,
-            patch(
-                "unfamiliar.llm.providers.factory.resolve_api_key",
-                return_value="glm-test-key",
-            ),
-            patch.dict(
-                os.environ,
-                {"UNFAMILIAR_MODEL": "glm-5", "UNFAMILIAR_MAX_TOKENS": "16384"},
+                return_value="sk-test-key",
             ),
         ):
             create_chat_model(config)
 
-        mock_create.assert_called_once_with("glm-test-key", "glm-5", 16384)
+        call_kwargs = mock_init.call_args.kwargs
+        assert "max_tokens" not in call_kwargs
+
+    def test_max_tokens_from_config_llm(self):
+        """max_tokens from config.llm.max_tokens is passed to init_chat_model."""
+        config = UnfamiliarConfig(
+            provider="anthropic",
+            llm=LLMConfig(max_tokens=8192),
+        )
+        mock_model = MagicMock(name="ChatAnthropic")
+
+        with (
+            patch(
+                "unfamiliar.llm.providers.factory.init_chat_model",
+                return_value=mock_model,
+            ) as mock_init,
+            patch(
+                "unfamiliar.llm.providers.factory.resolve_api_key",
+                return_value="sk-test-key",
+            ),
+        ):
+            create_chat_model(config)
+
+        call_kwargs = mock_init.call_args.kwargs
+        assert call_kwargs["max_tokens"] == 8192
+
+    def test_max_tokens_from_env_var(self):
+        """UNFAMILIAR_MAX_TOKENS env var is passed to init_chat_model."""
+        config = UnfamiliarConfig(provider="anthropic")
+        mock_model = MagicMock(name="ChatAnthropic")
+
+        with (
+            patch(
+                "unfamiliar.llm.providers.factory.init_chat_model",
+                return_value=mock_model,
+            ) as mock_init,
+            patch(
+                "unfamiliar.llm.providers.factory.resolve_api_key",
+                return_value="sk-test-key",
+            ),
+            patch.dict(os.environ, {"UNFAMILIAR_MAX_TOKENS": "16384"}),
+        ):
+            create_chat_model(config)
+
+        call_kwargs = mock_init.call_args.kwargs
+        assert call_kwargs["max_tokens"] == 16384
+
+    def test_max_tokens_param_overrides_config(self):
+        """max_tokens param takes precedence over config."""
+        config = UnfamiliarConfig(
+            provider="anthropic",
+            llm=LLMConfig(max_tokens=8192),
+        )
+        mock_model = MagicMock(name="ChatAnthropic")
+
+        with (
+            patch(
+                "unfamiliar.llm.providers.factory.init_chat_model",
+                return_value=mock_model,
+            ) as mock_init,
+            patch(
+                "unfamiliar.llm.providers.factory.resolve_api_key",
+                return_value="sk-test-key",
+            ),
+        ):
+            create_chat_model(config, max_tokens=4096)
+
+        call_kwargs = mock_init.call_args.kwargs
+        assert call_kwargs["max_tokens"] == 4096
+
+    def test_invalid_env_max_tokens_logs_warning(self):
+        """Invalid UNFAMILIAR_MAX_TOKENS logs warning and omits max_tokens."""
+        config = UnfamiliarConfig(provider="anthropic")
+        mock_model = MagicMock(name="ChatAnthropic")
+
+        with (
+            patch(
+                "unfamiliar.llm.providers.factory.init_chat_model",
+                return_value=mock_model,
+            ) as mock_init,
+            patch(
+                "unfamiliar.llm.providers.factory.resolve_api_key",
+                return_value="sk-test-key",
+            ),
+            patch(
+                "unfamiliar.llm.providers.factory.logger"
+            ) as mock_logger,
+            patch.dict(os.environ, {"UNFAMILIAR_MAX_TOKENS": "invalid"}),
+        ):
+            create_chat_model(config)
+
+        call_kwargs = mock_init.call_args.kwargs
+        assert "max_tokens" not in call_kwargs
+        mock_logger.warning.assert_called()
 
 
-class TestCreateGlmModelDirectly:
-    """Tests for _create_glm_model internal function.
+class TestBaseUrlHandling:
+    """Tests for base_url handling in create_chat_model."""
 
-    These tests verify GLM-specific model creation without mocking the
-    internal function (Card 3.1).
+    def test_base_url_passed_for_glm(self):
+        """GLM provider passes base_url to init_chat_model."""
+        config = UnfamiliarConfig(provider="glm")
+        mock_model = MagicMock(name="ChatOpenAI")
+
+        with (
+            patch(
+                "unfamiliar.llm.providers.factory.init_chat_model",
+                return_value=mock_model,
+            ) as mock_init,
+            patch(
+                "unfamiliar.llm.providers.factory.resolve_api_key",
+                return_value="glm-test-key",
+            ),
+        ):
+            create_chat_model(config)
+
+        call_kwargs = mock_init.call_args.kwargs
+        assert call_kwargs["base_url"] == "https://open.bigmodel.cn/api/paas/v4/"
+
+    def test_base_url_not_passed_for_anthropic(self):
+        """Anthropic provider does not pass base_url to init_chat_model."""
+        config = UnfamiliarConfig(provider="anthropic")
+        mock_model = MagicMock(name="ChatAnthropic")
+
+        with (
+            patch(
+                "unfamiliar.llm.providers.factory.init_chat_model",
+                return_value=mock_model,
+            ) as mock_init,
+            patch(
+                "unfamiliar.llm.providers.factory.resolve_api_key",
+                return_value="sk-test-key",
+            ),
+        ):
+            create_chat_model(config)
+
+        call_kwargs = mock_init.call_args.kwargs
+        assert "base_url" not in call_kwargs
+
+
+class TestModelOverride:
+    """Tests for UNFAMILIAR_MODEL env var override."""
+
+    def test_env_model_overrides_default(self):
+        """UNFAMILIAR_MODEL env var overrides default model name."""
+        config = UnfamiliarConfig(provider="glm")
+        mock_model = MagicMock(name="ChatOpenAI")
+
+        with (
+            patch(
+                "unfamiliar.llm.providers.factory.init_chat_model",
+                return_value=mock_model,
+            ) as mock_init,
+            patch(
+                "unfamiliar.llm.providers.factory.resolve_api_key",
+                return_value="glm-test-key",
+            ),
+            patch.dict(os.environ, {"UNFAMILIAR_MODEL": "glm-4.7-Flash"}),
+        ):
+            create_chat_model(config)
+
+        call_kwargs = mock_init.call_args.kwargs
+        assert call_kwargs["model"] == "glm-4.7-Flash"
+
+
+class TestCreateChatModelDirectly:
+    """Tests for create_chat_model that actually create a model.
+
+    These tests verify the model is created with correct attributes.
     """
 
-    def test_creates_chat_zhipuai_with_correct_api_key(self):
-        """_create_glm_model passes API key to ChatZhipuAI."""
-        from unfamiliar.llm.providers.factory import _create_glm_model
+    def test_creates_anthropic_model_with_correct_temperature(self):
+        """create_chat_model sets temperature to 0.2."""
+        config = UnfamiliarConfig(provider="anthropic")
 
-        model = _create_glm_model(
-            api_key="test-glm-api-key-12345",
-            model_name="glm-4",
-            max_tokens=4095,
-        )
-
-        assert model.zhipuai_api_key == "test-glm-api-key-12345"
-
-    def test_creates_chat_zhipuai_with_correct_model_name(self):
-        """_create_glm_model passes model name to ChatZhipuAI."""
-        from unfamiliar.llm.providers.factory import _create_glm_model
-
-        model = _create_glm_model(
-            api_key="test-key",
-            model_name="glm-4-flash",
-            max_tokens=4095,
-        )
-
-        assert model.model_name == "glm-4-flash"
-
-    def test_creates_chat_zhipuai_with_correct_max_tokens(self):
-        """_create_glm_model passes max_tokens to ChatZhipuAI."""
-        from unfamiliar.llm.providers.factory import _create_glm_model
-
-        model = _create_glm_model(
-            api_key="test-key",
-            model_name="glm-4",
-            max_tokens=2048,
-        )
-
-        assert model.max_tokens == 2048
-
-    def test_creates_chat_zhipuai_with_correct_temperature(self):
-        """_create_glm_model sets temperature to 0.2."""
-        from unfamiliar.llm.providers.factory import _create_glm_model
-
-        model = _create_glm_model(
-            api_key="test-key",
-            model_name="glm-4",
-            max_tokens=4095,
-        )
+        with patch.dict(os.environ, {"ANTHROPIC_API_KEY": "sk-test-key"}):
+            model = create_chat_model(config)
 
         assert model.temperature == 0.2
 
-    def test_max_tokens_capped_at_documented_limit(self):
-        """GLM-4.7-Flash max_tokens capped at 4095 (documented limit)."""
-        from unfamiliar.llm.providers.factory import _create_glm_model
+    def test_creates_anthropic_model_with_correct_max_retries(self):
+        """create_chat_model sets max_retries to 2."""
+        config = UnfamiliarConfig(provider="anthropic")
 
-        model = _create_glm_model(
-            api_key="test-key",
-            model_name="glm-4",
-            max_tokens=8000,  # Over limit
-        )
-
-        assert model.max_tokens == 8000  # Function doesn't cap, caller controls
-
-
-class TestCreateStandardModelDirectly:
-    """Tests for _create_standard_model internal function.
-
-    These tests verify standard model creation via init_chat_model
-    without mocking the internal function (Card 3.2).
-    """
-
-    def test_creates_model_with_correct_model_name(self):
-        """_create_standard_model creates model with the specified model name."""
-        from unfamiliar.llm.providers.factory import (
-            _PROVIDERS,
-            _create_standard_model,
-        )
-
-        provider_config = _PROVIDERS["anthropic"]
-        model = _create_standard_model(
-            provider="anthropic",
-            provider_config=provider_config,
-            api_key="sk-test-key",
-            model_name="claude-sonnet-4-5-2025-929",
-            max_tokens=4095,
-        )
-
-        # Verify model was created successfully
-        assert model is not None
-        # The model name is stored differently depending on the provider
-        assert hasattr(model, "model") or hasattr(model, "model_name")
-
-    def test_creates_model_with_correct_api_key(self):
-        """_create_standard_model passes API key to init_chat_model."""
-        from unfamiliar.llm.providers.factory import (
-            _PROVIDERS,
-            _create_standard_model,
-        )
-
-        provider_config = _PROVIDERS["anthropic"]
-        model = _create_standard_model(
-            provider="anthropic",
-            provider_config=provider_config,
-            api_key="sk-ant-test-12345",
-            model_name="claude-sonnet-4-5-2025-929",
-            max_tokens=4095,
-        )
-
-        # API key is stored internally; verify it was accepted
-        assert model is not None
-
-    def test_creates_model_with_correct_max_tokens(self):
-        """_create_standard_model passes max_tokens to init_chat_model."""
-        from unfamiliar.llm.providers.factory import (
-            _PROVIDERS,
-            _create_standard_model,
-        )
-
-        provider_config = _PROVIDERS["anthropic"]
-        model = _create_standard_model(
-            provider="anthropic",
-            provider_config=provider_config,
-            api_key="sk-test-key",
-            model_name="claude-sonnet-4-5-2025-929",
-            max_tokens=2048,
-        )
-
-        assert model.max_tokens == 2048
-
-    def test_creates_model_with_correct_temperature(self):
-        """_create_standard_model sets temperature to 0.2."""
-        from unfamiliar.llm.providers.factory import (
-            _PROVIDERS,
-            _create_standard_model,
-        )
-
-        provider_config = _PROVIDERS["anthropic"]
-        model = _create_standard_model(
-            provider="anthropic",
-            provider_config=provider_config,
-            api_key="sk-test-key",
-            model_name="claude-sonnet-4-5-2025-929",
-            max_tokens=4095,
-        )
-
-        assert model.temperature == 0.2
-
-    def test_creates_model_with_correct_max_retries(self):
-        """_create_standard_model sets max_retries to 2."""
-        from unfamiliar.llm.providers.factory import (
-            _PROVIDERS,
-            _create_standard_model,
-        )
-
-        provider_config = _PROVIDERS["anthropic"]
-        model = _create_standard_model(
-            provider="anthropic",
-            provider_config=provider_config,
-            api_key="sk-test-key",
-            model_name="claude-sonnet-4-5-2025-929",
-            max_tokens=4095,
-        )
+        with patch.dict(os.environ, {"ANTHROPIC_API_KEY": "sk-test-key"}):
+            model = create_chat_model(config)
 
         assert model.max_retries == 2
 
-    def test_uses_default_model_when_model_name_is_none(self):
-        """_create_standard_model uses provider default when model_name is None."""
-        from unfamiliar.llm.providers.factory import (
-            _PROVIDERS,
-            _create_standard_model,
-        )
-
-        provider_config = _PROVIDERS["anthropic"]
-        model = _create_standard_model(
+    def test_creates_model_with_config_max_tokens(self):
+        """create_chat_model passes config.llm.max_tokens."""
+        config = UnfamiliarConfig(
             provider="anthropic",
-            provider_config=provider_config,
-            api_key="sk-test-key",
-            model_name=None,  # Use default
-            max_tokens=4095,
+            llm=LLMConfig(max_tokens=2048),
         )
 
-        # Verify model was created with the default model
-        assert model is not None
-        # The model attribute should contain the default model name
-        if hasattr(model, "model"):
-            assert provider_config.default_model in str(model.model)
+        with patch.dict(os.environ, {"ANTHROPIC_API_KEY": "sk-test-key"}):
+            model = create_chat_model(config)
 
-    def test_uses_provider_config_langchain_id(self):
-        """_create_standard_model uses langchain_id from provider config."""
-        from unfamiliar.llm.providers.factory import (
-            _PROVIDERS,
-            _create_standard_model,
-        )
-
-        provider_config = _PROVIDERS["anthropic"]
-        model = _create_standard_model(
-            provider="anthropic",
-            provider_config=provider_config,
-            api_key="sk-test-key",
-            model_name="claude-sonnet-4-5-2025-929",
-            max_tokens=4095,
-        )
-
-        # Verify model was created successfully
-        assert model is not None
+        assert model.max_tokens == 2048

@@ -26,9 +26,9 @@ T = TypeVar("T", bound=BaseModel)
 
 # Models whose with_structured_output does NOT work reliably.
 # Most providers support tool calling; we denylist the exceptions.
-_NO_TOOL_CALLING_MODELS: set[str] = {
-    "ChatZhipuAI",
-}
+# Note: GLM now goes through ChatOpenAI (via init_chat_model with base_url),
+# which supports tool calling, so it's no longer on this list.
+_NO_TOOL_CALLING_MODELS: set[str] = set()
 
 
 @dataclass

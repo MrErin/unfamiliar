@@ -22,11 +22,12 @@ Created: 2026-03-02
 - [x] Phase 11: Interface contract generation — full LLM module audit *(inserted 2026-03-13)*
 - [x] Phase 12: Test reset & coverage — audit, fix drift, close gaps *(inserted 2026-03-13)*
 - [x] Phase 13: Campaign orchestration and CLI commands
-- [ ] Phase 14: TUI — layout, widgets, and command routing
-- [ ] Phase 15: TUI — screens and interaction flows
-- [ ] Phase 16: Film Noir theme and narrative
-- [ ] Phase 17: Tests for phases 13–16 (campaign, CLI, TUI, theme)
-- [ ] Phase 18: Polish — error handling, accessibility, and edge cases
+- [ ] Phase 14: Provider-agnostic LLM factory — drop ChatZhipuAI, config-driven providers *(inserted 2026-03-18)*
+- [ ] Phase 15: TUI — layout, widgets, and command routing
+- [ ] Phase 16: TUI — screens and interaction flows
+- [ ] Phase 17: Film Noir theme and narrative
+- [ ] Phase 18: Tests for phases 13–17 (campaign, CLI, TUI, theme, provider factory)
+- [ ] Phase 19: Polish — error handling, accessibility, and edge cases
 
 ## Notes
 
@@ -58,7 +59,7 @@ Phase 6 → Phase 7 → Phase 8 (tests)
                          ↓
                     Phase 10 (stabilization) → Phase 11 (contracts) → Phase 12 (test reset)
                                                                                               ↓
-                    Phase 13 → Phase 14 → Phase 15 → Phase 16 → Phase 17 (tests) → Phase 18
+                    Phase 13 → Phase 14 (provider factory) → Phase 15 → Phase 16 → Phase 17 → Phase 18 (tests) → Phase 19
 ```
 
 ### Phase 9 insertion (2026-03-13)
@@ -74,3 +75,9 @@ Three-phase insertion for pipeline stabilization and test reset. Trigger: pipeli
 - **Phase 12:** Fresh session for test audit, drift fixes, coverage gaps
 
 All subsequent phases renumbered +3 (old 10→13, 11→14, etc.).
+
+### Phase 14 insertion (2026-03-18)
+
+Provider-agnostic factory inserted before TUI phases. Trigger: `ChatZhipuAI` uses legacy JWT authentication that routes to wrong rate-limit tier, causing 429 errors on every request despite paid account. Fix: replace with OpenAI-compatible `init_chat_model` path using `Bearer` auth (same as user's working agentic tools). Also makes provider/model selection config-driven and drops GLM-specific `max_tokens` logic.
+
+All subsequent phases renumbered +1 (old 14→15, 15→16, etc.).

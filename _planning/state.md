@@ -1,14 +1,36 @@
 # Project State
 
 ## Current Phase
-Phase: 13
-Status: complete
+Phase: 14
+Status: review
 Last Updated: 2026-03-18
 
 ## Requirements Location
 `_planning/requirements.md`
 
 ## Session Log
+### 2026-03-18 (Review Session — Phase 14)
+- Reviewed: All phase 14 code (config.py, factory.py, structured.py, retry.py, tests)
+- **Bug found and fixed:** `retry.py` exhausted-retries branch used `str.append()` (invalid) — crashes with `AttributeError` whenever a real HTTP 429 response has a body (always). Fixed to `+=`. Removed duplicate `break`.
+- **Phase 14 core confirmed working:** New traceback goes through `langchain_openai`, not `langchain_community/zhipuai`. JWT→Bearer auth switch is live.
+- **429 still ongoing:** GLM rate-limits even via OpenAI-compatible endpoint with Bearer auth. New hypothesis: GLM may have separate (lower) quotas for Structured Outputs API (`response_format` JSON schema), which is now used since `ChatZhipuAI` was removed from `_NO_TOOL_CALLING_MODELS`.
+- **Test gap noted:** Exhausted-retries test uses synthetic exception without `response.text`; body is always None, bug was invisible. Phase 18 should add a test with a realistic HTTP exception that has a response body.
+- Investigation steps documented in `ua_testing.md` and `user_feedback.md`
+- Updated: `llm_integration_notes.md` with current state (was still describing old ChatZhipuAI path)
+- Next: User runs investigation steps from `ua_testing.md`
+
+### 2026-03-18 (Phase Shift — Provider-Agnostic Factory)
+- Trigger: GLM 429 errors traced to `ChatZhipuAI` legacy JWT authentication
+- Root cause: LangChain community package sends JWT token instead of `Bearer` API key, likely routing to wrong rate-limit tier
+- Solution: Replace `ChatZhipuAI` with `init_chat_model(model_provider="openai", base_url=...)` — same auth method as working agentic tools
+- Scope: Config-driven provider/model selection, single factory code path, drop GLM-specific max_tokens, add `langchain-openai`, remove `pyjwt`
+- Includes: Interface contracts for inter-phase code (commits bb4077d through f409239)
+- Created: `phase_shift_requirements_phase14.md` with full scope
+- Updated: Roadmap — inserted Phase 14, renumbered 15-19
+- Decisions: Built-in provider registry + config overrides; generous optional max_tokens ceiling; keep retry/truncation logic unchanged
+- Status: Ready for `/plan:phase 14`
+- Next: User installs `langchain-openai` on host, then plan and build
+
 ### 2026-03-18 (Review Session — Phase 13)
 - Reviewed: All campaign module code (types, discovery, persister, missions, progress, orchestrator)
 - Created: phase_summary.md, user_feedback.md

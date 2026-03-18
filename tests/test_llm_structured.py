@@ -619,8 +619,8 @@ class TestCreateStructuredChain:
     """Test create_structured_chain function for building provider-agnostic LLM chains.
 
     Contract behaviors to verify:
-    - Tool-calling models use with_structured_output
-    - Non-tool-calling models (ChatZhipuAI) use prompt-based fallback
+    - Tool-calling models (including GLM via ChatOpenAI) use with_structured_output
+    - Unknown model classes are assumed to support tool calling
     - Chain invoke returns schema instance for tool-calling model
     - JSON parse failure raises ValueError with specific message format
     - Schema validation failure raises ValueError with specific message format
@@ -648,17 +648,28 @@ class TestCreateStructuredChain:
         mock_model.with_structured_output.assert_called_once_with(_SimpleTestSchema)
         mock_prompt.__or__.assert_called_once_with(mock_structured)
 
-    def test_non_tool_calling_model_uses_prompt_based_fallback(self):
-        """Non-tool-calling model (ChatZhipuAI) does not call with_structured_output."""
+    def test_glm_uses_tool_calling_via_openai(self):
+        """GLM now uses ChatOpenAI via init_chat_model, which supports tool calling."""
+        expected = _SimpleTestSchema(name="test", value=42)
+
         mock_model = MagicMock()
-        mock_model.__class__.__name__ = "ChatZhipuAI"
+        mock_model.__class__.__name__ = "ChatOpenAI"
+        mock_structured = MagicMock()
+        mock_structured.invoke.return_value = expected
+        mock_model.with_structured_output.return_value = mock_structured
 
         mock_prompt = MagicMock()
-        mock_prompt.__or__ = MagicMock(return_value=MagicMock())
+        mock_chain = MagicMock()
+        mock_chain.invoke.return_value = expected
+        mock_prompt.__or__ = MagicMock(return_value=mock_chain)
 
-        create_structured_chain(mock_model, mock_prompt, _SimpleTestSchema)
+        chain = create_structured_chain(mock_model, mock_prompt, _SimpleTestSchema)
+        result = chain.invoke({"input": "test"})
 
-        mock_model.with_structured_output.assert_not_called()
+        mock_model.with_structured_output.assert_called_once_with(_SimpleTestSchema)
+        assert isinstance(result, _SimpleTestSchema)
+        assert result.name == "test"
+        assert result.value == 42
 
     def test_chain_invoke_returns_schema_instance_for_tool_calling_model(self):
         """Chain invoke on tool-calling model returns validated schema instance."""

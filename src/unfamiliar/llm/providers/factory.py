@@ -1,7 +1,8 @@
 """Provider factory for creating LangChain chat models.
 
 Provides a unified interface for creating chat models from different
-LLM providers based on user configuration.
+LLM providers based on user configuration. All providers go through
+init_chat_model with OpenAI-compatible providers using base_url.
 """
 
 from __future__ import annotations
@@ -12,7 +13,6 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from langchain.chat_models import init_chat_model
-from langchain_community.chat_models import ChatZhipuAI
 
 from unfamiliar.config import APIKeyError, resolve_api_key
 from unfamiliar.llm.exceptions import ProviderError
@@ -30,26 +30,35 @@ class ProviderConfig:
     """Configuration for a single LLM provider.
 
     Attributes:
-        langchain_id: Provider identifier LangChain uses internally
+        langchain_provider: LangChain provider identifier (e.g., "anthropic", "openai")
         default_model: Default model name to use if none specified
-        max_token_budget: Maximum context token budget the provider can handle.
-            Free-tier providers have strict TPM limits that require smaller contexts.
+        api_key_env: Environment variable name for the API key
+        base_url: Custom API endpoint URL (for OpenAI-compatible providers)
         retry_base_delay: Base delay in seconds for exponential backoff on retries.
             Providers with aggressive rate limits (GLM) need longer delays.
     """
 
-    langchain_id: str
+    langchain_provider: str
     default_model: str
-    max_token_budget: int | None = None
+    api_key_env: str
+    base_url: str | None = None
     retry_base_delay: float = 1.0
 
 
-# Provider configurations keyed by user-facing name
-_PROVIDERS: dict[str, ProviderConfig] = {
-    "anthropic": ProviderConfig("anthropic", "claude-sonnet-4-5-2025-929"),
+# Built-in provider configurations keyed by user-facing name
+_BUILTIN_PROVIDERS: dict[str, ProviderConfig] = {
+    "anthropic": ProviderConfig(
+        langchain_provider="anthropic",
+        default_model="claude-sonnet-4-5-2025-929",
+        api_key_env="ANTHROPIC_API_KEY",
+    ),
     "glm": ProviderConfig(
-        "zhipuai", "glm-4-flash", retry_base_delay=2.0
-    ),  # GLM uses concurrency-based limits; sequential calls need short backoff only
+        langchain_provider="openai",
+        default_model="glm-4-flash",
+        api_key_env="ZHIPUAI_API_KEY",
+        base_url="https://open.bigmodel.cn/api/paas/v4/",
+        retry_base_delay=2.0,  # GLM uses concurrency-based limits
+    ),
 }
 
 # Shared default parameters for all providers
@@ -68,60 +77,74 @@ def get_retry_delay(provider_name: str) -> float:
         Returns 1.0 for unknown providers.
     """
     provider = provider_name.lower().strip()
-    config = _PROVIDERS.get(provider)
+    config = _BUILTIN_PROVIDERS.get(provider)
     if config:
         return config.retry_base_delay
     return 1.0  # Default for unknown providers
 
 
-def _get_default_max_tokens(model_name: str | None = None) -> int:
-    """Get max_tokens from environment, model family, or fallback default.
+def get_provider_config(
+    provider_name: str,
+    config: UnfamiliarConfig,
+) -> ProviderConfig:
+    """Merge config overrides onto built-in provider defaults.
 
-    Priority: UNFAMILIAR_MAX_TOKENS env var > model-family default > 4095.
+    Args:
+        provider_name: Provider name (e.g., "anthropic", "glm"). Case-insensitive.
+        config: User configuration with optional LLM overrides.
 
-    GLM Flash models are capped at 4095 (documented hardware limit).
-    GLM standard models (GLM-4, GLM-4.5, GLM-4.7, GLM-5+) support up to 128K
-    output tokens; we default to 4096 for those.
+    Returns:
+        ProviderConfig with merged values.
+
+    Raises:
+        ProviderError: If the provider name is not recognized.
     """
+    normalized = provider_name.lower().strip()
+    builtin = _BUILTIN_PROVIDERS.get(normalized)
+    if builtin is None:
+        raise ProviderError(
+            f"Unknown provider: '{provider_name}'. "
+            f"Supported providers: {', '.join(_BUILTIN_PROVIDERS.keys())}"
+        )
+
+    # Apply config overrides (non-None values from config.llm replace defaults)
+    return ProviderConfig(
+        langchain_provider=builtin.langchain_provider,
+        default_model=config.llm.model or builtin.default_model,
+        api_key_env=config.llm.api_key_env or builtin.api_key_env,
+        base_url=(
+            config.llm.base_url
+            if config.llm.base_url is not None
+            else builtin.base_url
+        ),
+        retry_base_delay=builtin.retry_base_delay,  # Not user-configurable
+    )
+
+
+def _resolve_max_tokens(
+    config: UnfamiliarConfig,
+    max_tokens_override: int | None,
+) -> int | None:
+    """Resolve max_tokens from override, config, or env var.
+
+    Priority: max_tokens param > config.llm.max_tokens > UNFAMILIAR_MAX_TOKENS > None.
+
+    Returns None if not set anywhere, meaning the model decides output length.
+    """
+    if max_tokens_override is not None:
+        return max_tokens_override
+    if config.llm.max_tokens is not None:
+        return config.llm.max_tokens
     env_value = os.environ.get("UNFAMILIAR_MAX_TOKENS")
     if env_value:
         try:
             return int(env_value)
         except ValueError:
             logger.warning(
-                "Invalid UNFAMILIAR_MAX_TOKENS value '%s', using default",
+                "Invalid UNFAMILIAR_MAX_TOKENS value '%s', ignoring",
                 env_value,
             )
-
-    if model_name:
-        return _max_tokens_for_glm_model(model_name)
-
-    return 4095
-
-
-def _max_tokens_for_glm_model(model_name: str) -> int:
-    """Return the default max_tokens for a GLM model based on its family.
-
-    Flash models have a documented 4095 ceiling.
-    Standard/premium models (GLM-4, GLM-4.5, GLM-4.7, GLM-5+) support 128K
-    but 4096 is a practical default for structured generation.
-    """
-    if "flash" in model_name.lower():
-        return 4095
-    return 4096
-
-
-def get_effective_token_budget(config: UnfamiliarConfig) -> int:
-    """Return the token budget capped by provider limits.
-
-    If the provider defines a max_token_budget and the user's configured
-    budget exceeds it, returns the provider cap instead.
-    """
-    provider = config.provider.lower().strip()
-    provider_config = _PROVIDERS.get(provider)
-    if provider_config and provider_config.max_token_budget is not None:
-        return min(config.token_budget, provider_config.max_token_budget)
-    return config.token_budget
+    return None
 
 
 def create_chat_model(
@@ -130,10 +153,14 @@ def create_chat_model(
 ) -> BaseChatModel:
     """Create a LangChain chat model from user configuration.
 
+    All providers go through init_chat_model. OpenAI-compatible providers
+    (like GLM/Zhipu) use model_provider="openai" with a base_url.
+
     Args:
         config: User configuration containing provider selection and API keys
-        max_tokens: Override max output tokens. If None, uses UNFAMILIAR_MAX_TOKENS
-            env var, then model-family default (Flash→4095, others→4096).
+        max_tokens: Override max output tokens. If None, uses config.llm.max_tokens,
+            then UNFAMILIAR_MAX_TOKENS env var. If still None, omits max_tokens
+            from the API call (model decides).
 
     Returns:
         A configured BaseChatModel instance
@@ -142,93 +169,76 @@ def create_chat_model(
         ProviderError: If the provider is unknown, API key is missing, or provider
         package is not installed.
     """
-    provider = config.provider.lower().strip()
+    provider_name = config.provider.lower().strip()
     model_override = os.environ.get("UNFAMILIAR_MODEL")
-    logger.debug("Creating chat model for provider: %s", provider)
+    logger.debug("Creating chat model for provider: %s", provider_name)
 
-    # Validate provider exists
-    if provider not in _PROVIDERS:
-        raise ProviderError(
-            f"Unknown provider: '{config.provider}'. "
-            f"Supported providers: {', '.join(_PROVIDERS.keys())}"
-        )
-
+    # Get merged provider config (registry defaults + config overrides)
     try:
-        api_key = resolve_api_key(provider, config)
+        provider_config = get_provider_config(provider_name, config)
+    except ProviderError:
+        raise  # Re-raise unknown provider error
+
+    # Resolve API key using registry's api_key_env
+    try:
+        api_key = resolve_api_key(
+            provider_name,
+            config,
+            api_key_env_override=provider_config.api_key_env,
+        )
     except APIKeyError as exc:
         raise ProviderError(
-            f"No API key found for provider '{provider}'. "
-            f"Set the appropriate environment variable or add it to the config."
+            f"No API key found for provider '{provider_name}'. "
+            f"Set the {provider_config.api_key_env} environment variable."
         ) from exc
 
-    # Create model - GLM needs special handling (not supported by init_chat_model)
+    # Determine model name (env override > config > registry default)
+    model_name = model_override or provider_config.default_model
+
+    # Resolve max_tokens (may be None → omit from API call)
+    effective_max_tokens = _resolve_max_tokens(config, max_tokens)
+
+    # Build kwargs for init_chat_model
+    kwargs: dict = {
+        "model": model_name,
+        "model_provider": provider_config.langchain_provider,
+        "api_key": api_key,
+        "temperature": _DEFAULT_TEMPERATURE,
+        "max_retries": _DEFAULT_MAX_RETRIES,
+    }
+
+    # Add base_url only for OpenAI-compatible providers
+    if provider_config.base_url is not None:
+        kwargs["base_url"] = provider_config.base_url
+
+    # Add max_tokens only if explicitly set (let model decide otherwise)
+    if effective_max_tokens is not None:
+        kwargs["max_tokens"] = effective_max_tokens
+
     try:
-        model_name = model_override or _PROVIDERS[provider].default_model
-        # GLM model families have different max_tokens ceilings
-        glm_model_hint = model_name if provider == "glm" else None
-        effective_max_tokens = max_tokens or _get_default_max_tokens(glm_model_hint)
-        if provider == "glm":
-            return _create_glm_model(api_key, model_name, effective_max_tokens)
-        else:
-            return _create_standard_model(
-                provider,
-                _PROVIDERS[provider],
-                api_key,
-                model_name,
-                effective_max_tokens,
-            )
+        model = init_chat_model(**kwargs)
+        extras = []
+        if effective_max_tokens is not None:
+            extras.append(f"max_tokens={effective_max_tokens}")
+        if provider_config.base_url is not None:
+            extras.append(f"base_url={provider_config.base_url}")
+        extra_str = ", ".join(extras) if extras else ""
+        logger.info(
+            "Created %s chat model: %s (provider=%s, "
+            "temperature=%.1f%s)",
+            provider_name,
+            model_name,
+            provider_config.langchain_provider,
+            _DEFAULT_TEMPERATURE,
+            extra_str,
+        )
+        return model
     except ImportError as exc:
         raise ProviderError(
-            f"Failed to initialize {provider} provider. "
+            f"Failed to initialize {provider_name} provider. "
             f"Ensure the required package is installed: {exc}"
         ) from exc
     except (ValueError, TypeError) as exc:
-        raise ProviderError(f"Failed to initialize {provider} provider: {exc}") from exc
-
-
-def _create_standard_model(
-    provider: str,
-    provider_config: ProviderConfig,
-    api_key: str,
-    model_name: str | None = None,
-    max_tokens: int = 4095,
-) -> BaseChatModel:
-    """Create a model using LangChain's init_chat_model (for supported providers)."""
-    resolved_model = model_name or provider_config.default_model
-    model = init_chat_model(
-        model=resolved_model,
-        model_provider=provider_config.langchain_id,
-        api_key=api_key,
-        temperature=_DEFAULT_TEMPERATURE,
-        max_tokens=max_tokens,
-        max_retries=_DEFAULT_MAX_RETRIES,
-    )
-    logger.info(
-        "Created %s chat model: %s (temperature=%.1f, max_tokens=%d)",
-        provider,
-        resolved_model,
-        _DEFAULT_TEMPERATURE,
-        max_tokens,
-    )
-    return model
-
-
-def _create_glm_model(
-    api_key: str,
-    model_name: str,
-    max_tokens: int = 4095,
-) -> BaseChatModel:
-
-    model = ChatZhipuAI(
-        model=model_name,
-        zhipuai_api_key=api_key,
-        temperature=_DEFAULT_TEMPERATURE,
-        max_tokens=max_tokens,
-    )
-    logger.info(
-        "Created glm chat model: %s (temperature=%.1f, max_tokens=%d)",
-        model_name,
-        _DEFAULT_TEMPERATURE,
-        max_tokens,
-    )
-    return model
+        raise ProviderError(
+            f"Failed to initialize {provider_name} provider: {exc}"
+        ) from exc

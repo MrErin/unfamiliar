@@ -37,7 +37,27 @@ _DEFAULT_CONFIG_CONTENT = f"""\
 provider = "{DEFAULT_PROVIDER}"
 token_budget = {DEFAULT_TOKEN_BUDGET}
 theme = "{DEFAULT_THEME}"
+
+# Optional: Override LLM provider defaults
+# [llm]
+# model = "glm-4-flash"           # Override default model
+# base_url = "https://..."        # Custom API endpoint
+# api_key_env = "MY_API_KEY"      # Custom env var for API key
+# max_tokens = 4096               # Max output tokens
 """
+
+
+class LLMConfig(BaseModel):
+    """LLM provider configuration overrides.
+
+    All fields default to None, meaning registry defaults are used.
+    Setting a field overrides the built-in default for the selected provider.
+    """
+
+    model: str | None = Field(default=None)
+    base_url: str | None = Field(default=None)
+    api_key_env: str | None = Field(default=None)
+    max_tokens: int | None = Field(default=None, gt=0)
 
 
 class UnfamiliarConfig(BaseModel):
@@ -47,6 +67,7 @@ class UnfamiliarConfig(BaseModel):
     token_budget: int = Field(default=DEFAULT_TOKEN_BUDGET, gt=0)
     theme: str = Field(default=str(DEFAULT_THEME))
     api_keys: dict[str, str] = Field(default_factory=dict)
+    llm: LLMConfig = Field(default_factory=LLMConfig)
     config_path: Path | None = Field(default=None, exclude=True)
 
 
@@ -170,35 +191,59 @@ def load_config(
     # api_keys no longer loaded from config file - env vars only
     api_keys: dict[str, str] = {}
 
+    # Parse [llm] section for provider overrides
+    llm_data = data.get("llm", {})
+    llm_config = LLMConfig(
+        model=llm_data.get("model"),
+        base_url=llm_data.get("base_url"),
+        api_key_env=llm_data.get("api_key_env"),
+        max_tokens=llm_data.get("max_tokens"),
+    )
+
     return UnfamiliarConfig(
         provider=general.get("provider", DEFAULT_PROVIDER),
         token_budget=general.get("token_budget", DEFAULT_TOKEN_BUDGET),
         theme=general.get("theme", str(DEFAULT_THEME)),
         api_keys=api_keys,
+        llm=llm_config,
         config_path=path,
     )
 
 
-def resolve_api_key(provider: str, config: UnfamiliarConfig) -> str:
+def resolve_api_key(
+    provider: str,
+    config: UnfamiliarConfig,
+    api_key_env_override: str | None = None,
+) -> str:
     """Resolve an API key for the given provider.
 
     Lookup order:
-    1. Provider-specific environment variable (e.g., ANTHROPIC_API_KEY)
-    2. Generic UNFAMILIAR_API_KEY environment variable
+    1. Config-specified env var (api_key_env_override or config.llm.api_key_env)
+    2. Provider-specific environment variable (e.g., ANTHROPIC_API_KEY)
+    3. Generic UNFAMILIAR_API_KEY environment variable
 
     Raises APIKeyError if no key is found.
     """
+    # Priority 1: Explicit override (from provider registry or config)
+    env_override = api_key_env_override or config.llm.api_key_env
+    if env_override:
+        key = os.environ.get(env_override)
+        if key:
+            return key
+
+    # Priority 2: Legacy provider-specific env var
     env_var = _PROVIDER_ENV_VARS.get(provider)
     if env_var:
         key = os.environ.get(env_var)
         if key:
             return key
 
+    # Priority 3: Generic fallback
     generic_key = os.environ.get(_GENERIC_ENV_VAR)
     if generic_key:
         return generic_key
 
-    env_hint = f" ({env_var})" if env_var else ""
+    env_hint = f" ({env_override or env_var})" if (env_override or env_var) else ""
     raise APIKeyError(
         f"No API key found for provider '{provider}'. "
         f"Set the{env_hint} environment variable."

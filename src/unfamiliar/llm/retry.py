@@ -92,13 +92,12 @@ def with_llm_retry(
                 # Exhausted retries on transient error - log with rate limit info
                 rate_limit_info = _extract_rate_limit_info(exc)
                 body = _extract_response_body(exc)
-                logger.error(
-                    "LLM call failed after %d attempts: %s%s%s",
-                    max_attempts,
-                    exc,
-                    f"\n  Rate limit headers: {rate_limit_info}" if rate_limit_info else "",
-                    f"\n  Response body: {body}" if body else "",
-                )
+                rate_msg = f"LLM call failed after {max_attempts} attempts: {exc}"
+                if rate_limit_info:
+                    rate_msg += f"\n  Rate limit headers: {rate_limit_info}"
+                if body:
+                    rate_msg += f"\n  Response body: {body}"
+                logger.error(rate_msg)
                 break
 
             # Check for authentication errors - fail immediately
