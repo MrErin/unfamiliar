@@ -89,10 +89,15 @@ def with_llm_retry(
                     )
                     time.sleep(delay)
                     continue
+                # Exhausted retries on transient error - log with rate limit info
+                rate_limit_info = _extract_rate_limit_info(exc)
+                body = _extract_response_body(exc)
                 logger.error(
-                    "LLM call failed after %d attempts: %s",
+                    "LLM call failed after %d attempts: %s%s%s",
                     max_attempts,
                     exc,
+                    f"\n  Rate limit headers: {rate_limit_info}" if rate_limit_info else "",
+                    f"\n  Response body: {body}" if body else "",
                 )
                 break
 
@@ -189,6 +194,41 @@ def _extract_response_body(exc: Exception) -> str | None:
             if text:
                 return text[:500]
         # Walk both explicit and implicit cause chains
+        current = getattr(current, "__cause__", None) or getattr(
+            current, "__context__", None
+        )
+    return None
+
+
+def _extract_rate_limit_info(exc: Exception) -> str | None:
+    """Extract rate limit info from 429 response headers.
+
+    Returns a human-readable string with Retry-After or rate limit headers,
+    or None if not found.
+    """
+    current: BaseException | None = exc
+    seen: set[int] = set()
+    while current and id(current) not in seen:
+        seen.add(id(current))
+        response = getattr(current, "response", None)
+        if response is not None:
+            headers = getattr(response, "headers", None)
+            if headers is not None:
+                info_parts = []
+                # Check common rate limit headers
+                for header in [
+                    "Retry-After",
+                    "X-RateLimit-Reset",
+                    "X-RateLimit-Remaining",
+                    "X-RateLimit-Limit",
+                    "ratelimit-reset",
+                    "ratelimit-remaining",
+                ]:
+                    value = headers.get(header)
+                    if value:
+                        info_parts.append(f"{header}: {value}")
+                if info_parts:
+                    return ", ".join(info_parts)
         current = getattr(current, "__cause__", None) or getattr(
             current, "__context__", None
         )

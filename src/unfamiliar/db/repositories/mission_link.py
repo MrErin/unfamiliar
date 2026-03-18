@@ -78,6 +78,8 @@ class MissionLinkRepository:
     def get_missions_for_module(self, module_id: int) -> list[int]:
         """Get mission IDs linked to a module.
 
+        # Used by: TUI Phase 14-15 (missions grouped by module)
+
         Args:
             module_id: The module's primary key.
 

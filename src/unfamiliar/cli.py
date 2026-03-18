@@ -5,7 +5,15 @@ from pathlib import Path
 import typer
 
 from unfamiliar import __version__
-from unfamiliar.config import ConfigError, load_config
+from unfamiliar.campaign import (
+    CampaignOrchestrationError,
+    create_campaign,
+    discover_campaigns,
+    get_campaign_progress,
+    resume_campaign,
+)
+from unfamiliar.config import ConfigError, get_campaign_dir, load_config
+from unfamiliar.db import open_campaign_db
 
 app = typer.Typer(
     name="unfamiliar",
@@ -46,20 +54,54 @@ def investigate(
 ) -> None:
     """Start a new investigation or resume an existing one.
 
-    Analyzes the codebase and launches an interactive TUI session with
-    gamified missions to guide you through understanding the code.
+    Analyzes the codebase and generates gamified missions to guide you
+    through understanding the code. Use 'unfamiliar campaigns' to list
+    all saved campaigns.
     """
     _validate_git_repo(repo_path)
 
     try:
-        load_config()
+        config = load_config()
     except ConfigError as exc:
         typer.secho(f"Configuration error: {exc}", fg=typer.colors.RED, err=True)
         raise typer.Exit(1) from exc
 
+    def progress_callback(message: str) -> None:
+        """Print progress updates to stderr."""
+        typer.secho(f"  {message}", fg=typer.colors.CYAN, err=True)
+
+    typer.secho(f"Starting investigation for: {repo_path}", fg=typer.colors.GREEN)
+
+    try:
+        campaign = create_campaign(
+            repo_path=repo_path,
+            config=config,
+            progress_callback=progress_callback,
+        )
+    except CampaignOrchestrationError as exc:
+        typer.secho(f"Error: {exc}", fg=typer.colors.RED, err=True)
+        raise typer.Exit(1) from exc
+
+    # Get progress stats
+    campaign_dir = get_campaign_dir(repo_path)
+    with open_campaign_db(campaign_dir) as db:
+        progress = get_campaign_progress(db, campaign.id)
+
     typer.secho(
-        f"[placeholder] Would start investigation for: {repo_path}",
-        fg=typer.colors.YELLOW,
+        f"\nInvestigation ready: {progress.completed_missions}/"
+        f"{progress.total_missions} missions available",
+        fg=typer.colors.GREEN,
+    )
+
+    if progress.locked_missions > 0:
+        typer.secho(
+            f"  {progress.locked_missions} locked (complete prerequisites to unlock)",
+            fg=typer.colors.YELLOW,
+        )
+
+    typer.secho(
+        "\nTUI coming in Phase 14 — use 'unfamiliar campaigns' to view progress",
+        fg=typer.colors.CYAN,
     )
 
 
@@ -67,7 +109,8 @@ def investigate(
 def campaigns() -> None:
     """List all saved campaigns.
 
-    Shows campaign name, repository, status, and last activity date.
+    Shows campaign name, repository, status, missions completed/total,
+    and last activity date.
     """
     try:
         load_config()
@@ -75,7 +118,60 @@ def campaigns() -> None:
         typer.secho(f"Configuration error: {exc}", fg=typer.colors.RED, err=True)
         raise typer.Exit(1) from exc
 
-    typer.secho("[placeholder] Would list all saved campaigns", fg=typer.colors.YELLOW)
+    discovered = discover_campaigns()
+
+    if not discovered:
+        typer.secho("No campaigns found.", fg=typer.colors.YELLOW)
+        typer.secho(
+            "Run 'unfamiliar investigate <repo>' to start a new investigation.",
+            fg=typer.colors.CYAN,
+        )
+        return
+
+    typer.secho("\nSaved Campaigns:", fg=typer.colors.GREEN, bold=True)
+    typer.secho("")
+
+    for info in discovered:
+        # Format status with color
+        if info.is_orphaned:
+            status_str = typer.style("ORPHANED", fg=typer.colors.RED)
+        elif info.status.value == "active":
+            status_str = typer.style("ACTIVE", fg=typer.colors.GREEN)
+        elif info.status.value == "initializing":
+            status_str = typer.style("INITIALIZING", fg=typer.colors.YELLOW)
+        else:
+            status_str = typer.style(info.status.value.upper(), fg=typer.colors.WHITE)
+
+        # Format repo name
+        repo_name = info.repo_path.name if info.repo_path else "(unknown)"
+
+        # Format progress
+        progress_str = (
+            f"{info.completed_count}/{info.mission_count} missions"
+            if info.mission_count > 0
+            else "no missions"
+        )
+
+        # Format timestamp
+        updated_str = (
+            info.updated_at.strftime("%Y-%m-%d %H:%M")
+            if info.updated_at
+            else "unknown"
+        )
+
+        typer.echo(f"  {repo_name}")
+        typer.secho(f"    Status: {status_str}  •  {progress_str}  •  {updated_str}")
+
+        if info.is_orphaned:
+            typer.secho(
+                "    Warning: Repository path no longer exists",
+                fg=typer.colors.RED,
+            )
+
+    typer.secho(
+        f"\n{len(discovered)} campaign(s) found",
+        fg=typer.colors.CYAN,
+    )
 
 
 @app.command()
@@ -90,15 +186,44 @@ def resume() -> None:
         typer.secho(f"Configuration error: {exc}", fg=typer.colors.RED, err=True)
         raise typer.Exit(1) from exc
 
+    campaign = resume_campaign()
+
+    if campaign is None:
+        typer.secho("No active campaigns found.", fg=typer.colors.YELLOW)
+        typer.secho(
+            "Run 'unfamiliar investigate <repo>' to start a new investigation.",
+            fg=typer.colors.CYAN,
+        )
+        return
+
+    # Get progress
+    campaign_dir = get_campaign_dir(Path(campaign.repo_path))
+    with open_campaign_db(campaign_dir) as db:
+        progress = get_campaign_progress(db, campaign.id)
+
+    typer.secho(f"Resuming: {campaign.repo_path}", fg=typer.colors.GREEN)
     typer.secho(
-        "[placeholder] Would resume most recent campaign",
+        f"  Progress: {progress.completed_missions}/{progress.total_missions} missions",
+        fg=typer.colors.CYAN,
+    )
+    typer.secho(
+        f"  Available: {progress.available_missions}  •  "
+        f"Locked: {progress.locked_missions}  •  "
+        f"In Progress: {progress.in_progress_missions}",
+        fg=typer.colors.CYAN,
+    )
+
+    typer.secho(
+        "\nTUI coming in Phase 14 — use 'unfamiliar campaigns' to view all",
         fg=typer.colors.YELLOW,
     )
 
 
 @app.command()
 def reconnect(
-    campaign: str = typer.Argument(..., help="Campaign name or ID to reconnect."),  # noqa: B008
+    campaign: str = typer.Argument(  # noqa: B008
+        ..., help="Campaign name or ID to reconnect."
+    ),
     new_path: Path = typer.Argument(  # noqa: B008
         ...,
         exists=True,
@@ -120,9 +245,15 @@ def reconnect(
         typer.secho(f"Configuration error: {exc}", fg=typer.colors.RED, err=True)
         raise typer.Exit(1) from exc
 
+    # For now, this is a placeholder - the full reconnect logic needs
+    # the campaign ID lookup which isn't implemented yet
     typer.secho(
         f"[placeholder] Would reconnect campaign '{campaign}' to: {new_path}",
         fg=typer.colors.YELLOW,
+    )
+    typer.secho(
+        "Reconnect will be fully implemented after the TUI phase.",
+        fg=typer.colors.CYAN,
     )
 
 
@@ -142,13 +273,11 @@ def upgrade(
         typer.secho(f"Configuration error: {exc}", fg=typer.colors.RED, err=True)
         raise typer.Exit(1) from exc
 
-    if campaign:
-        typer.secho(
-            f"[placeholder] Would upgrade campaign: {campaign}",
-            fg=typer.colors.YELLOW,
-        )
-    else:
-        typer.secho("[placeholder] Would upgrade all campaigns", fg=typer.colors.YELLOW)
+    # All campaigns use schema 1.0 for MVP
+    typer.secho(
+        "Schema upgrade not needed for v1.0 — all campaigns use schema 1.0",
+        fg=typer.colors.GREEN,
+    )
 
 
 def _validate_git_repo(path: Path) -> None:

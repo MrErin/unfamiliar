@@ -21,7 +21,7 @@ Created: 2026-03-02
 - [x] Phase 10: Pipeline stabilization — multi-call missions, retry delays, verify 13 fixes *(inserted 2026-03-13)*
 - [x] Phase 11: Interface contract generation — full LLM module audit *(inserted 2026-03-13)*
 - [x] Phase 12: Test reset & coverage — audit, fix drift, close gaps *(inserted 2026-03-13)*
-- [ ] Phase 13: Campaign orchestration and CLI commands
+- [x] Phase 13: Campaign orchestration and CLI commands
 - [ ] Phase 14: TUI — layout, widgets, and command routing
 - [ ] Phase 15: TUI — screens and interaction flows
 - [ ] Phase 16: Film Noir theme and narrative

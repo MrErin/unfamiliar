@@ -46,16 +46,46 @@ class TestValidateGitRepo:
 
     def test_investigate_accepts_git_directory(self, tmp_path: Path):
         """investigate proceeds for valid git directory."""
+        from unfamiliar.models.campaign import Campaign
+
         git_dir = tmp_path / "repo"
         git_dir.mkdir()
         (git_dir / ".git").mkdir()  # Fake git dir
 
-        # Mock load_config to avoid config dependency
-        with patch("unfamiliar.cli.load_config"):
+        # Mock both config and create_campaign
+        from unfamiliar.constants import CampaignStatus
+
+        mock_campaign = Campaign(
+            id=1,
+            repo_path=str(git_dir.resolve()),
+            status=CampaignStatus.ACTIVE,
+        )
+        with (
+            patch("unfamiliar.cli.load_config"),
+            patch(
+                "unfamiliar.cli.create_campaign",
+                return_value=mock_campaign,
+            ),
+            patch(
+                "unfamiliar.cli.get_campaign_progress",
+            ) as mock_progress,
+        ):
+            # Mock progress to return something sensible
+            from unfamiliar.campaign.types import CampaignProgress
+            mock_progress.return_value = CampaignProgress(
+                category_progress=[],
+                total_missions=10,
+                completed_missions=3,
+                available_missions=7,
+                locked_missions=0,
+                in_progress_missions=0,
+                overall_percent=30,
+                security_total=0,
+                security_completed=0,
+            )
             result = runner.invoke(app, ["investigate", str(git_dir)])
 
         assert result.exit_code == 0
-        assert "placeholder" in result.stdout.lower()
 
 
 class TestConfigErrorHandling:

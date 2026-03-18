@@ -1,7 +1,7 @@
 # Project State
 
 ## Current Phase
-Phase: 12
+Phase: 13
 Status: complete
 Last Updated: 2026-03-18
 
@@ -9,6 +9,43 @@ Last Updated: 2026-03-18
 `_planning/requirements.md`
 
 ## Session Log
+### 2026-03-18 (Review Session — Phase 13)
+- Reviewed: All campaign module code (types, discovery, persister, missions, progress, orchestrator)
+- Created: phase_summary.md, user_feedback.md
+- Updated: ua_testing.md with issue documentation
+- **Issue found:** Dead code in discovery.py lines 145-153 (first SQL query uses wrong enum and result is discarded)
+- Status: Approved with minor issue documented. Phase complete.
+- Next: `/plan:phase 14` for TUI implementation
+
+### 2026-03-18 (Build Session — Phase 13)
+- Completed: Phase 13 build — Campaign orchestration and CLI commands (9 tasks)
+- Created: 6 new modules in campaign/ package
+  - `campaign/types.py`: CampaignInfo, PersistResult, CompletionResult, CategoryProgress, CampaignProgress dataclasses
+  - `campaign/discovery.py`: discover_campaigns() with orphan detection
+  - `campaign/persister.py`: persist_briefing_data(), persist_pipeline_data() for LLM→DB mapping
+  - `campaign/missions.py`: complete_mission(), unlock_mission(), start_mission() lifecycle functions
+  - `campaign/progress.py`: get_campaign_progress() for computing completion stats
+  - `campaign/orchestrator.py`: create_campaign(), resume_campaign() main entry points
+- Updated: `cli.py` — All placeholder stubs replaced with real implementations
+- Updated: `campaign/__init__.py` — Public API exports
+- Fixed: CLI calling get_campaign_progress with wrong signature (Path vs CampaignDB, campaign_id)
+- Fixed: Test missing CampaignStatus import
+- Tests: 888 tests passing
+- Coverage: 81% overall, 33% on campaign module (orchestration code requires integration tests)
+- Status: Complete. Ready for user review.
+- Next: User review of Phase 13, then `/plan:phase 14` for TUI implementation
+
+### 2026-03-18 (Planning Session — Phase 13)
+- Completed: Phase 13 plan — Campaign orchestration and CLI commands (9 tasks)
+- Scope: Campaign lifecycle wiring (create, resume, list, complete, progress)
+- New files planned: `campaign/types.py`, `campaign/discovery.py`, `campaign/persister.py`, `campaign/missions.py`, `campaign/progress.py`, `campaign/orchestrator.py`
+- Updated file: `cli.py` (replace all placeholders), `campaign/__init__.py` (exports)
+- Interface contracts: 7 functions (discover_campaigns, persist_briefing_data, persist_pipeline_data, complete_mission, unlock_mission, get_campaign_progress, create_campaign, resume_campaign)
+- Deferred: TUI launch to Phase 14-15. CLI commands print status text for now.
+- CLEANUP-002 addressed: `get_missions_for_module` documented as TUI dependency
+- Status: Plan complete. Ready for user approval.
+- Next: User approves, then `/plan:build 13`
+
 ### 2026-03-18 (Documentation Sync — Post-Phase 12 Commits)
 - Synced: Documentation updated to reflect 4 commits made outside formal phase process
 - Commits covered: `92d2e8a`, `bb4077d`, `7f41888`, `45bd158`, `8eb9a09`
