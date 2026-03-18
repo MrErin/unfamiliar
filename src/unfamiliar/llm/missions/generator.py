@@ -92,7 +92,9 @@ def generate_category_missions(
 
     # Create the structured output chain (provider-agnostic)
 
-    chain = create_structured_chain(model, MISSION_PROMPT, CategoryMissionsResponse)
+    chain = create_structured_chain(
+        model, MISSION_PROMPT, CategoryMissionsResponse, provider_name=provider_name
+    )
 
     # Prepare input
     input_data = {
@@ -226,7 +228,9 @@ def generate_category_missions_multi(
 
     # Create the structured output chain (provider-agnostic)
 
-    chain = create_structured_chain(model, MISSION_PROMPT, CategoryMissionsResponse)
+    chain = create_structured_chain(
+        model, MISSION_PROMPT, CategoryMissionsResponse, provider_name=provider_name
+    )
 
     all_missions: list[MissionItemResponse] = []
     all_chains: list[ChainResponse] = []

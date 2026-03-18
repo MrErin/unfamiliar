@@ -75,7 +75,7 @@ Currently `config.py` maps `"glm"` → `"GLM_API_KEY"`. The phase shift requirem
 - Remove `max_token_budget` from `ProviderConfig` (no longer used)
 - Update `_PROVIDERS` → `_BUILTIN_PROVIDERS`:
   - `"anthropic"`: `langchain_provider="anthropic"`, `default_model="claude-sonnet-4-5-2025-929"`, `api_key_env="ANTHROPIC_API_KEY"`
-  - `"glm"`: `langchain_provider="openai"`, `default_model="glm-4-flash"`, `base_url="https://open.bigmodel.cn/api/paas/v4/"`, `api_key_env="ZHIPUAI_API_KEY"`, `retry_base_delay=2.0`
+  - `"glm"`: `langchain_provider="openai"`, `default_model="glm-4-flash"`, `base_url="https://api.z.ai/api/coding/paas/v4"`, `api_key_env="ZHIPUAI_API_KEY"`, `retry_base_delay=2.0`
 - Add `get_provider_config(provider_name: str, config: UnfamiliarConfig) -> ProviderConfig` function that merges config overrides onto registry defaults:
   - Looks up provider in `_BUILTIN_PROVIDERS`
   - Overlays non-None fields from `config.llm` (model, base_url, api_key_env)
@@ -157,7 +157,7 @@ Currently `config.py` maps `"glm"` → `"GLM_API_KEY"`. The phase shift requirem
 
 **Action:**
 - **test_llm_provider.py:**
-  - `TestValidGlmProvider`: GLM now goes through `init_chat_model` (not `_create_glm_model`). Update to mock `init_chat_model` and verify it's called with `model_provider="openai"`, `base_url="https://open.bigmodel.cn/api/paas/v4/"`, model name, and API key
+  - `TestValidGlmProvider`: GLM now goes through `init_chat_model` (not `_create_glm_model`). Update to mock `init_chat_model` and verify it's called with `model_provider="openai"`, `base_url="https://api.z.ai/api/coding/paas/v4"`, model name, and API key
   - `TestProviderCaseInsensitive`: GLM tests should verify `init_chat_model` called (not `_create_glm_model`)
   - `TestMaxTokensForGlmModel`: Delete entire class (functions no longer exist)
   - `TestCreateGlmModelDirectly`: Delete entire class (function no longer exists)
@@ -220,16 +220,18 @@ These contracts describe the **new** public interface after the refactor. They f
 @dataclass(frozen=True)
 class ProviderConfig:
     langchain_provider: str       # e.g., "anthropic", "openai"
-    default_model: str            # e.g., "claude-sonnet-4-5-2025-929"
+    default_model: str            # e.g., "claude-sonnet-4-5-2025-929", "glm-5"
     api_key_env: str              # e.g., "ANTHROPIC_API_KEY"
-    base_url: str | None = None   # e.g., "https://open.bigmodel.cn/api/paas/v4/"
+    base_url: str | None = None   # e.g., "https://api.z.ai/api/coding/paas/v4"
     retry_base_delay: float = 1.0
+    supports_tool_calling: bool = True
 ```
 
 **Invariants:**
 - `langchain_provider` is always a LangChain-recognized provider string
 - `api_key_env` is always a non-empty string
 - `base_url` is `None` for native providers (Anthropic), set for OpenAI-compatible providers (GLM)
+- `supports_tool_calling` is `False` for providers that rate-limit or don't support the Structured Outputs API (`response_format` with JSON schema). When `False`, `create_structured_chain` uses JSON text fallback instead.
 
 ### `LLMConfig` (Pydantic model)
 
@@ -268,6 +270,7 @@ def get_provider_config(
 - Config `llm.base_url` overrides `base_url` when non-None
 - Config `llm.api_key_env` overrides `api_key_env` when non-None
 - `retry_base_delay` comes from registry only (not user-configurable)
+- `supports_tool_calling` comes from registry only (not user-configurable)
 
 **Error conditions:**
 - `ProviderError` if `provider_name` (after normalization) is not in `_BUILTIN_PROVIDERS`
@@ -276,6 +279,27 @@ def get_provider_config(
 - `"  GLM  "` → normalizes to `"glm"` → returns GLM config
 - `"unknown"` → raises `ProviderError` with message listing supported providers
 - Config with `llm.model="glm-5"` + provider `"glm"` → returns GLM config with `default_model="glm-5"`
+
+### `provider_supports_tool_calling(provider_name) -> bool`
+
+**Location:** `llm/providers/factory.py`
+
+**Signature:**
+```python
+def provider_supports_tool_calling(provider_name: str) -> bool:
+```
+
+**Purpose:** Check whether a provider supports tool-calling-based structured output (the OpenAI Structured Outputs API with `response_format` JSON schema). Used by `create_structured_chain` to decide between `with_structured_output` and JSON text fallback.
+
+**Invariants:**
+- Provider name is case-insensitive, whitespace-stripped
+- Returns `True` for unknown providers (optimistic default)
+- Returns `False` for GLM (rate-limits structured outputs endpoint)
+- Returns `True` for Anthropic
+
+**Edge cases:**
+- `"unknown_provider"` → `True` (optimistic default)
+- `"  GLM  "` → normalizes to `"glm"` → `False`
 
 ### `create_chat_model(config, max_tokens?) -> BaseChatModel`
 
@@ -342,20 +366,126 @@ def resolve_api_key(
 
 **Edge cases:** Same as before — case-insensitive, whitespace-stripped, 1.0 default for unknown.
 
+### `persist_briefing_data(db, campaign_id, briefing_result, analysis?) -> list[Module]`
+
+**Location:** `campaign/persister.py`
+
+**Signature:**
+```python
+def persist_briefing_data(
+    db: CampaignDB,
+    campaign_id: int,
+    briefing_result: BriefingResult,
+    analysis: AnalysisResult | None = None,
+) -> list[Module]:
+```
+
+**Purpose:** Persist the briefing and module descriptions to the database. Bridges two data sources: LLM-generated `ModuleDescription` (name, description, security_relevant) and analysis-generated `DetectedModule` (primary_path, file_count, category_hints).
+
+**Invariants:**
+- Creates one `Briefing` record and N `Module` records
+- Modules are returned in the same order as `briefing_result.modules` (index-based linking for missions)
+- When `analysis` is provided, structural data (path, file_count, category_relevance) is pulled from `analysis.modules[idx]` by matching index
+- When `analysis` is `None` or index is out of range, defaults are used: `path=""`, `file_count=0`, `category_relevance=[]`
+- LLM data (name, description, security_relevant) always comes from `ModuleDescription`
+
+**Error conditions:**
+- `DatabaseError` if campaign doesn't exist or briefing already exists
+
+**Edge cases:**
+- `analysis=None` → all modules get default structural data
+- More `ModuleDescription`s than `DetectedModule`s (padding from briefing generator) → excess modules get default structural data
+- Fewer `ModuleDescription`s than `DetectedModule`s → only described modules are created
+
+### `CampaignRepository.delete(campaign_id) -> None`
+
+**Location:** `db/repositories/campaign.py`
+
+**Signature:**
+```python
+def delete(self, campaign_id: int) -> None:
+```
+
+**Purpose:** Delete a campaign and all associated data. All related records (briefing, modules, missions, chains, file refs, prerequisites, links) are deleted automatically via `ON DELETE CASCADE` foreign keys.
+
+**Invariants:**
+- Cascades to all child tables (briefing, module, mission, mission_chain, etc.)
+- Commits immediately
+- No-op if campaign_id doesn't exist (DELETE WHERE id=? affects 0 rows)
+
+**Error conditions:**
+- `DatabaseError` on SQLite failure
+
+### `create_campaign(repo_path, config, progress_callback?) -> Campaign`
+
+**Location:** `campaign/orchestrator.py`
+
+**Signature:**
+```python
+def create_campaign(
+    repo_path: Path,
+    config: UnfamiliarConfig,
+    progress_callback: Callable[[str], None] | None = None,
+) -> Campaign:
+```
+
+**Purpose:** Orchestrate full campaign creation. If a campaign already exists for this repo, deletes it and starts fresh (overwrite semantics).
+
+**Invariants:**
+- Always creates a new campaign — never resumes a partial one
+- Existing campaign for same `repo_path` is deleted before creation (CASCADE cleans all data)
+- Returns campaign with `status=ACTIVE` on success
+- On partial failure (some categories failed), campaign is still `ACTIVE` with partial missions
+
+**Error conditions:**
+- `CampaignOrchestrationError` if path is not a git repo
+- `AuthenticationError` propagated from LLM layer
+- `AnalysisError` if repository analysis fails
+
+### `create_structured_chain(model, prompt, schema, provider_name?) -> Runnable`
+
+**Location:** `llm/structured.py`
+
+**Signature:**
+```python
+def create_structured_chain(
+    model: BaseChatModel,
+    prompt: ChatPromptTemplate,
+    schema: type[T],
+    provider_name: str | None = None,
+) -> Runnable:
+```
+
+**Purpose:** Build a chain that returns validated structured output. Selects between tool-calling structured output (`with_structured_output`) and JSON text fallback based on provider capabilities.
+
+**Invariants:**
+- When `provider_name` is set and provider has `supports_tool_calling=False`, always uses JSON text fallback (never sends `response_format` to the API)
+- When `provider_name` is `None`, falls back to class-name denylist (`_NO_TOOL_CALLING_MODELS`)
+- JSON fallback augments the prompt with schema instructions and parses text response
+- Both paths return a Runnable whose `.invoke()` returns a validated schema instance
+
+**Edge cases:**
+- `provider_name="glm"` → JSON fallback (GLM rate-limits structured outputs)
+- `provider_name="anthropic"` → tool-calling structured output
+- `provider_name=None` with `ChatOpenAI` model → tool-calling (not in denylist)
+
 ---
 
 ## Verification Criteria
 
-- [ ] `init_chat_model` creates GLM model via `model_provider="openai"` with `base_url` (no `ChatZhipuAI`)
-- [ ] `init_chat_model` creates Anthropic model via `model_provider="anthropic"` (no `base_url`)
-- [ ] Config with only `[general]` section still loads (backwards compatible)
-- [ ] Config with `[llm]` section overrides provider defaults
-- [ ] API key resolution: config env var > legacy env var > generic fallback
-- [ ] `max_tokens` omitted from API call when not configured anywhere
-- [ ] `max_tokens` passed through when user sets it in config or env var
-- [ ] `pyjwt` removed from dependencies
-- [ ] `langchain-openai` added to dependencies
-- [ ] No references to `ChatZhipuAI` remain in codebase
-- [ ] `_NO_TOOL_CALLING_MODELS` denylist updated
-- [ ] 888+ existing tests pass
-- [ ] User verification: GLM pipeline completes without 429 errors
+- [x] `init_chat_model` creates GLM model via `model_provider="openai"` with `base_url` (no `ChatZhipuAI`)
+- [x] `init_chat_model` creates Anthropic model via `model_provider="anthropic"` (no `base_url`)
+- [x] Config with only `[general]` section still loads (backwards compatible)
+- [x] Config with `[llm]` section overrides provider defaults
+- [x] API key resolution: config env var > legacy env var > generic fallback
+- [x] `max_tokens` omitted from API call when not configured anywhere
+- [x] `max_tokens` passed through when user sets it in config or env var
+- [x] `pyjwt` removed from dependencies
+- [x] `langchain-openai` added to dependencies
+- [x] No references to `ChatZhipuAI` remain in codebase
+- [x] `_NO_TOOL_CALLING_MODELS` denylist updated
+- [x] GLM uses `supports_tool_calling=False` → JSON text fallback (not Structured Outputs API)
+- [x] GLM `base_url` points to Z.AI Coding Plan endpoint (`/api/coding/paas/v4`)
+- [x] `persist_briefing_data` pulls structural data from `AnalysisResult`, not `ModuleDescription`
+- [x] 888+ existing tests pass
+- [ ] User verification: GLM pipeline completes end-to-end

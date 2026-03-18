@@ -281,6 +281,7 @@ def create_structured_chain(
     model: BaseChatModel,
     prompt: ChatPromptTemplate,
     schema: type[T],
+    provider_name: str | None = None,
 ) -> Runnable:
     """Build a chain that returns validated structured output.
 
@@ -292,11 +293,14 @@ def create_structured_chain(
         model: Any BaseChatModel instance.
         prompt: The ChatPromptTemplate (system + human messages).
         schema: Pydantic model class for the expected response shape.
+        provider_name: Provider name (e.g., "glm") to check provider-level
+            tool calling support. When set, provider config takes precedence
+            over class-name denylist.
 
     Returns:
         A Runnable whose .invoke() returns a validated schema instance.
     """
-    if _supports_tool_calling(model):
+    if _should_use_structured_output(model, provider_name):
         structured_model = model.with_structured_output(schema)
         return prompt | structured_model
 
@@ -306,6 +310,23 @@ def create_structured_chain(
     augmented_prompt = _augment_prompt_with_json_instructions(prompt, schema)
     parser = _JsonOutputParser(schema)
     return augmented_prompt | model | RunnableLambda(parser.invoke)
+
+
+def _should_use_structured_output(
+    model: BaseChatModel,
+    provider_name: str | None = None,
+) -> bool:
+    """Decide whether to use tool-calling structured output or JSON fallback.
+
+    Checks provider-level config first (explicit flag), then falls back
+    to class-name denylist for backwards compatibility.
+    """
+    if provider_name is not None:
+        from unfamiliar.llm.providers.factory import provider_supports_tool_calling
+
+        if not provider_supports_tool_calling(provider_name):
+            return False
+    return _supports_tool_calling(model)
 
 
 def _supports_tool_calling(model: BaseChatModel) -> bool:

@@ -8,9 +8,14 @@ Replace `ChatZhipuAI` (legacy JWT auth) with `init_chat_model(model_provider="op
 |------|---------|
 | `src/unfamiliar/config.py` | Added `LLMConfig` model for `[llm]` section parsing; updated `resolve_api_key()` to accept `api_key_env_override` parameter |
 | `src/unfamiliar/llm/providers/factory.py` | Complete rewrite: new `ProviderConfig` dataclass with `base_url`/`api_key_env` fields; new `get_provider_config()` merge function; single `create_chat_model()` code path; deleted legacy GLM functions |
-| `src/unfamiliar/llm/structured.py` | Cleared `ChatZhipuAI` from denylist |
-| `pyproject.toml | Added `langchain-openai>=0.3`; removed `pyjwt` |
-| `tests/test_llm_provider.py` | Rewritten for new factory design (45 tests) |
+| `src/unfamiliar/llm/structured.py` | Cleared `ChatZhipuAI` from denylist; added `provider_name` param to `create_structured_chain`; added `_should_use_structured_output` |
+| `src/unfamiliar/llm/briefing/generator.py` | Passes `provider_name` to `create_structured_chain` |
+| `src/unfamiliar/llm/missions/generator.py` | Passes `provider_name` to `create_structured_chain` (both single and multi-call) |
+| `src/unfamiliar/campaign/persister.py` | Fixed `persist_briefing_data` to pull structural data (path, file_count, category_relevance) from `AnalysisResult` instead of `ModuleDescription`; added `analysis` parameter |
+| `src/unfamiliar/campaign/orchestrator.py` | Passes `analysis` to `persist_briefing_data`; deletes existing campaign before recreating (overwrite semantics); removed `_resume_initialization` |
+| `src/unfamiliar/db/repositories/campaign.py` | Added `CampaignRepository.delete()` with CASCADE |
+| `pyproject.toml` | Added `langchain-openai>=0.3`; removed `pyjwt` |
+| `tests/test_llm_provider.py` | Rewritten for new factory design (45 tests); updated default model references |
 | `tests/test_llm_structured.py` | Updated denylist test for GLM tool-calling support |
 
 ## Key Functions
@@ -29,10 +34,11 @@ class LLMConfig(BaseModel):
 @dataclass(frozen=True)
 class ProviderConfig:
     langchain_provider: str      # "anthropic" or "openai"
-    default_model: str            # "claude-sonnet-4-5-2025-929"
+    default_model: str            # "claude-sonnet-4-5-2025-929" or "glm-5"
     api_key_env: str              # "ANTHROPIC_API_KEY" or "ZHIPUAI_API_KEY"
-    base_url: str | None = None   # "https://open.bigmodel.cn/api/paas/v4/"
+    base_url: str | None = None   # "https://api.z.ai/api/coding/paas/v4"
     retry_base_delay: float = 1.0
+    supports_tool_calling: bool = True  # False for GLM (rate-limits structured outputs)
 ```
 
 ### `get_provider_config(provider_name, config)`
@@ -70,9 +76,14 @@ Resolves max_tokens from override → config → env var → None
 - **Anthropic provider uses `init_chat_model(model_provider="anthropic")` without `base_url`
 - **`max_tokens` is omitted from API call when not configured (model decides)
 - **`ZHIPUAI_API_KEY` is primary env var for GLM (with `GLM_API_KEY` fallback)
-- **Tool calling now supported for GLM via `ChatOpenAI`
+- **GLM default model updated from `glm-4-flash` to `glm-5`
+- **GLM uses JSON text fallback** for structured output (not `response_format` / Structured Outputs API). GLM rate-limits the structured outputs endpoint, causing 429 errors even on paid tiers. The `supports_tool_calling=False` flag on `ProviderConfig` routes GLM through the prompt-based JSON fallback path in `create_structured_chain`.
+- **`create_structured_chain` accepts `provider_name`** — generators pass their existing `provider_name` parameter through to check provider-level tool calling support
+- **GLM `base_url` uses Coding Plan endpoint** — `https://api.z.ai/api/coding/paas/v4` (user's Z.AI Coding Plan credits only authorize calls through coding-specific paths)
+- **`persist_briefing_data` accepts `analysis`** — structural module data (path, file_count, category_relevance) comes from `AnalysisResult.modules`, not from `ModuleDescription` (which only has name, description, security_relevant)
+- **`create_campaign` overwrites** — re-running `investigate` on the same repo deletes the existing campaign (CASCADE) and starts fresh, instead of attempting to resume
 
-## Bug Fixed During Review
+## Bugs Fixed During Review
 
 **`retry.py` — `str.append()` crash on exhausted retries**
 
@@ -81,6 +92,18 @@ The phase 14 logging enhancement (adding response body to the exhausted-retries 
 Fixed: `rate_msg.append(x)` → `rate_msg += x`. Removed duplicate `break`.
 
 **Test gap:** The existing exhausted-retries test uses a synthetic exception without `.response.text`, so `body` is always `None` and the bug was never triggered. Phase 18 should add a test with a realistic HTTP exception that has a response body.
+
+**`persister.py` — `ModuleDescription` attribute mismatch**
+
+`persist_briefing_data` accessed `module_desc.category_relevance`, `module_desc.path`, and `module_desc.file_count` on `ModuleDescription` objects. These fields don't exist on the LLM schema — they exist on `DetectedModule` (from analysis). The bug was latent because the pipeline never reached the persister (blocked by 429 errors).
+
+Fixed: Added `analysis: AnalysisResult | None = None` parameter. Structural data is pulled from `analysis.modules[idx]` by index. Defaults used when analysis is unavailable or index is out of range.
+
+**`orchestrator.py` — `UNIQUE constraint failed` on re-investigation**
+
+Re-running `investigate` on the same repo found an INITIALIZING campaign and called `_resume_initialization`, which re-ran the full pipeline from scratch — including `create_briefing()`. Since the briefing from the previous (crashed) run already existed, this hit `UNIQUE constraint failed: briefing.campaign_id`.
+
+Fixed: `create_campaign` now deletes the existing campaign (CASCADE cleans all related data) before creating a new one. Removed `_resume_initialization`. Added `CampaignRepository.delete()` method.
 
 ## Test Coverage
 - 45 provider tests covering:

@@ -180,6 +180,27 @@ class CampaignRepository:
         except sqlite3.Error as exc:
             raise DatabaseError("Failed to update campaign") from exc
 
+    def delete(self, campaign_id: int) -> None:
+        """Delete a campaign and all associated data (cascades).
+
+        All related records (briefing, modules, missions, chains, etc.)
+        are deleted automatically via ON DELETE CASCADE foreign keys.
+
+        Args:
+            campaign_id: The campaign's primary key.
+
+        Raises:
+            DatabaseError: If deletion fails.
+        """
+        try:
+            self._conn.execute(
+                "DELETE FROM campaign WHERE id = ?",
+                (campaign_id,),
+            )
+            self._conn.commit()
+        except sqlite3.Error as exc:
+            raise DatabaseError("Failed to delete campaign") from exc
+
     def create_briefing(self, briefing: Briefing) -> Briefing:
         """Insert a new briefing and return it with id populated.
 

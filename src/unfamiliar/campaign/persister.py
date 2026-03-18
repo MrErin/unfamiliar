@@ -13,6 +13,7 @@ import hashlib
 import logging
 from pathlib import Path
 
+from unfamiliar.analysis.models import AnalysisResult
 from unfamiliar.campaign.types import PersistResult
 from unfamiliar.constants import (
     InvestigationCategory,
@@ -43,6 +44,7 @@ def persist_briefing_data(
     db: CampaignDB,
     campaign_id: int,
     briefing_result: BriefingResult,
+    analysis: AnalysisResult | None = None,
 ) -> list[Module]:
     """Persist the briefing and module descriptions to the database.
 
@@ -50,10 +52,16 @@ def persist_briefing_data(
     in the briefing result. Returns persisted modules with IDs populated,
     which are needed for mission-module linking during pipeline persistence.
 
+    ModuleDescription (from LLM) provides name, description, and
+    security_relevant. Structural data (path, file_count, category_relevance)
+    comes from the AnalysisResult's DetectedModule objects when available.
+
     Args:
         db: Open campaign database with all repositories.
         campaign_id: ID of the campaign to associate with.
         briefing_result: Output from generate_briefing().
+        analysis: Optional AnalysisResult for structural module data
+            (path, file_count, category_hints). When None, defaults are used.
 
     Returns:
         List of persisted Module objects with IDs populated, in the same
@@ -77,26 +85,29 @@ def persist_briefing_data(
     )
 
     # Create module records
+    # LLM provides: name, description, security_relevant
+    # Analysis provides: primary_path, file_count, category_hints
+    detected_modules = analysis.modules if analysis else []
+
     modules_to_create: list[Module] = []
-    for module_desc in briefing_result.modules:
-        # Map category_relevance from list of strings to InvestigationCategory
-        category_relevance: list[InvestigationCategory] = []
-        for cat_str in module_desc.category_relevance:
-            try:
-                category_relevance.append(InvestigationCategory(cat_str))
-            except ValueError:
-                logger.warning(
-                    "Unknown category '%s' in module '%s', skipping",
-                    cat_str,
-                    module_desc.name,
-                )
+    for idx, module_desc in enumerate(briefing_result.modules):
+        # Pull structural data from analysis when available
+        if idx < len(detected_modules):
+            detected = detected_modules[idx]
+            path = detected.primary_path
+            file_count = detected.file_count
+            category_relevance = list(detected.category_hints)
+        else:
+            path = ""
+            file_count = 0
+            category_relevance = []
 
         module = Module(
             campaign_id=campaign_id,
             name=module_desc.name,
-            path=module_desc.path,
+            path=path,
             description=module_desc.description,
-            file_count=module_desc.file_count,
+            file_count=file_count,
             category_relevance=category_relevance,
             security_relevant=module_desc.security_relevant,
         )

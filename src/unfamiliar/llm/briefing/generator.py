@@ -96,7 +96,9 @@ def generate_briefing(
     # Create the structured output chain (provider-agnostic)
     from unfamiliar.llm.structured import create_structured_chain
 
-    chain = create_structured_chain(model, BRIEFING_PROMPT, BriefingResponse)
+    chain = create_structured_chain(
+        model, BRIEFING_PROMPT, BriefingResponse, provider_name=provider_name
+    )
 
     # Prepare input
     input_data = {

@@ -36,6 +36,9 @@ class ProviderConfig:
         base_url: Custom API endpoint URL (for OpenAI-compatible providers)
         retry_base_delay: Base delay in seconds for exponential backoff on retries.
             Providers with aggressive rate limits (GLM) need longer delays.
+        supports_tool_calling: Whether this provider supports tool-calling-based
+            structured output (response_format with JSON schema). When False,
+            structured output uses JSON text fallback instead.
     """
 
     langchain_provider: str
@@ -43,6 +46,7 @@ class ProviderConfig:
     api_key_env: str
     base_url: str | None = None
     retry_base_delay: float = 1.0
+    supports_tool_calling: bool = True
 
 
 # Built-in provider configurations keyed by user-facing name
@@ -54,16 +58,34 @@ _BUILTIN_PROVIDERS: dict[str, ProviderConfig] = {
     ),
     "glm": ProviderConfig(
         langchain_provider="openai",
-        default_model="glm-4-flash",
+        default_model="glm-5",
         api_key_env="ZHIPUAI_API_KEY",
-        base_url="https://open.bigmodel.cn/api/paas/v4/",
+        base_url="https://api.z.ai/api/coding/paas/v4",
         retry_base_delay=2.0,  # GLM uses concurrency-based limits
+        supports_tool_calling=False,  # GLM rate-limits structured outputs API
     ),
 }
 
 # Shared default parameters for all providers
 _DEFAULT_TEMPERATURE = 0.2
 _DEFAULT_MAX_RETRIES = 2
+
+
+def provider_supports_tool_calling(provider_name: str) -> bool:
+    """Check whether a provider supports tool-calling-based structured output.
+
+    Args:
+        provider_name: Provider name (e.g., "anthropic", "glm"). Case-insensitive.
+
+    Returns:
+        True if the provider supports tool calling, False otherwise.
+        Returns True for unknown providers (optimistic default).
+    """
+    provider = provider_name.lower().strip()
+    config = _BUILTIN_PROVIDERS.get(provider)
+    if config:
+        return config.supports_tool_calling
+    return True
 
 
 def get_retry_delay(provider_name: str) -> float:
@@ -118,6 +140,7 @@ def get_provider_config(
             else builtin.base_url
         ),
         retry_base_delay=builtin.retry_base_delay,  # Not user-configurable
+        supports_tool_calling=builtin.supports_tool_calling,  # Not user-configurable
     )
 
 

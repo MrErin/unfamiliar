@@ -95,27 +95,15 @@ def create_campaign(
     db = open_campaign_db(campaign_dir, str(repo_path.resolve()))
 
     with db:
-        # Check for existing campaign
+        # Check for existing campaign — delete and start fresh
         existing = db.campaign_repo.get_by_repo_path(str(repo_path.resolve()))
         if existing is not None:
-            if existing.status == CampaignStatus.ACTIVE:
-                logger.info("Campaign already ACTIVE for %s", repo_path)
-                return existing
-            if existing.status == CampaignStatus.INITIALIZING:
-                logger.info(
-                    "Campaign INITIALIZING for %s, resuming creation",
-                    repo_path,
-                )
-                return _resume_initialization(
-                    db=db,
-                    campaign=existing,
-                    repo_path=repo_path,
-                    config=config,
-                    campaign_dir=campaign_dir,
-                    progress_callback=progress_callback,
-                )
-            # CLOSED status - shouldn't happen, but create new
-            logger.warning("Campaign CLOSED, creating new campaign")
+            logger.info(
+                "Deleting existing %s campaign for %s (will recreate)",
+                existing.status,
+                repo_path,
+            )
+            db.campaign_repo.delete(existing.id)
 
         # Create new campaign
         campaign = Campaign(
@@ -176,6 +164,7 @@ def _run_initialization(
         db=db,
         campaign_id=campaign.id,
         briefing_result=briefing_result,
+        analysis=analysis,
     )
 
     # Step 5: Run mission pipeline
@@ -228,29 +217,6 @@ def _run_initialization(
 
     return campaign
 
-
-def _resume_initialization(
-    db: CampaignDB,
-    campaign: Campaign,
-    repo_path: Path,
-    config: UnfamiliarConfig,
-    campaign_dir: Path,
-    progress_callback: Callable[[str], None] | None,
-) -> Campaign:
-    """Resume initialization of a campaign that was interrupted.
-
-    For now, this just re-runs the full pipeline. In the future, this could
-    be smarter about resuming from checkpoints.
-    """
-    logger.info("Resuming initialization for campaign %d", campaign.id)
-    return _run_initialization(
-        db=db,
-        campaign=campaign,
-        repo_path=repo_path,
-        config=config,
-        campaign_dir=campaign_dir,
-        progress_callback=progress_callback,
-    )
 
 
 def resume_campaign(

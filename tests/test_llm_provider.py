@@ -131,8 +131,8 @@ class TestValidGlmProvider:
 
         call_kwargs = mock_init.call_args.kwargs
         assert call_kwargs["model_provider"] == "openai"
-        assert call_kwargs["base_url"] == "https://open.bigmodel.cn/api/paas/v4/"
-        assert call_kwargs["model"] == "glm-4-flash"
+        assert call_kwargs["base_url"] == "https://api.z.ai/api/coding/paas/v4"
+        assert call_kwargs["model"] == "glm-5"
 
     def test_glm_api_key_passed_to_init_chat_model(self):
         """The resolved API key is passed to init_chat_model for GLM."""
@@ -453,9 +453,9 @@ class TestGetProviderConfig:
         result = get_provider_config("glm", config)
 
         assert result.langchain_provider == "openai"
-        assert result.default_model == "glm-4-flash"
+        assert result.default_model == "glm-5"
         assert result.api_key_env == "ZHIPUAI_API_KEY"
-        assert result.base_url == "https://open.bigmodel.cn/api/paas/v4/"
+        assert result.base_url == "https://api.z.ai/api/coding/paas/v4"
         assert result.retry_base_delay == 2.0
 
     def test_unknown_provider_raises_provider_error(self):
@@ -646,7 +646,7 @@ class TestBaseUrlHandling:
             create_chat_model(config)
 
         call_kwargs = mock_init.call_args.kwargs
-        assert call_kwargs["base_url"] == "https://open.bigmodel.cn/api/paas/v4/"
+        assert call_kwargs["base_url"] == "https://api.z.ai/api/coding/paas/v4"
 
     def test_base_url_not_passed_for_anthropic(self):
         """Anthropic provider does not pass base_url to init_chat_model."""

@@ -25,3 +25,5 @@ Items flagged for a future phase. Check at the start of each planning phase. Rem
   4. Log context sizes to see if token count correlates with timeouts
 
 - Note: documentation on GLM timeout investigation, including output files from multiple test runs, got moved to `_planning/phases/10`
+
+- **Campaign overwrite confirmation in TUI** *(noted 2026-03-18)*: `create_campaign` currently silently deletes and recreates any existing campaign for the same repo (overwrite semantics). When the TUI is implemented, prompt the user for confirmation before overwriting an ACTIVE campaign that has progress (completed missions, etc.). INITIALIZING campaigns can still be silently overwritten.

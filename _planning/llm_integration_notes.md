@@ -64,6 +64,36 @@ This should help identify what GLM is actually saying when it returns 429.
 5. **Investigate other provider-agnostic applications** - Open Code (CLI application) is language-agnostic, as is Claude Code. If these tools can use any provider, unfamiliar should be able to as well if it implements similar patterns
 
 
+### Fix Applied (2026-03-18)
+
+Added `supports_tool_calling: bool = True` to `ProviderConfig`, set `False` for GLM. `create_structured_chain` now accepts `provider_name` and checks the flag via `provider_supports_tool_calling()`. When `False`, GLM uses JSON text fallback (prompt augmentation + text parsing) instead of `response_format` / Structured Outputs API.
+
+Also updated GLM default model from `glm-4-flash` to `glm-5`.
+
+**Result:** Error changed from code `1302` (rate limit) to code `1113` (insufficient balance). The structured output fix worked — traceback confirmed `.create()` path, not `.parse()`. But the 1113 error revealed a **third issue**: wrong API endpoint.
+
+### Endpoint fix (2026-03-18)
+
+Changed GLM `base_url` from `https://open.bigmodel.cn/api/paas/v4/` to `https://api.z.ai/api/paas/v4/`.
+
+Zhipu operates two platforms:
+- **BigModel** (`open.bigmodel.cn`) — mainland China
+- **Z.AI** (`api.z.ai`) — international
+
+User's account and credits are on Z.AI. The BigModel endpoint accepted the API key but returned "insufficient balance" because the credits don't exist on that platform.
+
+**Result:** Same 1113 error on `api.z.ai/api/paas/v4/`. Error message switched to English (confirming endpoint change) but "no resource package" persisted.
+
+### Coding Plan endpoint fix (2026-03-18)
+
+Changed GLM `base_url` from `https://api.z.ai/api/paas/v4/` to `https://api.z.ai/api/coding/paas/v4`.
+
+User's Z.AI account is a **Coding Plan**. Coding tools (Claude Code, Open Code) use `https://api.z.ai/api/anthropic` — a coding-plan-specific Anthropic-compatible endpoint. The general `/api/paas/v4/` path doesn't authorize Coding Plan credits.
+
+The OpenAI-compatible equivalent for Coding Plan subscribers is `/api/coding/paas/v4`. Since we use LangChain's `ChatOpenAI`, this is the correct endpoint.
+
+**Needs UA testing:** Run `python3 -m unfamiliar investigate <repo>` with GLM to confirm pipeline completes.
+
 ### Current Best Theory (2026-03-18)
 
 Phase 14 switched from JWT auth (`ChatZhipuAI`) to Bearer auth (`ChatOpenAI` via `init_chat_model`). This is confirmed working — the traceback now goes through `langchain_openai`, not `langchain_community/zhipuai`.
@@ -108,7 +138,14 @@ This would explain why the same API key works for agentic coding but not for unf
 
 ```python
 # From factory.py
-"glm": ProviderConfig("zhipuai", "glm-4-flash", retry_base_delay=2.0)
+"glm": ProviderConfig(
+    langchain_provider="openai",
+    default_model="glm-5",
+    api_key_env="ZHIPUAI_API_KEY",
+    base_url="https://api.z.ai/api/coding/paas/v4",
+    retry_base_delay=2.0,
+    supports_tool_calling=False,
+)
 ```
 
 ### Retry Behavior
@@ -126,7 +163,7 @@ This would explain why the same API key works for agentic coding but not for unf
 model = init_chat_model(
     model="glm-4-flash",
     model_provider="openai",
-    base_url="https://open.bigmodel.cn/api/paas/v4/",
+    base_url="https://api.z.ai/api/coding/paas/v4",
     api_key=api_key,
     temperature=0.2,
     max_retries=2,
@@ -139,7 +176,7 @@ This uses Bearer auth (`Authorization: Bearer <api_key>`) — same as agentic co
 
 ---
 ## Current Error Messages
-Error messages after phase 14 built and bug fixed in retry.py (2026-03-18):
+Error messages after updating base URL to z.ai 2026-03-18:
 ```bash
 (.venv) ➜  unfamiliar git:(007-MVP) ✗ python3 -m unfamiliar investigate ~/Documents/source/lifeLevel
 Starting investigation for: /home/erinmeaker/Documents/source/lifeLevel
@@ -148,232 +185,59 @@ Starting investigation for: /home/erinmeaker/Documents/source/lifeLevel
   Analyzing repository...
   Connecting to LLM provider...
   Generating codebase briefing...
-Transient error in LLM call (attempt 1/5). Retrying in 2.99s: Error code: 429 - {'error': {'code': '1302', 'message': '您的账户已达到速率限制，请您控制请求频率'}}
-Transient error in LLM call (attempt 2/5). Retrying in 4.45s: Error code: 429 - {'error': {'code': '1302', 'message': '您的账户已达到速率限制，请您控制请求频率'}}
-Transient error in LLM call (attempt 3/5). Retrying in 8.30s: Error code: 429 - {'error': {'code': '1302', 'message': '您的账户已达到速率限制，请您控制请求频率'}}
-Transient error in LLM call (attempt 4/5). Retrying in 16.08s: Error code: 429 - {'error': {'code': '1302', 'message': '您的账户已达到速率限制，请 您控制请求频率'}}
-LLM call failed after 5 attempts: Error code: 429 - {'error': {'code': '1302', 'message': '您的账户已达到速率限制，请您控制请求频率'}}
-  Response body: {"error":{"code":"1302","message":"您的账户已达到速率限制，请您控制请求频率"}}
-╭─────────────────────────────────────────────────────── Traceback (most recent call last) ───────────────────────────────────────────────────────╮
-│ /home/erinmeaker/Documents/source/unfamiliar/src/unfamiliar/llm/briefing/generator.py:121 in generate_briefing                                  │
-│                                                                                                                                                 │
-│   118 │   │   │   │   )                                                                                                                         │
-│   119 │   │   │   return result                                                                                                                 │
-│   120 │   │                                                                                                                                     │
-│ ❱ 121 │   │   response = with_llm_retry(                                                                                                        │
-│   122 │   │   │   invoke_chain, max_attempts=5, provider_name=provider_name                                                                     │
-│   123 │   │   )                                                                                                                                 │
-│   124                                                                                                                                           │
-│                                                                                                                                                 │
-│ /home/erinmeaker/Documents/source/unfamiliar/src/unfamiliar/llm/retry.py:123 in with_llm_retry                                                  │
-│                                                                                                                                                 │
-│   120 │                                                                                                                                         │
-│   121 │   # All attempts exhausted                                                                                                              │
-│   122 │   if last_error is not None:                                                                                                            │
-│ ❱ 123 │   │   raise last_error                                                                                                                  │
-│   124 │   raise RuntimeError("Unexpected state: no error recorded")                                                                             │
-│   125                                                                                                                                           │
-│   126                                                                                                                                           │
-│                                                                                                                                                 │
-│ /home/erinmeaker/Documents/source/unfamiliar/src/unfamiliar/llm/retry.py:73 in with_llm_retry                                                   │
-│                                                                                                                                                 │
-│    70 │                                                                                                                                         │
-│    71 │   for attempt in range(1, max_attempts + 1):                                                                                            │
-│    72 │   │   try:                                                                                                                              │
-│ ❱  73 │   │   │   return fn(*args, **kwargs)                                                                                                    │
-│    74 │   │   except Exception as exc:                                                                                                          │
-│    75 │   │   │   last_error = exc                                                                                                              │
-│    76                                                                                                                                           │
-│                                                                                                                                                 │
-│ /home/erinmeaker/Documents/source/unfamiliar/src/unfamiliar/llm/briefing/generator.py:114 in invoke_chain                                       │
-│                                                                                                                                                 │
-│   111 │   │   def invoke_chain() -> BriefingResponse:                                                                                           │
-│   112 │   │   │   nonlocal attempts                                                                                                             │
-│   113 │   │   │   attempts += 1                                                                                                                 │
-│ ❱ 114 │   │   │   result = chain.invoke(input_data)                                                                                             │
-│   115 │   │   │   if not isinstance(result, BriefingResponse):                                                                                  │
-│   116 │   │   │   │   raise TypeError(                                                                                                          │
-│   117 │   │   │   │   │   f"Expected BriefingResponse, got {type(result).__name__}"                                                             │
-│                                                                                                                                                 │
-│ /home/erinmeaker/Documents/source/unfamiliar/.venv/lib/python3.11/site-packages/langchain_core/runnables/base.py:3157 in invoke                 │
-│                                                                                                                                                 │
-│   3154 │   │   │   │   │   if i == 0:                                                                                                           │
-│   3155 │   │   │   │   │   │   input_ = context.run(step.invoke, input_, config, **kwargs)                                                      │
-│   3156 │   │   │   │   │   else:                                                                                                                │
-│ ❱ 3157 │   │   │   │   │   │   input_ = context.run(step.invoke, input_, config)                                                                │
-│   3158 │   │   # finish the root run                                                                                                            │
-│   3159 │   │   except BaseException as e:                                                                                                       │
-│   3160 │   │   │   run_manager.on_chain_error(e)                                                                                                │
-│                                                                                                                                                 │
-│ /home/erinmeaker/Documents/source/unfamiliar/.venv/lib/python3.11/site-packages/langchain_core/runnables/base.py:5695 in invoke                 │
-│                                                                                                                                                 │
-│   5692 │   │   config: RunnableConfig | None = None,                                                                                            │
-│   5693 │   │   **kwargs: Any | None,                                                                                                            │
-│   5694 │   ) -> Output:                                                                                                                         │
-│ ❱ 5695 │   │   return self.bound.invoke(                                                                                                        │
-│   5696 │   │   │   input,                                                                                                                       │
-│   5697 │   │   │   self._merge_configs(config),                                                                                                 │
-│   5698 │   │   │   **{**self.kwargs, **kwargs},                                                                                                 │
-│                                                                                                                                                 │
-│ /home/erinmeaker/Documents/source/unfamiliar/.venv/lib/python3.11/site-packages/langchain_core/language_models/chat_models.py:402 in invoke     │
-│                                                                                                                                                 │
-│    399 │   │   │   "AIMessage",                                                                                                                 │
-│    400 │   │   │   cast(                                                                                                                        │
-│    401 │   │   │   │   "ChatGeneration",                                                                                                        │
-│ ❱  402 │   │   │   │   self.generate_prompt(                                                                                                    │
-│    403 │   │   │   │   │   [self._convert_input(input)],                                                                                        │
-│    404 │   │   │   │   │   stop=stop,                                                                                                           │
-│    405 │   │   │   │   │   callbacks=config.get("callbacks"),                                                                                   │
-│                                                                                                                                                 │
-│ /home/erinmeaker/Documents/source/unfamiliar/.venv/lib/python3.11/site-packages/langchain_core/language_models/chat_models.py:1123 in           │
-│ generate_prompt                                                                                                                                 │
-│                                                                                                                                                 │
-│   1120 │   │   **kwargs: Any,                                                                                                                   │
-│   1121 │   ) -> LLMResult:                                                                                                                      │
-│   1122 │   │   prompt_messages = [p.to_messages() for p in prompts]                                                                             │
-│ ❱ 1123 │   │   return self.generate(prompt_messages, stop=stop, callbacks=callbacks, **kwargs)                                                  │
-│   1124 │                                                                                                                                        │
-│   1125 │   @override                                                                                                                            │
-│   1126 │   async def agenerate_prompt(                                                                                                          │
-│                                                                                                                                                 │
-│ /home/erinmeaker/Documents/source/unfamiliar/.venv/lib/python3.11/site-packages/langchain_core/language_models/chat_models.py:933 in generate   │
-│                                                                                                                                                 │
-│    930 │   │   for i, m in enumerate(input_messages):                                                                                           │
-│    931 │   │   │   try:                                                                                                                         │
-│    932 │   │   │   │   results.append(                                                                                                          │
-│ ❱  933 │   │   │   │   │   self._generate_with_cache(                                                                                           │
-│    934 │   │   │   │   │   │   m,                                                                                                               │
-│    935 │   │   │   │   │   │   stop=stop,                                                                                                       │
-│    936 │   │   │   │   │   │   run_manager=run_managers[i] if run_managers else None,                                                           │
-│                                                                                                                                                 │
-│ /home/erinmeaker/Documents/source/unfamiliar/.venv/lib/python3.11/site-packages/langchain_core/language_models/chat_models.py:1235 in           │
-│ _generate_with_cache                                                                                                                            │
-│                                                                                                                                                 │
-│   1232 │   │   │   │   chunks.append(chunk)                                                                                                     │
-│   1233 │   │   │   result = generate_from_stream(iter(chunks))                                                                                  │
-│   1234 │   │   elif inspect.signature(self._generate).parameters.get("run_manager"):                                                            │
-│ ❱ 1235 │   │   │   result = self._generate(                                                                                                     │
-│   1236 │   │   │   │   messages, stop=stop, run_manager=run_manager, **kwargs                                                                   │
-│   1237 │   │   │   )                                                                                                                            │
-│   1238 │   │   else:                                                                                                                            │
-│                                                                                                                                                 │
-│ /home/erinmeaker/Documents/source/unfamiliar/.venv/lib/python3.11/site-packages/langchain_openai/chat_models/base.py:1492 in _generate          │
-│                                                                                                                                                 │
-│   1489 │   │   except openai.BadRequestError as e:                                                                                              │
-│   1490 │   │   │   _handle_openai_bad_request(e)                                                                                                │
-│   1491 │   │   except openai.APIError as e:                                                                                                     │
-│ ❱ 1492 │   │   │   _handle_openai_api_error(e)                                                                                                  │
-│   1493 │   │   except Exception as e:                                                                                                           │
-│   1494 │   │   │   if raw_response is not None and hasattr(raw_response, "http_response"):                                                      │
-│   1495 │   │   │   │   e.response = raw_response.http_response  # type: ignore[attr-defined]                                                    │
-│                                                                                                                                                 │
-│ /home/erinmeaker/Documents/source/unfamiliar/.venv/lib/python3.11/site-packages/langchain_openai/chat_models/base.py:1464 in _generate          │
-│                                                                                                                                                 │
-│   1461 │   │   │   if "response_format" in payload:                                                                                             │
-│   1462 │   │   │   │   payload.pop("stream")                                                                                                    │
-│   1463 │   │   │   │   raw_response = (                                                                                                         │
-│ ❱ 1464 │   │   │   │   │   self.root_client.chat.completions.with_raw_response.parse(**payload)                                                 │
-│   1465 │   │   │   │   )                                                                                                                        │
-│   1466 │   │   │   │   response = raw_response.parse()                                                                                          │
-│   1467 │   │   │   elif self._use_responses_api(payload):                                                                                       │
-│                                                                                                                                                 │
-│ /home/erinmeaker/Documents/source/unfamiliar/.venv/lib/python3.11/site-packages/openai/_legacy_response.py:367 in wrapped                       │
-│                                                                                                                                                 │
-│   364 │   │                                                                                                                                     │
-│   365 │   │   kwargs["extra_headers"] = extra_headers                                                                                           │
-│   366 │   │                                                                                                                                     │
-│ ❱ 367 │   │   return cast(LegacyAPIResponse[R], func(*args, **kwargs))                                                                          │
-│   368 │                                                                                                                                         │
-│   369 │   return wrapped                                                                                                                        │
-│   370                                                                                                                                           │
-│                                                                                                                                                 │
-│ /home/erinmeaker/Documents/source/unfamiliar/.venv/lib/python3.11/site-packages/openai/resources/chat/completions/completions.py:191 in parse   │
-│                                                                                                                                                 │
-│    188 │   │   │   │   input_tools=chat_completion_tools,                                                                                       │
-│    189 │   │   │   )                                                                                                                            │
-│    190 │   │                                                                                                                                    │
-│ ❱  191 │   │   return self._post(                                                                                                               │
-│    192 │   │   │   "/chat/completions",                                                                                                         │
-│    193 │   │   │   body=maybe_transform(                                                                                                        │
-│    194 │   │   │   │   {                                                                                                                        │
-│                                                                                                                                                 │
-│ /home/erinmeaker/Documents/source/unfamiliar/.venv/lib/python3.11/site-packages/openai/_base_client.py:1297 in post                             │
-│                                                                                                                                                 │
-│   1294 │   │   opts = FinalRequestOptions.construct(                                                                                            │
-│   1295 │   │   │   method="post", url=path, json_data=body, content=content, files=to_httpx_fil                                                 │
-│   1296 │   │   )                                                                                                                                │
-│ ❱ 1297 │   │   return cast(ResponseT, self.request(cast_to, opts, stream=stream, stream_cls=str                                                 │
-│   1298 │                                                                                                                                        │
-│   1299 │   def patch(                                                                                                                           │
-│   1300 │   │   self,                                                                                                                            │
-│                                                                                                                                                 │
-│ /home/erinmeaker/Documents/source/unfamiliar/.venv/lib/python3.11/site-packages/openai/_base_client.py:1070 in request                          │
-│                                                                                                                                                 │
-│   1067 │   │   │   │   │   err.response.read()                                                                                                  │
-│   1068 │   │   │   │                                                                                                                            │
-│   1069 │   │   │   │   log.debug("Re-raising status error")                                                                                     │
-│ ❱ 1070 │   │   │   │   raise self._make_status_error_from_response(err.response) from None                                                      │
-│   1071 │   │   │                                                                                                                                │
-│   1072 │   │   │   break                                                                                                                        │
-│   1073                                                                                                                                          │
-╰─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
-RateLimitError: Error code: 429 - {'error': {'code': '1302', 'message': '您的账户已达到速率限制，请您控制请求频率'}}
+Have 15 module descriptions, need 30. Padding with defaults.
+  Saving briefing data...
+  Generating investigation missions...
+Validation warnings for architecture: ['Clamped line_end in backend/__init__.py to 2', 'Clamped line_end in backend/database.py to 78', 'Clamped line_end in backend/features/__init__.py to 5']
+Validation warnings for data_flow: ['Clamped line_end in frontend/src/features/progress/api.ts to 34', "Removed nonexistent prerequisite 'The Front Door' from 'Activity Logging Flow'", "Removed nonexistent prerequisite 'The Front Door' from 'Error Handling Flow'"]
+Validation warnings for domain_business_logic: ["Chain 'XP and Level Progression Chain' references missing missions: {'The XP Ledger', 'Balance Gates Investigation', 'The Anti-Hyperfixation Protocol', 'The Level-Up Verdict'}", "Dropped chain 'XP and Level Progression Chain' (needs 2+ valid missions)"]
+Validation warnings for dependencies: ['Clamped line_end in backend/requirements.txt to 3', 'Clamped line_end in backend/requirements-dev.txt to 6', 'Clamped line_end in backend/requirements.txt to 3']
+Validation warnings for conventions: ['Fixed line_start in frontend/eslint.config.js: 0 → 1 (lines are 1-indexed)', 'Fixed line_end in frontend/eslint.config.js: 0 → 1 (lines are 1-indexed)', 'Fixed line_start in frontend/src/shared/constants.ts: 0 → 1 (lines are 1-indexed)']
+Validation warnings for testing: ['Clamped line_end in backend/tests/__init__.py to 2', 'File not found: backend/features/progress/level_calculator.py (removed from mission)', 'Clamped line_end in backend/tests/test_progress_routes.py to 121']
+Validation warnings for technical_debt: ['Fixed line_end in backend/tests/test_progress_queries.py: 0 → 1 (lines are 1-indexed)', 'File not found: backend/features/progress/level_calculator.py (removed from mission)', 'Fixed line_end in backend/tests/test_log_routes.py: 0 → 1 (lines are 1-indexed)']
+  Saving mission data...
+Persistence warning: Chain 'Backend Architecture Foundation' references unknown mission 'The Factory Floor', skipping
+Persistence warning: Chain 'Backend Architecture Foundation' references unknown mission 'The Configuration Ledger', skipping
+Persistence warning: Chain 'Backend Architecture Foundation' references unknown mission 'The Blueprint Syndicate', skipping
+Persistence warning: Chain 'Backend Architecture Foundation' references unknown mission 'The Query Room', skipping
+Persistence warning: Chain 'Database Layer Deep Dive' references unknown mission 'The Data Vault', skipping
+Persistence warning: Chain 'Database Layer Deep Dive' references unknown mission 'The Command Console', skipping
+Persistence warning: Chain 'Activity Logging Flow' references unknown mission 'The Front Door', skipping
+Persistence warning: Chain 'Activity Logging Flow' references unknown mission 'Following the XP Trail', skipping
+Persistence warning: Chain 'Activity Logging Flow' references unknown mission 'The Error Pipeline', skipping
+Persistence warning: Chain 'End-to-End Data Flow' references unknown mission 'The Client's Perspective', skipping
+Persistence warning: Chain 'End-to-End Data Flow' references unknown mission 'Shadows in the Query Layer', skipping
+Persistence warning: Chain 'End-to-End Data Flow' references unknown mission 'The Full Picture', skipping
+Persistence warning: Chain 'XP and Level Progression Chain' references unknown mission 'The Anti-Hyperfixation Protocol', skipping
+Persistence warning: Chain 'XP and Level Progression Chain' references unknown mission 'The XP Ledger', skipping
+Persistence warning: Chain 'XP and Level Progression Chain' references unknown mission 'Balance Gates Investigation', skipping
+Persistence warning: Chain 'XP and Level Progression Chain' references unknown mission 'The Level-Up Verdict', skipping
+Persistence warning: Chain 'Python Dependency Investigation' references unknown mission 'The Production Ledger', skipping
+Persistence warning: Chain 'Python Dependency Investigation' references unknown mission 'The Developer's Shadow Ledger', skipping
+Persistence warning: Chain 'Python Dependency Investigation' references unknown mission 'The Version Paper Trail', skipping
+Persistence warning: Chain 'Python Dependency Investigation' references unknown mission 'The Missing Suspects', skipping
+Persistence warning: Chain 'Backend Code Conventions' references unknown mission 'Pythonic Shadows', skipping
+Persistence warning: Chain 'Backend Code Conventions' references unknown mission 'The Factory Floor', skipping
+Persistence warning: Chain 'Backend Code Conventions' references unknown mission 'The Vault Protocol', skipping
+Persistence warning: Chain 'Frontend Tooling Conventions' references unknown mission 'The Code Cop's Beat', skipping
+Persistence warning: Chain 'Frontend Tooling Conventions' references unknown mission 'The Builder's Blueprint', skipping
+Persistence warning: Chain 'Testing Strategy Progression' references unknown mission 'The Evidence Locker', skipping
+Persistence warning: Chain 'Testing Strategy Progression' references unknown mission 'The Pure Truth', skipping
+Persistence warning: Chain 'Testing Strategy Progression' references unknown mission 'Shadows in the Database', skipping
+Persistence warning: Chain 'Testing Strategy Progression' references unknown mission 'Cross-Examining the Routes', skipping
+Persistence warning: Chain 'Testing Strategy Progression' references unknown mission 'The Boundary Lines', skipping
+Persistence warning: Chain 'Test Suite Technical Debt' references unknown mission 'Shadows in the Test Suite', skipping
+Persistence warning: Chain 'Test Suite Technical Debt' references unknown mission 'Fixture Overload', skipping
+Persistence warning: Chain 'Test Suite Technical Debt' references unknown mission 'The Level Calculator Test Web', skipping
+Persistence warning: Chain 'Test Suite Technical Debt' references unknown mission 'Route Testing Redundancy', skipping
+Persistence warning: Chain 'Backend Code Complexity' references unknown mission 'The Log Queries Monster', skipping
+Persistence warning: Chain 'Backend Code Complexity' references unknown mission 'The Seed File Skeletons', skipping
+  Campaign created: 40 missions across 7 categories
 
-The above exception was the direct cause of the following exception:
+Investigation ready: 0/40 missions available                                                                                                       
+  7 locked (complete prerequisites to unlock)
 
-╭─────────────────────────────────────────────────────── Traceback (most recent call last) ───────────────────────────────────────────────────────╮
-│ /home/erinmeaker/Documents/source/unfamiliar/src/unfamiliar/cli.py:76 in investigate                                                            │
-│                                                                                                                                                 │
-│    73 │   typer.secho(f"Starting investigation for: {repo_path}", fg=typer.colors.GREEN)                                                        │
-│    74 │                                                                                                                                         │
-│    75 │   try:                                                                                                                                  │
-│ ❱  76 │   │   campaign = create_campaign(                                                                                                       │
-│    77 │   │   │   repo_path=repo_path,                                                                                                          │
-│    78 │   │   │   config=config,                                                                                                                │
-│    79 │   │   │   progress_callback=progress_callback,                                                                                          │
-│                                                                                                                                                 │
-│ /home/erinmeaker/Documents/source/unfamiliar/src/unfamiliar/campaign/orchestrator.py:109 in create_campaign                                     │
-│                                                                                                                                                 │
-│   106 │   │   │   │   │   "Campaign INITIALIZING for %s, resuming creation",                                                                    │
-│   107 │   │   │   │   │   repo_path,                                                                                                            │
-│   108 │   │   │   │   )                                                                                                                         │
-│ ❱ 109 │   │   │   │   return _resume_initialization(                                                                                            │
-│   110 │   │   │   │   │   db=db,                                                                                                                │
-│   111 │   │   │   │   │   campaign=existing,                                                                                                    │
-│   112 │   │   │   │   │   repo_path=repo_path,                                                                                                  │
-│                                                                                                                                                 │
-│ /home/erinmeaker/Documents/source/unfamiliar/src/unfamiliar/campaign/orchestrator.py:246 in _resume_initialization                              │
-│                                                                                                                                                 │
-│   243 │   be smarter about resuming from checkpoints.                                                                                           │
-│   244 │   """                                                                                                                                   │
-│   245 │   logger.info("Resuming initialization for campaign %d", campaign.id)                                                                   │
-│ ❱ 246 │   return _run_initialization(                                                                                                           │
-│   247 │   │   db=db,                                                                                                                            │
-│   248 │   │   campaign=campaign,                                                                                                                │
-│   249 │   │   repo_path=repo_path,                                                                                                              │
-│                                                                                                                                                 │
-│ /home/erinmeaker/Documents/source/unfamiliar/src/unfamiliar/campaign/orchestrator.py:162 in _run_initialization                                 │
-│                                                                                                                                                 │
-│   159 │                                                                                                                                         │
-│   160 │   # Step 3: Generate briefing                                                                                                           │
-│   161 │   _notify(progress_callback, "Generating codebase briefing...")                                                                         │
-│ ❱ 162 │   briefing_result = generate_briefing(                                                                                                  │
-│   163 │   │   analysis=analysis,                                                                                                                │
-│   164 │   │   model=model,                                                                                                                      │
-│   165 │   │   token_budget=config.token_budget,                                                                                                 │
-│                                                                                                                                                 │
-│ /home/erinmeaker/Documents/source/unfamiliar/src/unfamiliar/llm/briefing/generator.py:129 in generate_briefing                                  │
-│                                                                                                                                                 │
-│   126 │   │   logger.error("Briefing generation failed after %d attempts: %s", attempts, exc)                                                   │
-│   127 │   │   raise                                                                                                                             │
-│   128 │   except Exception as exc:                                                                                                              │
-│ ❱ 129 │   │   raise BriefingGenerationError(                                                                                                    │
-│   130 │   │   │   f"Failed to generate briefing: {exc}",                                                                                        │
-│   131 │   │   │   attempts=attempts,                                                                                                            │
-│   132 │   │   ) from exc                                                                                                                        │
-╰─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
-BriefingGenerationError: Failed to generate briefing: Error code: 429 - {'error': {'code': '1302', 'message': 
-'您的账户已达到速率限制，请您控制请求频率'}} (after 5 attempt(s))
+TUI coming in Phase 14 — use 'unfamiliar campaigns' to view progress              
 ```
 
 ---
@@ -387,3 +251,7 @@ BriefingGenerationError: Failed to generate briefing: Error code: 429 - {'error'
 - **Phase 14 built:** Switched from `ChatZhipuAI` (JWT) to `ChatOpenAI` via `init_chat_model` (Bearer). Confirmed working via traceback — now goes through `langchain_openai`.
 - **Bug found and fixed in review:** `retry.py` exhausted-retries branch used `str.append()` — crashes with `AttributeError` on any real HTTP error that has a response body (all GLM 429s). Fixed to `+=`.
 - **New theory documented:** 429 may be caused by GLM's separate quota for Structured Outputs API (`response_format`), which is now used since `ChatZhipuAI` was removed from `_NO_TOOL_CALLING_MODELS`. Investigation steps added above.
+- **Structured output fix:** Added `supports_tool_calling=False` to GLM ProviderConfig, routes through JSON text fallback. Confirmed working — traceback shows `.create()` not `.parse()`.
+- **Endpoint fix:** Changed `base_url` to `https://api.z.ai/api/coding/paas/v4` (user is on Z.AI Coding Plan).
+- **Persister bug fixed:** `persist_briefing_data` tried to access `category_relevance`, `path`, `file_count` on `ModuleDescription` (LLM schema) — those fields don't exist. Fixed to pull structural data from `AnalysisResult.modules` (DetectedModule) instead. Added `analysis` parameter to `persist_briefing_data`.
+- **Campaign overwrite fix:** Re-running `investigate` on same repo hit `UNIQUE constraint failed: briefing.campaign_id` because `_resume_initialization` re-ran full pipeline without cleaning up prior data. Fixed: `create_campaign` now deletes existing campaign (CASCADE cleans all related data) before creating fresh. Removed `_resume_initialization`. Added `CampaignRepository.delete()` method.
