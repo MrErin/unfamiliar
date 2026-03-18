@@ -215,3 +215,38 @@ Create new `{language}_adapter.py` file. If using tree-sitter, add shared utilit
 - GLM/Zhipu: May need lower budget or paid tier for large codebases
 
 **Tests updated:** 4 tests in `test_llm_context.py` updated to reflect new limits (5 files instead of 10, 8 test files instead of 15, 5 security findings instead of 10).
+
+---
+
+## 2026-03-17 — Tech debt bulk fix and multi-call pipeline wiring (outside phase process)
+
+**Context:** After Phase 12 review, 6 high-severity tech debt items (CLEANUP-001, QUALITY-001 through QUALITY-005) were fixed in commits `92d2e8a` through `8eb9a09`. These changes were made outside the formal `/plan:phase` → `/plan:build` process.
+
+**Changes made (across 4 commits):**
+1. **CLEANUP-001:** `pipeline.py` now imports and calls `generate_category_missions_multi` instead of `generate_category_missions`. Multi-call generator exported from `missions/__init__.py`.
+2. **QUALITY-001/005:** All deferred imports moved to module level (`create_structured_chain` in generator.py, `get_retry_delay` in retry.py, `resolve_api_key`/`ChatZhipuAI` in factory.py, `SqliteSaver`/`sqlite3` in pipeline.py).
+3. **QUALITY-002:** Mutable default arg closure replaced with `functools.partial(chain.invoke, input_data)`.
+4. **QUALITY-003:** Pipeline category loop narrowed from `except Exception` to three specific types. Checkpoint save narrowed to `OSError | sqlite3.Error`.
+5. **QUALITY-004:** Duplicate `:param` block in pipeline docstring deleted.
+6. **Pipeline enhancement:** `run_mission_pipeline()` now accepts `categories` parameter for processing a subset of categories in canonical order.
+
+**Rationale:** These were mechanical fixes that could be verified by the existing test suite (890 tests, all passing). Formal phase planning was unnecessary overhead for straightforward debt cleanup.
+
+**Impact:** Test count unchanged (890). All fixes are behavioral improvements (narrower exceptions, correct call path) or code hygiene (import organization).
+
+---
+
+## 2026-03-17 — GLM provider config overhaul (unstaged)
+
+**Context:** Research into GLM/Zhipu rate limiting revealed they use concurrency-based limits, not RPM/TPM. User has a paid account, so the free-tier constraints were unnecessarily restrictive.
+
+**Changes (unstaged in factory.py, test_llm_provider.py):**
+1. Default model: `glm-4` → `glm-4-flash` (user overrides to `glm-4.7-Flash` via env var)
+2. Retry base delay: 30.0s → 2.0s (sequential calls don't need long backoff)
+3. Max token budget cap: 8,000 removed (was free-tier constraint)
+4. `_get_default_max_tokens()` now accepts `model_name` — Flash→4095, standard→4096
+5. New helper `_max_tokens_for_glm_model()` for model-family detection
+
+**Rationale:** The 30s retry delay made test runs take 7+ minutes per failed category with no improvement in success rate. The 8K token budget cap was a free-tier artifact; user has paid account. Model-family-aware max_tokens prevents sending 4096 to Flash models (which hard-cap at 4095).
+
+**Note:** These changes are unstaged and need to be committed.

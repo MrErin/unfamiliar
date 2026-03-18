@@ -48,8 +48,8 @@ class ProviderConfig:
 _PROVIDERS: dict[str, ProviderConfig] = {
     "anthropic": ProviderConfig("anthropic", "claude-sonnet-4-5-2025-929"),
     "glm": ProviderConfig(
-        "zhipuai", "glm-4", max_token_budget=8_000, retry_base_delay=30.0
-    ),  # GLM has aggressive rate limits; needs 30s+ base delay
+        "zhipuai", "glm-4-flash", retry_base_delay=2.0
+    ),  # GLM uses concurrency-based limits; sequential calls need short backoff only
 }
 
 # Shared default parameters for all providers
@@ -74,11 +74,14 @@ def get_retry_delay(provider_name: str) -> float:
     return 1.0  # Default for unknown providers
 
 
-def _get_default_max_tokens() -> int:
-    """Get max_tokens from environment or use default.
+def _get_default_max_tokens(model_name: str | None = None) -> int:
+    """Get max_tokens from environment, model family, or fallback default.
 
-    Environment variable UNFAMILIAR_MAX_TOKENS allows overriding per-run.
-    GLM-4.7-Flash documented maximum is 4095, but other models may allow more.
+    Priority: UNFAMILIAR_MAX_TOKENS env var > model-family default > 4095.
+
+    GLM Flash models are capped at 4095 (documented hardware limit).
+    GLM standard models (GLM-4, GLM-4.5, GLM-4.7, GLM-5+) support up to 128K
+    output tokens; we default to 4096 for those.
     """
     env_value = os.environ.get("UNFAMILIAR_MAX_TOKENS")
     if env_value:
@@ -86,10 +89,26 @@ def _get_default_max_tokens() -> int:
             return int(env_value)
         except ValueError:
             logger.warning(
-                "Invalid UNFAMILIAR_MAX_TOKENS value '%s', using default 4095",
+                "Invalid UNFAMILIAR_MAX_TOKENS value '%s', using default",
                 env_value,
             )
+
+    if model_name:
+        return _max_tokens_for_glm_model(model_name)
+
     return 4095
+
+
+def _max_tokens_for_glm_model(model_name: str) -> int:
+    """Return the default max_tokens for a GLM model based on its family.
+
+    Flash models have a documented 4095 ceiling.
+    Standard/premium models (GLM-4, GLM-4.5, GLM-4.7, GLM-5+) support 128K
+    but 4096 is a practical default for structured generation.
+    """
+    if "flash" in model_name.lower():
+        return 4095
+    return 4096
 
 
 def get_effective_token_budget(config: UnfamiliarConfig) -> int:
@@ -114,7 +133,7 @@ def create_chat_model(
     Args:
         config: User configuration containing provider selection and API keys
         max_tokens: Override max output tokens. If None, uses UNFAMILIAR_MAX_TOKENS
-            env var or default (4095).
+            env var, then model-family default (Flash→4095, others→4096).
 
     Returns:
         A configured BaseChatModel instance
@@ -123,7 +142,6 @@ def create_chat_model(
         ProviderError: If the provider is unknown, API key is missing, or provider
         package is not installed.
     """
-    effective_max_tokens = max_tokens or _get_default_max_tokens()
     provider = config.provider.lower().strip()
     model_override = os.environ.get("UNFAMILIAR_MODEL")
     logger.debug("Creating chat model for provider: %s", provider)
@@ -146,6 +164,9 @@ def create_chat_model(
     # Create model - GLM needs special handling (not supported by init_chat_model)
     try:
         model_name = model_override or _PROVIDERS[provider].default_model
+        # GLM model families have different max_tokens ceilings
+        glm_model_hint = model_name if provider == "glm" else None
+        effective_max_tokens = max_tokens or _get_default_max_tokens(glm_model_hint)
         if provider == "glm":
             return _create_glm_model(api_key, model_name, effective_max_tokens)
         else:

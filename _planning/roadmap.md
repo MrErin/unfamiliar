@@ -36,7 +36,7 @@ This project has significant breadth — static analysis across three languages,
 
 **Key structural decisions:**
 
-- **Test phases are batched** — phases 5, 8, and 13 each cover multiple implementation phases. This follows the iterative-build rule: test phases run in new sessions to ensure tests are written from interface contracts, not implementation memory.
+- **Test phases are batched** — phases 5, 8, and 18 each cover multiple implementation phases. This follows the iterative-build rule: test phases run in new sessions to ensure tests are written from interface contracts, not implementation memory.
 - **Setup and data layer skip dedicated test phases** (per iterative-build rules), but data layer tests are included in the Phase 5 batch since the repository layer is non-trivial.
 - **Static analysis is split in two** — Phase 3 builds the core framework and Python adapter (the reference implementation). Phase 4 adds TS/JS via Tree-sitter and security tooling. This keeps each phase focused.
 - **LLM integration is split in two** — Phase 6 handles provider abstraction and briefing (simpler pipeline). Phase 7 handles mission generation with its complex validation, prerequisite system, and LangGraph checkpointing.

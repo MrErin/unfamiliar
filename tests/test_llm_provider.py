@@ -7,6 +7,7 @@ and error handling for unknown providers and missing API keys.
 
 from __future__ import annotations
 
+import os
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -127,7 +128,7 @@ class TestValidGlmProvider:
             create_chat_model(config)
 
         # _create_glm_model is called with the API key, model name, and max_tokens
-        mock_create.assert_called_once_with(expected_key, "glm-4", 4095)
+        mock_create.assert_called_once_with(expected_key, "glm-4-flash", 4095)
 
 
 class TestProviderCaseInsensitive:
@@ -193,7 +194,7 @@ class TestProviderCaseInsensitive:
             result = create_chat_model(config)
 
         assert result is mock_model
-        mock_create.assert_called_once_with("glm-test-key", "glm-4", 4095)
+        mock_create.assert_called_once_with("glm-test-key", "glm-4-flash", 4095)
 
     def test_provider_with_whitespace_stripped(self):
         """Provider name with leading/trailing whitespace is stripped."""
@@ -370,10 +371,10 @@ class TestGetRetryDelay:
         result = get_retry_delay("anthropic")
         assert result == 1.0
 
-    def test_glm_provider_returns_extended_delay(self):
-        """GLM provider returns 30.0 second base delay for rate limit accommodation."""
+    def test_glm_provider_returns_short_delay(self):
+        """GLM provider returns 2.0 second base delay for sequential calls."""
         result = get_retry_delay("glm")
-        assert result == 30.0
+        assert result == 2.0
 
     def test_unknown_provider_returns_default_delay(self):
         """Unknown provider names return 1.0 second default delay."""
@@ -385,15 +386,15 @@ class TestGetRetryDelay:
         result = get_retry_delay("ANTHROPIC")
         assert result == 1.0
 
-    def test_glm_uppercase_returns_extended_delay(self):
-        """GLM in uppercase returns 30.0 seconds (case-insensitive)."""
+    def test_glm_uppercase_returns_short_delay(self):
+        """GLM in uppercase returns 2.0 seconds (case-insensitive)."""
         result = get_retry_delay("GLM")
-        assert result == 30.0
+        assert result == 2.0
 
     def test_provider_with_leading_trailing_whitespace_is_stripped(self):
         """Provider name with whitespace is stripped before lookup."""
         result = get_retry_delay(" glm ")
-        assert result == 30.0
+        assert result == 2.0
 
     def test_empty_string_returns_default_delay(self):
         """Empty string returns 1.0 second default delay."""
@@ -411,7 +412,7 @@ class TestGetEffectiveTokenBudget:
 
     Verifies token budget capping based on provider limits:
     - Anthropic: no cap (returns config.token_budget unchanged)
-    - GLM: capped at 8000 tokens
+    - GLM: no cap (paid accounts have no TPM restriction)
     - Unknown providers: no cap
     """
 
@@ -423,29 +424,13 @@ class TestGetEffectiveTokenBudget:
         result = get_effective_token_budget(config)
         assert result == 100000
 
-    def test_glm_with_budget_over_cap_returns_capped_value(self):
-        """GLM caps token budget at 8000 tokens."""
+    def test_glm_with_large_budget_returns_unchanged(self):
+        """GLM has no token budget cap, returns config value unchanged."""
         from unfamiliar.llm.providers.factory import get_effective_token_budget
 
         config = UnfamiliarConfig(provider="glm", token_budget=100000)
         result = get_effective_token_budget(config)
-        assert result == 8000
-
-    def test_glm_with_budget_under_cap_returns_unchanged(self):
-        """GLM with budget below 8000 returns the config value unchanged."""
-        from unfamiliar.llm.providers.factory import get_effective_token_budget
-
-        config = UnfamiliarConfig(provider="glm", token_budget=5000)
-        result = get_effective_token_budget(config)
-        assert result == 5000
-
-    def test_glm_with_budget_exactly_at_cap_returns_that_value(self):
-        """GLM with budget exactly 8000 returns 8000 (boundary condition)."""
-        from unfamiliar.llm.providers.factory import get_effective_token_budget
-
-        config = UnfamiliarConfig(provider="glm", token_budget=8000)
-        result = get_effective_token_budget(config)
-        assert result == 8000
+        assert result == 100000
 
     def test_unknown_provider_returns_budget_unchanged(self):
         """Unknown providers have no cap, returns config value unchanged."""
@@ -456,12 +441,79 @@ class TestGetEffectiveTokenBudget:
         assert result == 50000
 
     def test_glm_uppercase_is_case_insensitive(self):
-        """Provider name 'GLM' (uppercase) is treated as 'glm' for capping."""
+        """Provider name 'GLM' (uppercase) returns budget unchanged."""
         from unfamiliar.llm.providers.factory import get_effective_token_budget
 
         config = UnfamiliarConfig(provider="GLM", token_budget=100000)
         result = get_effective_token_budget(config)
-        assert result == 8000
+        assert result == 100000
+
+
+class TestMaxTokensForGlmModel:
+    """Tests for _max_tokens_for_glm_model model-family detection."""
+
+    def test_flash_model_returns_4095(self):
+        """Flash models return 4095 (documented hardware ceiling)."""
+        from unfamiliar.llm.providers.factory import _max_tokens_for_glm_model
+
+        assert _max_tokens_for_glm_model("glm-4-flash") == 4095
+        assert _max_tokens_for_glm_model("glm-4.7-Flash") == 4095
+
+    def test_standard_model_returns_4096(self):
+        """Non-Flash models return 4096."""
+        from unfamiliar.llm.providers.factory import _max_tokens_for_glm_model
+
+        assert _max_tokens_for_glm_model("glm-4") == 4096
+        assert _max_tokens_for_glm_model("glm-4.7") == 4096
+
+    def test_glm5_returns_4096(self):
+        """GLM-5 returns 4096 (supports up to 128K, but 4096 is practical default)."""
+        from unfamiliar.llm.providers.factory import _max_tokens_for_glm_model
+
+        assert _max_tokens_for_glm_model("glm-5") == 4096
+
+    def test_create_chat_model_with_glm5_override_uses_4096(self):
+        """UNFAMILIAR_MODEL=glm-5 results in max_tokens=4096."""
+        config = UnfamiliarConfig(provider="glm")
+        mock_model = MagicMock(name="ChatZhipuAI")
+
+        with (
+            patch(
+                "unfamiliar.llm.providers.factory._create_glm_model",
+                return_value=mock_model,
+            ) as mock_create,
+            patch(
+                "unfamiliar.llm.providers.factory.resolve_api_key",
+                return_value="glm-test-key",
+            ),
+            patch.dict(os.environ, {"UNFAMILIAR_MODEL": "glm-5"}),
+        ):
+            create_chat_model(config)
+
+        mock_create.assert_called_once_with("glm-test-key", "glm-5", 4096)
+
+    def test_env_max_tokens_overrides_model_family_default(self):
+        """UNFAMILIAR_MAX_TOKENS takes precedence over model-family detection."""
+        config = UnfamiliarConfig(provider="glm")
+        mock_model = MagicMock(name="ChatZhipuAI")
+
+        with (
+            patch(
+                "unfamiliar.llm.providers.factory._create_glm_model",
+                return_value=mock_model,
+            ) as mock_create,
+            patch(
+                "unfamiliar.llm.providers.factory.resolve_api_key",
+                return_value="glm-test-key",
+            ),
+            patch.dict(
+                os.environ,
+                {"UNFAMILIAR_MODEL": "glm-5", "UNFAMILIAR_MAX_TOKENS": "16384"},
+            ),
+        ):
+            create_chat_model(config)
+
+        mock_create.assert_called_once_with("glm-test-key", "glm-5", 16384)
 
 
 class TestCreateGlmModelDirectly:

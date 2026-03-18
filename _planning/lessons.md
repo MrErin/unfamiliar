@@ -59,3 +59,17 @@ Append-only log of issues caught during builds. Check when planning future phase
 **What happened:** The chmod concern was flagged in `deferred.md` during Phase 8 review as "revisit before Phase 9." But it took a debugging session on failing tests to actually force the discussion. The deferred item sat as a note rather than triggering action.
 
 **Lesson:** Deferred items marked "before Phase N" should be resolved during Phase N planning, not deferred further. The `/plan:phase` command should check `deferred.md` and block planning until deferred items for that phase are resolved.
+
+---
+
+## Post-Phase 12: Outside-Process Changes (2026-03-17)
+
+### L6. Mechanical debt fixes don't need full phase overhead
+
+**What happened:** After Phase 12 review, 6 tech debt items were fixed in 4 commits outside the `/plan:phase` → `/plan:build` process. All were mechanical: moving imports to module level, replacing `except Exception` with specific types, swapping a mutable default for `functools.partial`, wiring an existing tested function into the pipeline. 890 tests continued passing.
+
+**Why it worked:** The fixes were small, independent, had clear specs in `technical_debt.md`, and were fully covered by existing tests. No new behavior was introduced — only existing behavior was corrected.
+
+**Why documentation still matters:** The state.md, technical_debt.md, and deferred.md got out of sync because the changes weren't tracked. A documentation sync session was needed to reconcile what was in the code vs. what the planning docs described. This creates confusion about project state.
+
+**Lesson:** For mechanical debt fixes: skip the full phase, but immediately update `state.md` and `technical_debt.md` after committing. One session log entry per commit batch is sufficient. The planning overhead is in the *documentation*, not the *planning process itself*.

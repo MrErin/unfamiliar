@@ -2,13 +2,31 @@
 
 ## Current Phase
 Phase: 12
-Status: review
-Last Updated: 2026-03-14
+Status: complete
+Last Updated: 2026-03-18
 
 ## Requirements Location
 `_planning/requirements.md`
 
 ## Session Log
+### 2026-03-18 (Documentation Sync — Post-Phase 12 Commits)
+- Synced: Documentation updated to reflect 4 commits made outside formal phase process
+- Commits covered: `92d2e8a`, `bb4077d`, `7f41888`, `45bd158`, `8eb9a09`
+- **Debt resolved (CLEANUP-001):** `generate_category_missions_multi` wired into pipeline — `pipeline.py` now imports and calls multi-call generator
+- **Debt resolved (QUALITY-001):** `create_structured_chain` moved to module-level import in `generator.py`
+- **Debt resolved (QUALITY-002):** Mutable default arg replaced with `functools.partial` in `generator.py`
+- **Debt resolved (QUALITY-003):** Pipeline `except Exception` narrowed to `AuthenticationError`, `MissionGenerationError`, `TimeoutError`; checkpoint save narrowed to `OSError | sqlite3.Error`
+- **Debt resolved (QUALITY-004):** Duplicate `:param` block removed from pipeline docstring
+- **Debt resolved (QUALITY-005):** `get_retry_delay` moved to module-level import in `retry.py`
+- **Debt partially resolved (QUALITY-006):** `pipeline.py` type-ignore now has justification; model files and `retry.py` still need justification comments
+- **Additional fixes:** Deferred imports removed from `factory.py` (`resolve_api_key`, `ChatZhipuAI`, `SqliteSaver`, `sqlite3`); structured.py logging improved in recovery paths
+- **Pipeline enhancement:** `run_mission_pipeline()` now accepts `categories` parameter for subset processing
+- **GLM config overhaul (unstaged):** `glm-4` → `glm-4-flash` default, retry 30s → 2s, token budget cap removed, model-family-aware `_get_default_max_tokens()`
+- New test files: `test_config.py`, `test_llm_briefing.py`, `test_llm_context.py`, `test_llm_structured.py`, `test_mission_validation_prereqs.py` (expanded)
+- Tests: 890 passing in ~7s
+- Updated: `technical_debt.md`, `deferred.md`, `roadmap.md`
+- Next: User decides on Phase 13 (campaign orchestration & CLI) or addresses remaining QUALITY-006/007
+
 ### 2026-03-14 (Build Session — Phase 12)
 - Completed: Phase 12 build — Test reset & coverage (7 tasks)
 - Created: `tests/test_llm_structured.py` — 35 tests for llm/structured.py
