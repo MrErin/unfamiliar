@@ -15,6 +15,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from textual.app import App, ComposeResult
+from textual.binding import Binding
 from textual.containers import Container, Horizontal
 
 from unfamiliar.campaign.missions import (
@@ -73,9 +74,9 @@ class UnfamiliarApp(App):
     CSS_PATH = None  # Will be set dynamically from theme
 
     BINDINGS = [
-        ("q", "quit", "Quit"),
-        ("?", "help", "Help"),
-        ("escape", "cancel", "Cancel"),
+        Binding("q", "quit", "Quit", priority=True),
+        Binding("?", "help", "Help", priority=True),
+        Binding("escape", "cancel", "Cancel", priority=True),
     ]
 
     def __init__(
@@ -243,7 +244,7 @@ class UnfamiliarApp(App):
             detail = load_mission_detail(self.db, mission_id)
             self.query_one(ContentArea).show_mission_detail(detail)
             self.notify(
-                f"Lead started: {detail.title_plain}",
+                f"Lead started: {detail.title}",
                 title="On the case",
                 severity="information",
             )
@@ -440,6 +441,9 @@ class UnfamiliarApp(App):
         if self.db is None or self.campaign is None:
             return
 
+        if isinstance(self.screen, ConfirmModal):
+            return  # Already showing confirmation
+
         def on_confirm(confirmed: bool) -> None:
             """Callback for confirmation modal."""
             if confirmed:
@@ -495,6 +499,9 @@ class UnfamiliarApp(App):
 
     def _confirm_quit(self) -> None:
         """Show quit confirmation if mission in progress, else exit."""
+        if isinstance(self.screen, ConfirmModal):
+            return  # Already showing confirmation
+
         if self.current_mission_id is None:
             self.exit()
             return
@@ -519,9 +526,11 @@ class UnfamiliarApp(App):
         self._handle_help([])
 
     def action_cancel(self) -> None:
-        """Handle cancel action (escape key)."""
-        # Clear any modal or return to main view
-        pass
+        """Handle escape — dismiss top modal or defocus command input."""
+        if isinstance(self.screen, ConfirmModal):
+            self.screen.dismiss(False)
+        else:
+            self.query_one(CommandInput).blur()
 
     # --- Helper Methods ---
 

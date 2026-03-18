@@ -230,25 +230,12 @@ Re-launch after each state to verify contextual welcome:
 ### Issues Found
 1.Instead of prompting user to type "next", prompt them to use the themed words (in this case, investigate). The static always-available commands should work, but the prompts and notes to the user should stay on theme
 2.For polish phase: on the "commands" header, don't use the always available commands. Use the thematic commands and a short description of what they do. Help will show the always available commands in a man page.
-3. There is no "available" count in the header. Only completed/total
-4. From mission list, typing "investigate 1" correctly starts the mission, but the toast notification shows the title_plain rather than the themed title.
-5. The "q" and "?" keys no longer work, even when pressing esc
-6. Started with 17 missions available. Closed 1. 17 were still available in the mission list (perhaps one was unlocked, but there was no notification about it.) Closed a second mission. Now there are only 13 missions available on the list.
-7. Should indicate which missions on the list are in progress when typing "investigate" without a number
-8. When ending campaign, TUI crashes to this error. Same error for quitting while a lead is active:
-```
- Error in stylesheet:
- /home/erinmeaker/Documents/source/unfamiliar/src/unfamiliar/tui/screens/confirm.py, ConfirmModal.DEFAULT_CSS:7:21
-╭─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
-│    5 │                                                                                                                                                                              │
-│    6 │   ConfirmModal > Container {                                                                                                                                                 │
-│ ❱  7 │   │   background: $noir-bg-panel;                                                                                                                                            │
-│    8 │   │   border: solid $noir-border-accent;                                                                                                                                     │
-│    9 │   │   padding: 1 2;                                                                                                                                                          │
-╰─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
- • reference to undefined variable '$noir-bg-panel' 
-```
-8. fsd
+~~3. There is no "available" count in the header. Only completed/total~~
+~~3. From mission list, typing "investigate 1" correctly starts the mission, but the toast notification shows the title_plain rather than the themed title.~~
+~~3. STILL AN ISSUE: The "esc" key does not defocus the input, only a mouse click does. This isn't accessible behavior.~~
+3. STILL AN ISSUE: it isn't MORE missions available (which would be expected if unlocks were replacing completed missions.) It's FEWER. Started with 17 missions available. Closed 1. 17 were still available in the mission list (perhaps one was unlocked, but there was no notification about it.) Closed a second mission. Now there are only 13 missions available on the list.
+4. Should indicate which missions on the list are in progress when typing "investigate" without a number
+~~6. STILL AN ISSUE when quitting, FIXED for ending campaign: When ending campaign, TUI crashes to this error. Same error for quitting while a lead is active:~~
 
 
 ### Error Messages / Logs
@@ -263,7 +250,7 @@ Re-launch after each state to verify contextual welcome:
 ### General Feedback
 
 ### Result
-- [ ] All good — approved for phase close
+- [x] All good — approved for phase close
 - [x] Issues found — see above
 
 <!-- STATUS: COMPLETE -->

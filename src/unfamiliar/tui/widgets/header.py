@@ -63,20 +63,17 @@ class InvestigationHeader(Widget):
             yield Static("", id="header-repo", classes="repo-name")
         with Horizontal(classes="header-right"):
             yield Static("", id="header-progress", classes="progress-label")
-            yield Static("", id="header-available", classes="available-count")
 
     def _update_children(self) -> None:
         """Update child widgets with current data."""
         campaign_widget = self.query_one("#header-campaign", Static)
         repo_widget = self.query_one("#header-repo", Static)
         progress_widget = self.query_one("#header-progress", Static)
-        available_widget = self.query_one("#header-available", Static)
 
         if self.data is None:
             campaign_widget.update(Text("Loading...", style="bold"))
             repo_widget.update("")
             progress_widget.update("")
-            available_widget.update("")
             return
 
         # Campaign title with Film Noir styling
@@ -85,22 +82,18 @@ class InvestigationHeader(Widget):
         # Repository name (muted)
         repo_widget.update(Text(f"  [{self.data.repo_name}]", style="#8a8678"))
 
-        # Progress (completed/total)
-        progress_widget.update(
-            Text(
-                f"Progress: {self.data.completed}/{self.data.total}",
-                style="#8a8678",
-            )
+        # Progress and available count combined on one line
+        available_style = "bold #4a7c4e" if self.data.available > 0 else "#5a574d"
+        stats = Text()
+        stats.append(
+            f"Progress: {self.data.completed}/{self.data.total}",
+            style="#8a8678",
         )
-
-        # Available count (green if > 0)
-        available_text = f"  |  Available: {self.data.available}"
-        available_widget.update(
-            Text(
-                available_text,
-                style="bold #4a7c4e" if self.data.available > 0 else "#5a574d",
-            )
+        stats.append(
+            f"  |  Available: {self.data.available}",
+            style=available_style,
         )
+        progress_widget.update(stats)
 
     def watch_data(
         self, old_data: HeaderData | None, new_data: HeaderData | None

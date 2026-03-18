@@ -27,34 +27,6 @@ class ConfirmModal(ModalScreen[bool]):
         confirm_label: The label for the confirm button.
     """
 
-    DEFAULT_CSS = """
-    ConfirmModal {
-        align: center middle;
-    }
-
-    ConfirmModal > Container {
-        background: $noir-bg-panel;
-        border: solid $noir-border-accent;
-        padding: 1 2;
-        width: 60;
-        height: auto;
-    }
-
-    ConfirmModal .dialog-message {
-        color: $noir-text;
-        margin-bottom: 1;
-    }
-
-    ConfirmModal .dialog-buttons {
-        align: center middle;
-        margin-top: 1;
-    }
-
-    ConfirmModal Button {
-        margin: 0 1;
-    }
-    """
-
     def __init__(
         self,
         message: str,
@@ -73,8 +45,8 @@ class ConfirmModal(ModalScreen[bool]):
     def compose(self) -> ComposeResult:
         """Compose the modal layout."""
         with Container():
-            yield Label(self.message, classes=["dialog-message"])
-            with Horizontal(classes=["dialog-buttons"]):
+            yield Label(self.message, classes="dialog-content")
+            with Horizontal(classes="dialog-actions"):
                 yield Button("Cancel", id="btn-cancel")
                 yield Button(self.confirm_label, id="btn-confirm", variant="primary")
 

@@ -257,6 +257,11 @@ ModalScreen .dialog-actions {
     align: center middle;
 }
 
+/* --- Modal Button Spacing --- */
+ConfirmModal Button {
+    margin: 0 1;
+}
+
 /* --- Buttons --- */
 Button {
     background: $noir-bg-panel;
