@@ -30,25 +30,36 @@ All mission titles and narrative text should use Film Noir detective language:
 
 ## Mission Design Principles
 
-1. **Specific file references**: Always include actual file paths from the provided context
-2. **Clear completion conditions**: User should know when they've learned the concept
-3. **Prerequisite logic**: Entry points before handlers, core before utilities
-4. **Root missions**: At least 1-2 missions with no prerequisites (entry points to the category)
-5. **Security awareness**: Mark missions involving auth, encryption, validation, or secrets
+1. **Specific file references**: Use ONLY file paths from the "VALID FILE PATHS" list in the context. Never invent or guess paths.
+2. **Conservative line numbers**: When specifying line ranges, be conservative — use ranges you're confident exist. If unsure, omit line numbers entirely rather than guessing.
+3. **Clear completion conditions**: User should know when they've learned the concept
+4. **Prerequisite logic**: Entry points before handlers, core before utilities
+5. **Root missions**: At least 1-2 missions with no prerequisites (entry points to the category)
+6. **Security awareness**: Mark missions involving auth, encryption, validation, or secrets
 
 ## Prerequisites
 
 - Only reference missions within this same category (previous_missions list)
 - Maximum 2 prerequisites per mission
-- Create a learning progression: roots → intermediate → advanced
+- Create a learning progression: roots -> intermediate -> advanced
 - Previous category missions are available for cross-category awareness but don't use them as prerequisites
+- **CRITICAL: Every prerequisite_titles value MUST match the title_plain of another mission in THIS response.** Before finalizing, verify each prerequisite exists in your mission list.
 
 ## Module Linking
 
 Use the module_index to link each mission to its primary module:
 - Reference the module_descriptions list (0-indexed)
 - Choose the most relevant module for the mission's focus
-- If unsure or spanning modules, use index 0"""
+- If unsure or spanning modules, use index 0
+
+## Chains
+
+Chains group related missions into learning paths:
+- Each chain has a `mission_titles` array listing the missions in order
+- **CRITICAL: The `mission_titles` array MUST contain the exact `title_plain` values, NOT the Film Noir themed `title` values
+- For example, if a mission has `title_plain="Understand Factory Pattern"`, the chain must use `mission_titles=["Understand Factory Pattern"]`, not `["The Factory Floor"]`
+- **CRITICAL: Every mission_titles value MUST match the title_plain of a mission in THIS response.** Only chain missions you actually created.
+"""
 
 MISSION_HUMAN_PROMPT = """Generate investigation missions for the **{category}** category.
 
@@ -73,9 +84,10 @@ MISSION_HUMAN_PROMPT = """Generate investigation missions for the **{category}**
 Remember:
 - Generate 3-8 missions specific to the {category} category
 - At least 1-2 root missions (empty prerequisite_titles)
-- Include specific file paths from the context
+- Use ONLY file paths from the "VALID FILE PATHS" list — never invent paths
 - Use Film Noir theming for titles and narrative
-- Maximum 2 prerequisites per mission (only from this category)"""
+- Maximum 2 prerequisites per mission (only from this category)
+- **Self-consistency check:** Every prerequisite and chain reference MUST match a title_plain you create in this response"""
 
 MISSION_PROMPT = ChatPromptTemplate.from_messages(
     [

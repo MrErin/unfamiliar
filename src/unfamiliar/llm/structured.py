@@ -156,13 +156,14 @@ def _recover_truncated_json_with_info(
     array_start = missions_match.end()
 
     # Find all complete mission objects and track their positions
+    # Stop at array close to avoid scanning into chains section
     depth = 0
     in_string = False
     escape_next = False
     last_complete_end = None
+    last_object_start = None
     object_start = None
     complete_count = 0
-    last_complete_title: str | None = None
 
     for i in range(array_start, len(json_text)):
         char = json_text[i]
@@ -188,13 +189,11 @@ def _recover_truncated_json_with_info(
             if depth == 0 and object_start is not None:
                 # Found a complete object
                 last_complete_end = i + 1
+                last_object_start = object_start
                 complete_count += 1
-                # Try to extract title from this object for resume hint
-                if last_complete_title is None:
-                    obj_text = json_text[object_start : i + 1]
-                    title_match = re.search(r'"title_plain"\s*:\s*"([^"]+)"', obj_text)
-                    if title_match:
-                        last_complete_title = title_match.group(1)
+        elif char == "]" and depth == 0:
+            # End of the array - stop scanning
+            break
 
     if last_complete_end is None:
         logger.warning("JSON recovery failed: no complete mission objects found")
@@ -205,26 +204,26 @@ def _recover_truncated_json_with_info(
             resume_hint="No complete mission objects found in truncated response",
         )
 
-    # Build recovered JSON: truncate to last complete object and close
-    recovered = json_text[:last_complete_end]
+    # Extract title from last complete mission for resume hint
+    last_complete_title: str | None = None
+    if last_object_start is not None:
+        obj_text = json_text[last_object_start:last_complete_end]
+        title_match = re.search(r'"title_plain"\s*:\s*"([^"]+)"', obj_text)
+        if title_match:
+            last_complete_title = title_match.group(1)
 
-    # Check if there's a "chains" field we need to handle
-    if '"chains"' in json_text:
-        chains_match = re.search(
-            r'"chains"\s*:\s*\[([^]]*)]?',
-            json_text[last_complete_end:],
-        )
-        if chains_match:
-            chains_content = chains_match.group(1)
-            if chains_content.strip():
-                recovered += ', "chains": []}'
-            else:
-                recovered += ', "chains": []}'
-        else:
-            recovered += ', "chains": []}'
+    # Build recovered JSON: truncate to last complete object and close missions array
+    recovered = json_text[:last_complete_end] + "]"
+
+    # Try to recover chains
+    recovered_chains, chains_lost = _recover_chains_from_text(
+        json_text, last_complete_end
+    )
+
+    if recovered_chains:
+        recovered += ', "chains": [' + recovered_chains + "]}"
     else:
-        # No chains field, just close the object
-        recovered += "]}"
+        recovered += ', "chains": []}'
 
     # Validate it's parseable
     try:
@@ -590,41 +589,26 @@ def _extract_from_code_fence(text: str) -> str | None:
     return None
 
 
-def _recover_truncated_json(text: str, start_pos: int) -> str | None:
-    """Attempt to recover usable data from truncated JSON.
+def _find_last_complete_object(
+    json_text: str,
+    array_start: int,
+) -> tuple[int | None, int]:
+    """Find the last complete JSON object in an array using brace-depth tracking.
 
-    Looks for the last complete object in an array and closes the structure.
-    Returns recovered JSON string or None if recovery fails.
+    Args:
+        json_text: The JSON text to search.
+        array_start: Position where the array content starts (after the '[' character).
+
+    Returns:
+        Tuple of (position after last complete object's '}', or None if none found,
+        and count of complete objects found).
     """
-    # Focus on the JSON part
-    json_text = text[start_pos:]
-
-    # Check if this looks like a missions response
-    if '"missions"' not in json_text:
-        return None
-
-    logger.warning(
-        "Attempting JSON recovery from truncated response (%d chars)",
-        len(json_text),
-    )
-
-    # Find the missions array start
-    missions_match = re.search(r'"missions"\s*:\s*\[', json_text)
-    if not missions_match:
-        return None
-
-    array_start = missions_match.end()
-
-    # Find the last complete mission object
-    # Look for pattern: }, { or },\n{
-    # The last complete object ends with } before an incomplete one starts
-
-    # Strategy: Find all complete objects by tracking brace depth
     depth = 0
     in_string = False
     escape_next = False
     last_complete_end = None
     object_start = None
+    object_count = 0
 
     for i in range(array_start, len(json_text)):
         char = json_text[i]
@@ -650,45 +634,122 @@ def _recover_truncated_json(text: str, start_pos: int) -> str | None:
             if depth == 0 and object_start is not None:
                 # Found a complete object
                 last_complete_end = i + 1
+                object_count += 1
+        elif char == "]" and depth == 0:
+            # End of the array - stop scanning
+            break
+
+    return last_complete_end, object_count
+
+
+def _recover_chains_from_text(
+    json_text: str,
+    search_start: int,
+) -> tuple[str, bool]:
+    """Attempt to recover chain objects from the JSON text after missions.
+
+    Scans for '"chains"' key and extracts complete chain objects using
+    the same brace-depth parser.
+
+    Args:
+        json_text: The JSON text to search.
+        search_start: Position in json_text where to start searching for chains.
+
+    Returns:
+        Tuple of (JSON string of recovered chain objects joined by commas,
+        bool indicating if chains were present but lost due to truncation).
+    """
+    # Find the chains key and array start
+    chains_match = re.search(r'"chains"\s*:\s*\[', json_text[search_start:])
+    if not chains_match:
+        return "", False
+
+    chains_array_start = search_start + chains_match.end()
+
+    # Find all complete chain objects
+    last_complete_end, chain_count = _find_last_complete_object(
+        json_text, chains_array_start
+    )
+
+    if last_complete_end is None:
+        # Chains section exists but no complete chains
+        return "", True  # chains_lost = True
+
+    # Extract the complete chain objects
+    chains_text = json_text[chains_array_start:last_complete_end]
+
+    # Validate we got complete objects
+    if not chains_text.strip():
+        return "", True
+
+    return chains_text.strip().rstrip(","), False  # chains_lost = False
+
+
+def _recover_truncated_json(text: str, start_pos: int) -> str | None:
+    """Attempt to recover usable data from truncated JSON.
+
+    Looks for the last complete object in an array and closes the structure.
+    Returns recovered JSON string or None if recovery fails.
+    """
+    # Focus on the JSON part
+    json_text = text[start_pos:]
+
+    # Check if this looks like a missions response
+    if '"missions"' not in json_text:
+        return None
+
+    logger.warning(
+        "Attempting JSON recovery from truncated response (%d chars)",
+        len(json_text),
+    )
+
+    # Find the missions array start
+    missions_match = re.search(r'"missions"\s*:\s*\[', json_text)
+    if not missions_match:
+        return None
+
+    array_start = missions_match.end()
+
+    # Find the last complete mission object using the brace-depth parser
+    last_complete_end, _ = _find_last_complete_object(json_text, array_start)
 
     if last_complete_end is None:
         logger.warning("JSON recovery failed: no complete mission objects found")
         return None
 
-    # Build recovered JSON: truncate to last complete object and close
-    recovered = json_text[:last_complete_end]
+    # Build recovered JSON: truncate to last complete object and close missions array
+    recovered = json_text[:last_complete_end] + ']'
 
-    # Check if there's a "chains" field we need to handle
-    # For simplicity, just close with empty chains array
-    if '"chains"' in json_text:
-        # Try to preserve chains if they exist and are complete
-        chains_match = re.search(
-            r'"chains"\s*:\s*\[([^]]*)]?',
-            json_text[last_complete_end:],
+    # Now try to recover chains
+    recovered_chains, chains_lost = _recover_chains_from_text(
+        json_text, last_complete_end
+    )
+
+    if recovered_chains:
+        recovered += ', "chains": [' + recovered_chains + ']}'
+        logger.warning(
+            "JSON recovery: recovered %d missions and chains from truncated",
+            recovered.count('"title_plain"'),
         )
-        if chains_match:
-            # Include chains if we can find a complete array
-            chains_content = chains_match.group(1)
-            if chains_content.strip():
-                recovered += ', "chains": []}'
-            else:
-                recovered += ', "chains": []}'
-        else:
-            recovered += ', "chains": []}'
     else:
-        # No chains field, just close the object
-        recovered += "]}"
+        recovered += ', "chains": []}'
+        if chains_lost:
+            logger.warning(
+                "JSON recovery: chains section was truncated, recovered missions only"
+            )
+        else:
+            logger.warning(
+                "JSON recovery: recovered %d missions from truncated (no chains)",
+                recovered.count('"title_plain"'),
+            )
 
     # Validate it's parseable
     try:
         json.loads(recovered)
-        missions_count = recovered.count('"title"')  # Rough count of missions
-        logger.warning(
-            "JSON recovery successful: recovered %d complete missions "
-            "from truncated response",
-            missions_count,
-        )
         return recovered
     except json.JSONDecodeError as e:
         logger.warning("JSON recovery failed validation: %s", e)
         return None
+
+
+

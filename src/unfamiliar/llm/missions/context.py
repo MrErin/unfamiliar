@@ -44,6 +44,9 @@ def build_mission_context(
     per_category_budget = token_budget // _CATEGORIES_COUNT
     sections: list[str] = []
 
+    # Section 0: Valid file paths (CRITICAL - LLM must only use these)
+    sections.append(_build_valid_file_paths_section(analysis))
+
     # Section 1: Category-specific file analysis
     sections.append(_build_category_files_section(analysis, category))
 
@@ -82,6 +85,46 @@ def build_module_descriptions(briefing_result: BriefingResult) -> str:
         lines.append(f"    {module.description}")
         if module.security_relevant:
             lines.append("    *Security relevant*")
+
+    return "\n".join(lines)
+
+
+def _build_valid_file_paths_section(analysis: AnalysisResult) -> str:
+    """Build section listing ALL valid file paths the LLM may reference.
+
+    This is critical for preventing LLM hallucination of file paths.
+    The LLM should ONLY use paths from this list in file_refs.
+    """
+    lines: list[str] = ["## VALID FILE PATHS (Use ONLY These Paths)"]
+    lines.append(
+        "\nThe following file paths exist in this repository. "
+        "When creating file_refs, use ONLY paths from this list. "
+        "Do NOT invent or guess file paths."
+    )
+
+    # Collect all unique file paths from analysis
+    all_paths: set[str] = set()
+
+    # From modules
+    for module in analysis.modules:
+        all_paths.update(module.files)
+
+    # From parsed files
+    all_paths.update(analysis.parsed_files.keys())
+
+    # From scored files
+    for scored in analysis.scored_files:
+        all_paths.add(scored.path)
+
+    # Sort and limit to prevent token explosion
+    sorted_paths = sorted(all_paths)
+    max_paths = 100  # Reasonable limit
+
+    if len(sorted_paths) > max_paths:
+        lines.append(f"\n*Showing {max_paths} of {len(sorted_paths)} files*")
+
+    for path in sorted_paths[:max_paths]:
+        lines.append(f"- `{path}`")
 
     return "\n".join(lines)
 

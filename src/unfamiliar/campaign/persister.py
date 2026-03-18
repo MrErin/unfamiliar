@@ -193,6 +193,7 @@ def persist_pipeline_data(
             chains=category_missions.chains,
             mission_id_map=mission_id_map,
             warnings=warnings,
+            missions=category_missions.missions,
         )
         total_chains += chain_count
 
@@ -328,12 +329,29 @@ def _persist_category_chains(
     chains: list[ChainResponse],
     mission_id_map: dict[str, int],
     warnings: list[str],
+    missions: list[MissionItemResponse] | None = None,
 ) -> int:
     """Persist all chains for a category.
+
+    Args:
+        db: Open campaign database with all repositories.
+        campaign_id: ID of the campaign.
+        category: The investigation category.
+        chains: List of chain responses to persist.
+        mission_id_map: Mapping from title_plain to mission ID.
+        warnings: List to append warning messages.
+        missions: Optional list of missions for Film Noir title fallback lookup.
 
     Returns the number of chains created.
     """
     count = 0
+
+    # Build fallback map from Film Noir title to mission ID
+    title_fallback: dict[str, int] = {}
+    if missions:
+        for m in missions:
+            if m.title_plain in mission_id_map:
+                title_fallback[m.title] = mission_id_map[m.title_plain]
 
     for chain_resp in chains:
         # Create the chain
@@ -352,7 +370,19 @@ def _persist_category_chains(
         # Resolve mission titles to IDs and create links
         links: list[ChainMissionLink] = []
         for position, title in enumerate(chain_resp.mission_titles):
+            # Primary lookup: title_plain
             mission_id = mission_id_map.get(title)
+
+            # Fallback: Film Noir title (if missions provided)
+            if mission_id is None and title in title_fallback:
+                mission_id = title_fallback[title]
+                warning_msg = (
+                    f"Chain '{chain_resp.name_plain}' linked via "
+                    f"Film Noir title fallback: '{title}'"
+                )
+                logger.warning(warning_msg)
+                warnings.append(warning_msg)
+
             if mission_id is None:
                 warnings.append(
                     f"Chain '{chain_resp.name_plain}' references "

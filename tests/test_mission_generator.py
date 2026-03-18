@@ -578,7 +578,9 @@ class TestGenerateCategoryMissionsMulti:
             patch(
                 "unfamiliar.llm.missions.generator.detect_truncation"
             ) as mock_truncation,
-            patch("unfamiliar.llm.missions.generator.create_structured_chain") as mock_create,
+            patch(
+                "unfamiliar.llm.missions.generator.create_structured_chain"
+            ) as mock_create,
         ):
             mock_ctx.return_value = "test context"
             mock_mods.return_value = "test modules"
@@ -665,7 +667,9 @@ class TestGenerateCategoryMissionsMulti:
             patch(
                 "unfamiliar.llm.missions.generator.detect_truncation"
             ) as mock_truncation,
-            patch("unfamiliar.llm.missions.generator.create_structured_chain") as mock_create,
+            patch(
+                "unfamiliar.llm.missions.generator.create_structured_chain"
+            ) as mock_create,
         ):
             mock_ctx.return_value = "test context"
             mock_mods.return_value = "test modules"
@@ -753,7 +757,9 @@ class TestGenerateCategoryMissionsMulti:
             patch(
                 "unfamiliar.llm.missions.generator.detect_truncation"
             ) as mock_truncation,
-            patch("unfamiliar.llm.missions.generator.create_structured_chain") as mock_create,
+            patch(
+                "unfamiliar.llm.missions.generator.create_structured_chain"
+            ) as mock_create,
         ):
             mock_ctx.return_value = "test context"
             mock_mods.return_value = "test modules"
@@ -829,7 +835,9 @@ class TestGenerateCategoryMissionsMulti:
             patch(
                 "unfamiliar.llm.missions.generator.detect_truncation"
             ) as mock_truncation,
-            patch("unfamiliar.llm.missions.generator.create_structured_chain") as mock_create,
+            patch(
+                "unfamiliar.llm.missions.generator.create_structured_chain"
+            ) as mock_create,
             patch("unfamiliar.llm.retry.time.sleep"),
         ):
             mock_ctx.return_value = "test context"
@@ -868,7 +876,9 @@ class TestGenerateCategoryMissionsMulti:
             patch(
                 "unfamiliar.llm.missions.generator.build_module_descriptions"
             ) as mock_mods,
-            patch("unfamiliar.llm.missions.generator.create_structured_chain") as mock_create,
+            patch(
+                "unfamiliar.llm.missions.generator.create_structured_chain"
+            ) as mock_create,
             patch("unfamiliar.llm.retry.time.sleep"),
         ):
             mock_ctx.return_value = "test context"
@@ -910,7 +920,9 @@ class TestGenerateCategoryMissionsMulti:
             patch(
                 "unfamiliar.llm.missions.generator.build_module_descriptions"
             ) as mock_mods,
-            patch("unfamiliar.llm.missions.generator.create_structured_chain") as mock_create,
+            patch(
+                "unfamiliar.llm.missions.generator.create_structured_chain"
+            ) as mock_create,
         ):
             mock_ctx.return_value = "test context"
             mock_mods.return_value = "test modules"

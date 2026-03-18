@@ -662,6 +662,124 @@ class TestValidateCategoryMissionsChains:
         assert any("Solo Chain" in w or "2+" in w for w in result.warnings)
 
 
+class TestChainTitleNormalization:
+    """Tests for Film Noir title normalization in chains (Bug 2, Layer 1)."""
+
+    def test_film_noir_title_normalized_to_title_plain(self, tmp_path: Path):
+        """Chain using Film Noir title is normalized to title_plain."""
+        from unfamiliar.llm.missions.validation import _validate_chains
+
+        # Mission with different Film Noir title and title_plain
+        missions = [
+            make_mission_item(
+                title="The Factory Floor",  # Film Noir title
+                title_plain="Understand Factory Pattern",
+                prerequisite_titles=[],
+            ),
+            make_mission_item(
+                title="Shadows of the Database",
+                title_plain="Learn Database Schema",
+                prerequisite_titles=[],
+            ),
+        ]
+
+        # Chain uses Film Noir titles
+        chain = make_chain(
+            "Learning Path",
+            ["The Factory Floor", "Shadows of the Database"],
+        )
+
+        valid_chains, warnings = _validate_chains(missions, [chain])
+
+        assert len(valid_chains) == 1
+        # Titles should be normalized to title_plain values
+        assert valid_chains[0].mission_titles == [
+            "Understand Factory Pattern",
+            "Learn Database Schema",
+        ]
+        # Should have normalization warnings
+        assert any("Normalized" in w for w in warnings)
+
+    def test_mixed_title_plain_and_film_noir_both_work(self, tmp_path: Path):
+        """Chain with mix of title_plain and Film Noir titles normalizes correctly."""
+        from unfamiliar.llm.missions.validation import _validate_chains
+
+        missions = [
+            make_mission_item(
+                title="Film Noir A",
+                title_plain="Plain A",
+                prerequisite_titles=[],
+            ),
+            make_mission_item(
+                title="Film Noir B",
+                title_plain="Plain B",
+                prerequisite_titles=[],
+            ),
+        ]
+
+        # Chain uses one of each type
+        chain = make_chain("Mixed Chain", ["Plain A", "Film Noir B"])
+
+        valid_chains, warnings = _validate_chains(missions, [chain])
+
+        assert len(valid_chains) == 1
+        assert valid_chains[0].mission_titles == ["Plain A", "Plain B"]
+        # Only Film Noir B should generate a normalization warning
+        assert sum(1 for w in warnings if "Normalized" in w) == 1
+
+    def test_title_plain_match_takes_priority_over_film_noir(self, tmp_path: Path):
+        """When a title matches both title_plain and Film Noir, title_plain wins."""
+        from unfamiliar.llm.missions.validation import _validate_chains
+
+        # Mission A's title_plain happens to match Mission B's Film Noir title
+        missions = [
+            make_mission_item(
+                title="Some Title",
+                title_plain="Shared Name",  # This is also B's Film Noir title
+                prerequisite_titles=[],
+            ),
+            make_mission_item(
+                title="Shared Name",  # This is A's title_plain
+                title_plain="Mission B Plain",
+                prerequisite_titles=[],
+            ),
+        ]
+
+        # Chain uses "Shared Name" - should match A's title_plain, not B's Film Noir
+        chain = make_chain("Priority Chain", ["Shared Name", "Mission B Plain"])
+
+        valid_chains, warnings = _validate_chains(missions, [chain])
+
+        assert len(valid_chains) == 1
+        # Should resolve to the title_plain match (Mission A)
+        assert "Shared Name" in valid_chains[0].mission_titles
+        # No normalization warning because it matched title_plain directly
+        assert not any("Shared Name" in w and "Normalized" in w for w in warnings)
+
+    def test_unknown_title_not_normalized_chain_dropped(self, tmp_path: Path):
+        """Unknown title (not in title_plain or Film Noir) causes chain issues."""
+        from unfamiliar.llm.missions.validation import _validate_chains
+
+        missions = [
+            make_mission_item(
+                title="Known Film Noir",
+                title_plain="Known Plain",
+                prerequisite_titles=[],
+            ),
+        ]
+
+        # Chain uses completely unknown title
+        chain = make_chain("Bad Chain", ["Totally Unknown Title"])
+
+        valid_chains, warnings = _validate_chains(missions, [chain])
+
+        # Chain dropped (no valid missions after filtering)
+        assert len(valid_chains) == 0
+        assert any(
+            "Totally Unknown Title" in w or "missing" in w.lower() for w in warnings
+        )
+
+
 class TestValidateCategoryMissionsFullOrchestration:
     """Tests for validate_category_missions() full orchestration."""
 

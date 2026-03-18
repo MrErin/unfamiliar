@@ -782,6 +782,90 @@ class TestTruncatedChain:
         assert result.recovered_data is not None
         assert len(result.recovered_data.missions) == 1
 
+    def test_truncated_json_preserves_complete_chains(self):
+        """Truncated JSON with complete chains recovers those chains."""
+        from unfamiliar.llm.structured import _recover_truncated_json
+
+        # Create 3 complete missions
+        m1 = _make_minimal_mission_dict("Mission One")
+        m2 = _make_minimal_mission_dict("Mission Two")
+        m3 = _make_minimal_mission_dict("Mission Three")
+
+        # Create 2 complete chains
+        c1 = {
+            "name": "Chain One",
+            "name_plain": "Chain One",
+            "description": "First chain",
+            "mission_titles": ["Mission One", "Mission Two"],
+        }
+        c2 = {
+            "name": "Chain Two",
+            "name_plain": "Chain Two",
+            "description": "Second chain",
+            "mission_titles": ["Mission Two", "Mission Three"],
+        }
+
+        # Build truncated JSON: 3 complete missions, 2 complete chains, partial 3rd
+        truncated = (
+            '{"missions": ['
+            + json.dumps(m1)
+            + ", "
+            + json.dumps(m2)
+            + ", "
+            + json.dumps(m3)
+            + '], "chains": ['
+            + json.dumps(c1)
+            + ", "
+            + json.dumps(c2)
+            + ', {"name": "Partial'  # Truncated mid-object
+        )
+
+        recovered = _recover_truncated_json(truncated, 0)
+        assert recovered is not None
+
+        result = json.loads(recovered)
+        assert len(result["missions"]) == 3
+        assert len(result["chains"]) == 2
+        assert result["chains"][0]["name_plain"] == "Chain One"
+        assert result["chains"][1]["name_plain"] == "Chain Two"
+
+    def test_truncated_json_no_chains_section_recovers_missions(self):
+        """Truncated JSON without chains section recovers missions with empty chains."""
+        from unfamiliar.llm.structured import _recover_truncated_json
+
+        m1 = _make_minimal_mission_dict("Mission One")
+        m2 = _make_minimal_mission_dict("Mission Two")
+
+        # Truncated before chains section
+        truncated = '{"missions": [' + json.dumps(m1) + ", " + json.dumps(m2) + "]"
+
+        recovered = _recover_truncated_json(truncated, 0)
+        assert recovered is not None
+
+        result = json.loads(recovered)
+        assert len(result["missions"]) == 2
+        assert result["chains"] == []
+
+    def test_truncated_json_partial_chains_recovers_missions_only(self):
+        """Truncated JSON with started chains but no complete chains
+        recovers missions.
+        """
+        from unfamiliar.llm.structured import _recover_truncated_json
+
+        m1 = _make_minimal_mission_dict("Mission One")
+
+        # Chains section started but no complete objects
+        truncated = (
+            '{"missions": [' + json.dumps(m1) + '], "chains": [{"name": "Partial'
+        )
+
+        recovered = _recover_truncated_json(truncated, 0)
+        assert recovered is not None
+
+        result = json.loads(recovered)
+        assert len(result["missions"]) == 1
+        assert result["chains"] == []
+
 
 class TestJsonOutputParser:
     """Test _JsonOutputParser for JSON extraction and schema validation.

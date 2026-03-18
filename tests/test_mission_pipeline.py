@@ -794,6 +794,136 @@ class TestRunMissionPipelineValidation:
             mock_logger.warning.assert_called()
 
 
+class TestRunMissionPipelineValidatedDataWired:
+    """Tests for validated data being wired into pipeline result (Bug 1 fix)."""
+
+    def test_validated_missions_replace_raw_in_category_missions(self):
+        """Validated missions replace raw LLM output in category_missions."""
+        from unfamiliar.llm.missions.schemas import MissionFileRefResponse
+
+        analysis = make_analysis_result()
+        briefing_result = make_briefing_result()
+        mock_model = MagicMock()
+
+        # Create a raw mission with out-of-range line numbers
+        raw_mission = make_mission_item(
+            title_plain="Test Mission",
+            file_refs=[
+                MissionFileRefResponse(
+                    file_path="src/main.py",
+                    line_start=9999,  # Out of range
+                    line_end=10000,
+                    description="Test ref",
+                )
+            ],
+            prerequisite_titles=["Nonexistent Prereq"],  # Invalid
+        )
+
+        raw_response = make_category_response(missions=[raw_mission])
+
+        def gen_raw(*args, **kwargs):
+            return raw_response
+
+        def val_and_fix(*args, **kwargs):
+            # Simulate validation: return fixed mission
+            fixed_mission = make_mission_item(
+                title_plain="Test Mission",
+                file_refs=[],  # File refs removed (file doesn't exist in mock)
+                prerequisite_titles=[],  # Invalid prereq removed
+            )
+            return make_validation_result(missions=[fixed_mission])
+
+        with (
+            patch(
+                "unfamiliar.llm.missions.pipeline.generate_category_missions_multi"
+            ) as mock_gen,
+            patch(
+                "unfamiliar.llm.missions.pipeline.validate_category_missions"
+            ) as mock_val,
+            patch("unfamiliar.llm.missions.pipeline._create_checkpointer") as mock_cp,
+            patch("unfamiliar.llm.missions.pipeline._save_checkpoint"),
+        ):
+            mock_cp.return_value = MagicMock()
+            mock_gen.side_effect = gen_raw
+            mock_val.side_effect = val_and_fix
+
+            result = run_mission_pipeline(
+                analysis=analysis,
+                briefing_result=briefing_result,
+                model=mock_model,
+                campaign_dir=Path("/tmp/test-campaign"),
+                categories=[InvestigationCategory.ARCHITECTURE],
+            )
+
+        # The stored mission should be the validated (fixed) one, not the raw
+        stored = result.category_missions["architecture"]
+        assert len(stored.missions) == 1
+        # Invalid prerequisite should have been removed
+        assert stored.missions[0].prerequisite_titles == []
+        # File refs should have been cleaned (empty because file doesn't exist)
+        assert stored.missions[0].file_refs == []
+
+    def test_validated_chains_replace_raw_in_category_missions(self):
+        """Validated chains replace raw LLM output in category_missions."""
+        from unfamiliar.llm.missions.schemas import ChainResponse
+
+        analysis = make_analysis_result()
+        briefing_result = make_briefing_result()
+        mock_model = MagicMock()
+
+        # Create raw missions and a chain referencing a nonexistent mission
+        raw_mission = make_mission_item(title_plain="Real Mission")
+        raw_chain = ChainResponse(
+            name="Test Chain",
+            name_plain="Test Chain",
+            description="A chain",
+            mission_titles=["Real Mission", "Fake Mission"],  # One invalid
+        )
+
+        raw_response = make_category_response(
+            missions=[raw_mission], chains=[raw_chain]
+        )
+
+        def gen_raw(*args, **kwargs):
+            return raw_response
+
+        # Return a ValidationResult with empty chains (chain was dropped)
+        def val_and_fix(*args, **kwargs):
+            return ValidationResult(
+                missions=[raw_mission],
+                chains=[],  # Chain dropped due to invalid reference
+                warnings=["Chain 'Test Chain' references missing missions"],
+                fixes_applied=[],
+                valid=True,
+            )
+
+        with (
+            patch(
+                "unfamiliar.llm.missions.pipeline.generate_category_missions_multi"
+            ) as mock_gen,
+            patch(
+                "unfamiliar.llm.missions.pipeline.validate_category_missions"
+            ) as mock_val,
+            patch("unfamiliar.llm.missions.pipeline._create_checkpointer") as mock_cp,
+            patch("unfamiliar.llm.missions.pipeline._save_checkpoint"),
+        ):
+            mock_cp.return_value = MagicMock()
+            mock_gen.side_effect = gen_raw
+            mock_val.side_effect = val_and_fix
+
+            result = run_mission_pipeline(
+                analysis=analysis,
+                briefing_result=briefing_result,
+                model=mock_model,
+                campaign_dir=Path("/tmp/test-campaign"),
+                categories=[InvestigationCategory.ARCHITECTURE],
+            )
+
+        # The stored chain should be the validated one (empty, dropped)
+        stored = result.category_missions["architecture"]
+        assert stored.chains == []
+
+
 class TestRunMissionPipelineResultStructure:
     """Tests for PipelineResult structure."""
 

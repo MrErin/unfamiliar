@@ -22,12 +22,13 @@ Created: 2026-03-02
 - [x] Phase 11: Interface contract generation — full LLM module audit *(inserted 2026-03-13)*
 - [x] Phase 12: Test reset & coverage — audit, fix drift, close gaps *(inserted 2026-03-13)*
 - [x] Phase 13: Campaign orchestration and CLI commands
-- [ ] Phase 14: Provider-agnostic LLM factory — drop ChatZhipuAI, config-driven providers *(inserted 2026-03-18)*
-- [ ] Phase 15: TUI — layout, widgets, and command routing
-- [ ] Phase 16: TUI — screens and interaction flows
-- [ ] Phase 17: Film Noir theme and narrative
-- [ ] Phase 18: Tests for phases 13–17 (campaign, CLI, TUI, theme, provider factory)
-- [ ] Phase 19: Polish — error handling, accessibility, and edge cases
+- [x] Phase 14: Provider-agnostic LLM factory — drop ChatZhipuAI, config-driven providers *(inserted 2026-03-18)*
+- [x] Phase 15: Pipeline output quality — wire validated data, fix chain linking, improve truncation recovery *(inserted 2026-03-18)*
+- [ ] Phase 16: TUI — layout, widgets, and command routing
+- [ ] Phase 17: TUI — screens and interaction flows
+- [ ] Phase 18: Film Noir theme and narrative
+- [ ] Phase 19: Tests for phases 13–18 (campaign, CLI, TUI, theme, provider factory, output quality)
+- [ ] Phase 20: Polish — error handling, accessibility, and edge cases
 
 ## Notes
 
@@ -59,7 +60,7 @@ Phase 6 → Phase 7 → Phase 8 (tests)
                          ↓
                     Phase 10 (stabilization) → Phase 11 (contracts) → Phase 12 (test reset)
                                                                                               ↓
-                    Phase 13 → Phase 14 (provider factory) → Phase 15 → Phase 16 → Phase 17 → Phase 18 (tests) → Phase 19
+                    Phase 13 → Phase 14 (provider factory) → Phase 15 (output quality) → Phase 16 → Phase 17 → Phase 18 → Phase 19 (tests) → Phase 20
 ```
 
 ### Phase 9 insertion (2026-03-13)
@@ -81,3 +82,9 @@ All subsequent phases renumbered +3 (old 10→13, 11→14, etc.).
 Provider-agnostic factory inserted before TUI phases. Trigger: `ChatZhipuAI` uses legacy JWT authentication that routes to wrong rate-limit tier, causing 429 errors on every request despite paid account. Fix: replace with OpenAI-compatible `init_chat_model` path using `Bearer` auth (same as user's working agentic tools). Also makes provider/model selection config-driven and drops GLM-specific `max_tokens` logic.
 
 All subsequent phases renumbered +1 (old 14→15, 15→16, etc.).
+
+### Phase 15 insertion (2026-03-18)
+
+Pipeline output quality fix inserted after provider-agnostic factory. Trigger: first successful end-to-end pipeline run produced 40 missions but 0 available — chain-mission links all broken (Film Noir titles vs `title_plain`), validated data computed but not fed to persister, JSON truncation recovery drops chains. Three bugs plus prompt tuning.
+
+All subsequent phases renumbered +1 (old 15→16, 16→17, etc.).

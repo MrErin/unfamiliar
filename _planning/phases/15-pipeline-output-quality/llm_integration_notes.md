@@ -176,7 +176,7 @@ This uses Bearer auth (`Authorization: Bearer <api_key>`) — same as agentic co
 
 ---
 ## Current Error Messages
-Error messages after updating base URL to z.ai 2026-03-18:
+Error messages after phase 15 2026-03-18:
 ```bash
 (.venv) ➜  unfamiliar git:(007-MVP) ✗ python3 -m unfamiliar investigate ~/Documents/source/lifeLevel
 Starting investigation for: /home/erinmeaker/Documents/source/lifeLevel
@@ -188,61 +188,132 @@ Starting investigation for: /home/erinmeaker/Documents/source/lifeLevel
 Have 15 module descriptions, need 30. Padding with defaults.
   Saving briefing data...
   Generating investigation missions...
-Validation warnings for architecture: ['Clamped line_end in backend/__init__.py to 2', 'Clamped line_end in backend/database.py to 78', 'Clamped line_end in backend/features/__init__.py to 5']
-Validation warnings for data_flow: ['Clamped line_end in frontend/src/features/progress/api.ts to 34', "Removed nonexistent prerequisite 'The Front Door' from 'Activity Logging Flow'", "Removed nonexistent prerequisite 'The Front Door' from 'Error Handling Flow'"]
-Validation warnings for domain_business_logic: ["Chain 'XP and Level Progression Chain' references missing missions: {'The XP Ledger', 'Balance Gates Investigation', 'The Anti-Hyperfixation Protocol', 'The Level-Up Verdict'}", "Dropped chain 'XP and Level Progression Chain' (needs 2+ valid missions)"]
-Validation warnings for dependencies: ['Clamped line_end in backend/requirements.txt to 3', 'Clamped line_end in backend/requirements-dev.txt to 6', 'Clamped line_end in backend/requirements.txt to 3']
-Validation warnings for conventions: ['Fixed line_start in frontend/eslint.config.js: 0 → 1 (lines are 1-indexed)', 'Fixed line_end in frontend/eslint.config.js: 0 → 1 (lines are 1-indexed)', 'Fixed line_start in frontend/src/shared/constants.ts: 0 → 1 (lines are 1-indexed)']
-Validation warnings for testing: ['Clamped line_end in backend/tests/__init__.py to 2', 'File not found: backend/features/progress/level_calculator.py (removed from mission)', 'Clamped line_end in backend/tests/test_progress_routes.py to 121']
-Validation warnings for technical_debt: ['Fixed line_end in backend/tests/test_progress_queries.py: 0 → 1 (lines are 1-indexed)', 'File not found: backend/features/progress/level_calculator.py (removed from mission)', 'Fixed line_end in backend/tests/test_log_routes.py: 0 → 1 (lines are 1-indexed)']
+Validation issues for dependencies: ['Fixed line_start in backend/requirements.txt: 0 → 1 (lines are 1-indexed)', 'Fixed line_end in backend/requirements.txt: 0 → 1 (lines are 1-indexed)', 'Fixed line_start in frontend/package.json: 0 → 1 (lines are 1-indexed)']
+Validation issues for conventions: ["Broke cycle by removing prereq 'Route Naming and Structure Conventions' from 'Route Naming and Structure Conventions'"]
+Validation issues for testing: ['Fixed line_start in backend/tests/test_level_calculator.py: 0 → 1 (lines are 1-indexed)', 'Fixed line_end in backend/tests/test_level_calculator.py: 0 → 1 (lines are 1-indexed)', 'Fixed line_start in backend/tests/conftest.py: 0 → 1 (lines are 1-indexed)']
   Saving mission data...
-Persistence warning: Chain 'Backend Architecture Foundation' references unknown mission 'The Factory Floor', skipping
-Persistence warning: Chain 'Backend Architecture Foundation' references unknown mission 'The Configuration Ledger', skipping
-Persistence warning: Chain 'Backend Architecture Foundation' references unknown mission 'The Blueprint Syndicate', skipping
-Persistence warning: Chain 'Backend Architecture Foundation' references unknown mission 'The Query Room', skipping
-Persistence warning: Chain 'Database Layer Deep Dive' references unknown mission 'The Data Vault', skipping
-Persistence warning: Chain 'Database Layer Deep Dive' references unknown mission 'The Command Console', skipping
-Persistence warning: Chain 'Activity Logging Flow' references unknown mission 'The Front Door', skipping
-Persistence warning: Chain 'Activity Logging Flow' references unknown mission 'Following the XP Trail', skipping
-Persistence warning: Chain 'Activity Logging Flow' references unknown mission 'The Error Pipeline', skipping
-Persistence warning: Chain 'End-to-End Data Flow' references unknown mission 'The Client's Perspective', skipping
-Persistence warning: Chain 'End-to-End Data Flow' references unknown mission 'Shadows in the Query Layer', skipping
-Persistence warning: Chain 'End-to-End Data Flow' references unknown mission 'The Full Picture', skipping
-Persistence warning: Chain 'XP and Level Progression Chain' references unknown mission 'The Anti-Hyperfixation Protocol', skipping
-Persistence warning: Chain 'XP and Level Progression Chain' references unknown mission 'The XP Ledger', skipping
-Persistence warning: Chain 'XP and Level Progression Chain' references unknown mission 'Balance Gates Investigation', skipping
-Persistence warning: Chain 'XP and Level Progression Chain' references unknown mission 'The Level-Up Verdict', skipping
-Persistence warning: Chain 'Python Dependency Investigation' references unknown mission 'The Production Ledger', skipping
-Persistence warning: Chain 'Python Dependency Investigation' references unknown mission 'The Developer's Shadow Ledger', skipping
-Persistence warning: Chain 'Python Dependency Investigation' references unknown mission 'The Version Paper Trail', skipping
-Persistence warning: Chain 'Python Dependency Investigation' references unknown mission 'The Missing Suspects', skipping
-Persistence warning: Chain 'Backend Code Conventions' references unknown mission 'Pythonic Shadows', skipping
-Persistence warning: Chain 'Backend Code Conventions' references unknown mission 'The Factory Floor', skipping
-Persistence warning: Chain 'Backend Code Conventions' references unknown mission 'The Vault Protocol', skipping
-Persistence warning: Chain 'Frontend Tooling Conventions' references unknown mission 'The Code Cop's Beat', skipping
-Persistence warning: Chain 'Frontend Tooling Conventions' references unknown mission 'The Builder's Blueprint', skipping
-Persistence warning: Chain 'Testing Strategy Progression' references unknown mission 'The Evidence Locker', skipping
-Persistence warning: Chain 'Testing Strategy Progression' references unknown mission 'The Pure Truth', skipping
-Persistence warning: Chain 'Testing Strategy Progression' references unknown mission 'Shadows in the Database', skipping
-Persistence warning: Chain 'Testing Strategy Progression' references unknown mission 'Cross-Examining the Routes', skipping
-Persistence warning: Chain 'Testing Strategy Progression' references unknown mission 'The Boundary Lines', skipping
-Persistence warning: Chain 'Test Suite Technical Debt' references unknown mission 'Shadows in the Test Suite', skipping
-Persistence warning: Chain 'Test Suite Technical Debt' references unknown mission 'Fixture Overload', skipping
-Persistence warning: Chain 'Test Suite Technical Debt' references unknown mission 'The Level Calculator Test Web', skipping
-Persistence warning: Chain 'Test Suite Technical Debt' references unknown mission 'Route Testing Redundancy', skipping
-Persistence warning: Chain 'Backend Code Complexity' references unknown mission 'The Log Queries Monster', skipping
-Persistence warning: Chain 'Backend Code Complexity' references unknown mission 'The Seed File Skeletons', skipping
-  Campaign created: 40 missions across 7 categories
+  Campaign created: 43 missions across 7 categories
 
-Investigation ready: 0/40 missions available                                                                                                       
-  7 locked (complete prerequisites to unlock)
+Investigation ready:                                                                                                                               
+  22 available to start
+  21 locked (complete prerequisites to unlock)
 
-TUI coming in Phase 14 — use 'unfamiliar campaigns' to view progress              
+TUI coming in Phase 14 — use 'unfamiliar campaigns' to view progress      
 ```
+
+### Analysis (2026-03-18 Review)
+
+**These are NOT bugs** — they are expected behaviors:
+
+1. **Transient JSON error** — LLM returned malformed JSON, retry logic caught it and succeeded on retry 2
+2. **Padding module descriptions** — Briefing returned 15 modules instead of 30, padding kicks in (expected)
+3. **Validation warnings** — Line clamping and missing chain references are logged but handled gracefully
+4. **"0/46 missions available"** — **This was confusing UX, not a bug.** The message showed `completed/total` but the word "available" suggested "ready to start". Fixed in review to show clear breakdown:
+   - `19 available to start`
+   - `27 locked (complete prerequisites to unlock)`
+
+The pipeline is working correctly: 46 missions created, 19 available (root missions), 27 locked (have prerequisites).
+
+### Line Clamping Warnings — Reduced Noise (2026-03-18)
+
+Line clamping warnings (`Clamped line_end in X to Y`) are informational — the validation layer auto-fixes LLM hallucinations about line numbers. These are now:
+
+1. **Logged at DEBUG level** — Not visible in normal output
+2. **Prompt improved** — Added "Conservative line numbers" instruction to reduce hallucinations
+3. **Valid file paths list added** — Context now includes explicit list of all valid paths the LLM may reference
+
+Only real issues (missing files, broken chain references) now surface at WARNING level.
+
+### LLM Hallucination Types (2026-03-18)
+
+The validation layer catches several types of LLM hallucinations:
+
+| Type | Example | Auto-Fixed? | Root Cause |
+|------|---------|-------------|------------|
+| **File path hallucination** | `backend/src/app.py` (doesn't exist) | Yes - removed from mission | LLM invents paths not in context |
+| **Line number hallucination** | `line_end: 500` (file has 78 lines) | Yes - clamped to actual length | LLM guesses line counts |
+| **Prerequisite hallucination** | References "The Foundation Stone" (mission doesn't exist) | Yes - removed from prereq list | LLM references missions it didn't generate |
+| **Chain reference hallucination** | Chain lists "Definition Density Investigation" (doesn't exist) | Yes - chain dropped or trimmed | LLM invents mission titles for chains |
+
+**Current errors (latest run):**
+```
+Validation issues for architecture: [
+  "Removed nonexistent prerequisite 'Mapping the Districts' from 'Request Flow Through Layers'",
+  "Removed nonexistent prerequisite 'The Foundation Stone' from 'Test Infrastructure Architecture'",
+  "Removed nonexistent prerequisite 'The Gateway to the City' from 'Blueprint Wiring and Registration'"
+]
+Validation issues for technical_debt: [
+  "Chain 'Code Complexity Analysis' references missing missions: {'Definition Density Investigation'}"
+]
+```
+
+**Why this happens:** The LLM generates missions and their prerequisites/chains in a single response. It may:
+1. Plan to create a mission but forget to include it
+2. Reference a mission by Film Noir title that it named differently
+3. Invent "logical" prerequisites that seem like they should exist
+
+**Mitigation in place:**
+- Validation removes bad references automatically
+- Root missions are ensured (at least 1 per category)
+- Chains are dropped if they reference missing missions
+- **Self-consistency instructions added** (2026-03-18): Prompt now explicitly requires LLM to verify every prerequisite/chain reference matches a mission it created
+
+**Potential improvements (future):**
+1. Two-pass generation: missions first, then prerequisites/chains
+2. Add generated mission list to prompt for prerequisite validation
+3. Stricter schema validation on title_plain consistency
+
+---
+
+## Complete Validation Warning Reference
+
+All warnings are auto-fixable. The pipeline continues even when warnings occur.
+
+### File Reference Warnings (validate_file_refs)
+
+| Warning | Cause | Auto-Fix |
+|---------|-------|----------|
+| `File not found: {path} (removed from mission)` | LLM hallucinated a path that doesn't exist | Remove file ref from mission |
+| `Path traversal detected: {path}` | LLM tried to reference file outside repo | Remove file ref |
+| `Could not read file {path}: {error}` | Binary or unreadable file | Remove file ref |
+| `Fixed line_start in {path}: 0 → 1` | LLM used 0-indexed lines | Correct to 1-indexed |
+| `Fixed line_end in {path}: 0 → 1` | LLM used 0-indexed lines | Correct to 1-indexed |
+| `Swapped line range in {path}` | LLM had start > end | Swap values |
+| `Clamped line range in {path} to {n}` | LLM start > file length | Clamp to last line |
+| `Clamped line_end in {path} to {n}` | LLM end > file length | Clamp to last line |
+
+### Prerequisite Warnings (validate_prerequisites)
+
+| Warning | Cause | Auto-Fix |
+|---------|-------|----------|
+| `Removed nonexistent prerequisite '{title}' from '{mission}'` | LLM referenced mission that doesn't exist | Remove from prereq list |
+| `Broke cycle by removing prereq '{title}' from '{mission}'` | Circular dependency detected | Remove one edge |
+| `Trimmed prereq '{title}' from '{mission}' (depth N > max M)` | Prerequisite chain too deep | Remove deepest prereq |
+| `Created root mission '{mission}' by removing prereqs: [...]` | Not enough root missions | Clear prereqs |
+| `Made unreachable mission '{mission}' a root` | Mission not reachable from any root | Clear prereqs |
+
+### Chain Warnings (_validate_chains)
+
+| Warning | Cause | Auto-Fix |
+|---------|-------|----------|
+| `Normalized Film Noir title '{title}' to title_plain '{plain}'` | Chain used Film Noir title | Convert to title_plain |
+| `Chain '{chain}' references missing missions: {set}` | Chain lists non-existent missions | Drop chain or trim refs |
+| `Dropped chain '{chain}' (needs 2+ valid missions)` | Chain has < 2 valid missions after cleanup | Drop chain entirely |
+
+### Log Levels
+
+- **DEBUG:** Line clamping (`Clamped line_end in X to Y`) and 0-index corrections (`Fixed line_start/end in X: 0 → 1`) — all auto-corrected, not user-facing. Pipeline filter covers `startswith("Clamped")` and `startswith("Fixed line_")`.
+- **WARNING:** Missing files, broken chains, nonexistent prerequisites, cycles — shown but auto-handled
 
 ---
 
 ## Changelog
+
+### 2026-03-18 (UA Testing — Phase 15)
+- Confirmed all validation warnings across multiple pipeline runs are LLM hallucinations, not bugs
+- **Log level fix (pipeline.py):** `Fixed line_start/end 0 → 1` warnings were appearing at WARNING level despite being trivial auto-corrections like "Clamped". Extended the debug-level filter to include `startswith("Fixed line_")`. All auto-corrected number format issues now logged at DEBUG.
+- Updated llm_integration_notes log level documentation to clarify both prefixes
+- Updated ua_testing.md with testing results
 
 ### 2026-03-18
 - Created document to capture user's context

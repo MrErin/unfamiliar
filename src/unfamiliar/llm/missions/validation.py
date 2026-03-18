@@ -452,38 +452,59 @@ def _validate_chains(
     missions: list[MissionItemResponse],
     chains: list[ChainResponse],
 ) -> tuple[list[ChainResponse], list[str]]:
-    """Validate chain references to existing missions."""
+    """Validate chain references to existing missions.
+
+    Normalizes Film Noir titles to title_plain values automatically.
+    """
     warnings: list[str] = []
     valid_chains: list[ChainResponse] = []
 
+    # Build lookup sets/maps
     mission_titles = {m.title_plain for m in missions}
+    title_to_plain = {m.title: m.title_plain for m in missions}
 
     for chain in chains:
-        # Check all mission references in chain
-        valid_titles = [
-            title for title in chain.mission_titles if title in mission_titles
-        ]
+        # Normalize and validate all mission references in chain
+        normalized_titles: list[str] = []
+        for title in chain.mission_titles:
+            if title in mission_titles:
+                # Already a valid title_plain
+                normalized_titles.append(title)
+            elif title in title_to_plain:
+                # Film Noir title - normalize to title_plain
+                plain_title = title_to_plain[title]
+                normalized_titles.append(plain_title)
+                warnings.append(
+                    f"Normalized Film Noir title '{title}' to title_plain "
+                    f"'{plain_title}' in chain '{chain.name_plain}'"
+                )
+            # else: title not found in either - will be caught in missing check
 
-        missing = set(chain.mission_titles) - set(valid_titles)
+        # Check for missing missions (after normalization)
+        missing = (
+            set(chain.mission_titles)
+            - set(normalized_titles)
+            - set(title_to_plain.keys())
+        )
         if missing:
             warnings.append(
                 f"Chain '{chain.name_plain}' references missing missions: {missing}"
             )
 
         # Require at least 2 missions in a chain
-        if len(valid_titles) < 2:
+        if len(normalized_titles) < 2:
             warnings.append(
                 f"Dropped chain '{chain.name_plain}' (needs 2+ valid missions)"
             )
             continue
 
-        # Create validated chain
+        # Create validated chain with normalized titles
         valid_chains.append(
             ChainResponse(
                 name=chain.name,
                 name_plain=chain.name_plain,
                 description=chain.description,
-                mission_titles=valid_titles,
+                mission_titles=normalized_titles,
             )
         )
 

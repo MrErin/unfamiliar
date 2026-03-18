@@ -87,16 +87,24 @@ def investigate(
     with open_campaign_db(campaign_dir) as db:
         progress = get_campaign_progress(db, campaign.id)
 
+    # Show clear mission status breakdown
     typer.secho(
-        f"\nInvestigation ready: {progress.completed_missions}/"
-        f"{progress.total_missions} missions available",
+        "\nInvestigation ready:",
         fg=typer.colors.GREEN,
     )
-
+    typer.secho(
+        f"  {progress.available_missions} available to start",
+        fg=typer.colors.GREEN,
+    )
     if progress.locked_missions > 0:
         typer.secho(
             f"  {progress.locked_missions} locked (complete prerequisites to unlock)",
             fg=typer.colors.YELLOW,
+        )
+    if progress.completed_missions > 0:
+        typer.secho(
+            f"  {progress.completed_missions} completed",
+            fg=typer.colors.CYAN,
         )
 
     typer.secho(

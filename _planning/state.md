@@ -1,14 +1,60 @@
 # Project State
 
 ## Current Phase
-Phase: 14
-Status: review
+Phase: 15
+Status: ua-testing
 Last Updated: 2026-03-18
 
 ## Requirements Location
 `_planning/requirements.md`
 
 ## Session Log
+### 2026-03-18 (Review Session — Phase 15)
+- Reviewed: All phase 15 code (pipeline.py, validation.py, persister.py, prompts.py, structured.py)
+- Verified: All 8 tasks completed correctly
+- **UX fix applied:** CLI message "0/46 missions available" was confusing — showed completed/total but sounded like "0 available". Fixed to show clear breakdown:
+  - `{available} available to start`
+  - `{locked} locked (complete prerequisites to unlock)`
+  - `{completed} completed` (if any)
+- **Noise reduction:** Line clamping warnings moved to DEBUG level; only real issues (missing files, broken chains) surface at WARNING
+- **Prompt improvement:** Added "Conservative line numbers" instruction to reduce LLM hallucinations
+- Tests: 903 passing
+- Linting: All checks pass
+- Created: phase_summary.md, ua_testing.md
+- Status: Ready for UA testing
+- Next: User tests with real LLM, then `/plan:review` to close phase
+
+### 2026-03-18 (Build Session — Phase 15)
+- Completed: Phase 15 build — Pipeline Output Quality (8 tasks)
+- Fixed Bug 1: Validated data now wired into persistence
+  - `pipeline.py`: After validation, replaces response.missions/chains with validated versions
+  - Ensures persister receives cleaned data (fixed prerequisites, clamped lines)
+- Fixed Bug 2: Chain-mission links now handle Film Noir titles
+  - `validation.py`: `_validate_chains()` normalizes Film Noir titles to title_plain
+  - `persister.py`: `_persist_category_chains()` has fallback lookup via Film Noir title
+  - `prompts.py`: Added explicit instruction that chain mission_titles MUST use title_plain
+- Fixed Bug 3: Truncation recovery now preserves chains
+  - `structured.py`: Added `_find_last_complete_object()` with array boundary check
+  - `structured.py`: Added `_recover_chains_from_text()` for chain extraction
+  - Both `_recover_truncated_json` and `_recover_truncated_json_with_info` use chain recovery
+- Tests: 903 tests passing
+- Linting: All ruff checks pass
+- Status: Build complete. Ready for review.
+- Next: Clear context, run `/plan:review` for independent verification
+
+### 2026-03-18 (Phase Shift — Pipeline Output Quality)
+- Trigger: First successful pipeline run produced 40 missions but 0 available, all chain links broken
+- Root causes identified:
+  1. Validated data not wired into persistence (validation runs then results discarded)
+  2. Chain `mission_titles` uses Film Noir titles instead of `title_plain` (LLM prompt gap + no fallback matching)
+  3. JSON truncation recovery drops all chain data (`"chains": []`)
+- Scope: All three bugs + prompt tuning for validation warning reduction
+- Phase 14 marked complete; remaining review folded into Phase 15 review cycle
+- Created: `phases/15-pipeline-output-quality/phase_shift_requirements_phase15.md`
+- Updated: Roadmap — inserted Phase 15, renumbered 16-20
+- Status: Requirements complete. Ready for `/plan:phase 15`
+- Next: Plan and build output quality fixes
+
 ### 2026-03-18 (Review Session — Phase 14)
 - Reviewed: All phase 14 code (config.py, factory.py, structured.py, retry.py, tests)
 - **Bug found and fixed:** `retry.py` exhausted-retries branch used `str.append()` (invalid) — crashes with `AttributeError` whenever a real HTTP 429 response has a body (always). Fixed to `+=`. Removed duplicate `break`.

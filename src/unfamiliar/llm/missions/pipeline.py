@@ -163,6 +163,11 @@ def run_mission_pipeline(
                 chains=response.chains,
             )
 
+            # Replace response data with validated versions before storing
+            # This ensures persist_pipeline_data receives cleaned data
+            response.missions = validation.missions
+            response.chains = validation.chains
+
             # Store results
             result.category_missions[category_name] = response
             result.category_validations[category_name] = validation
@@ -172,12 +177,31 @@ def run_mission_pipeline(
             for mission in validation.missions:
                 all_mission_titles.append(mission.title_plain)
 
-            # Log any validation warnings
-            if validation.warnings:
-                logger.warning(
-                    "Validation warnings for %s: %s",
+            # Log validation warnings (separate auto-corrected from real issues)
+            # "Clamped" and "Fixed line_" are trivial LLM number format errors
+            autocorrected_warnings = [
+                w
+                for w in validation.warnings
+                if w.startswith("Clamped") or w.startswith("Fixed line_")
+            ]
+            real_warnings = [
+                w for w in validation.warnings if w not in autocorrected_warnings
+            ]
+
+            # Auto-corrections are logged at debug level (not user-facing)
+            if autocorrected_warnings:
+                logger.debug(
+                    "Auto-fixed %d line range issues in %s",
+                    len(autocorrected_warnings),
                     category_name,
-                    validation.warnings[:3],  # First 3 only
+                )
+
+            # Real issues (missing files, broken chains) need attention
+            if real_warnings:
+                logger.warning(
+                    "Validation issues for %s: %s",
+                    category_name,
+                    real_warnings[:3],  # First 3 only
                 )
 
             # Checkpoint after each successful category
