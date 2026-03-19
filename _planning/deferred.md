@@ -8,30 +8,26 @@ Items flagged for a future phase. Check at the start of each planning phase. Rem
 
 - [x] **Reduce retry delays for testing script** *(noted 2026-03-14, resolved 2026-03-17)*: GLM base delay reduced from 30s to 2s in `factory.py` ProviderConfig. GLM uses concurrency-based rate limiting, not RPM/TPM, so sequential calls don't need long backoff. Also removed the 8,000 max_token_budget cap (was free-tier constraint; user has paid account). Added model-family-aware `_get_default_max_tokens()`: Flash→4095, standard→4096.
 
+- [x] **Command reference panel shows canonical names** *(noted 2026-03-18, resolved 2026-03-19 Phase 18)*: Now shows themed alias + description. Full canonical reference moved to `help` command output (man-page style).
+
+- [x] **Show IN_PROGRESS missions in the `next` list** *(noted 2026-03-18, resolved 2026-03-19 Phase 18)*: Implemented `load_actionable_missions()` which returns IN_PROGRESS + AVAILABLE missions. In-progress missions show `[ACTIVE]` status marker.
+
 ## Open
 
-- **Static testing mission data for UI iteration** *(noted 2026-03-13)*: Before TUI phases (14-15 at the time of writing), generate a set of static mission data in the finalized JSON format. This allows UI iteration without constantly hitting the LLM. Should be realistic data with 5-7 categories, multiple mission chains, varied difficulties. Store in `_planning/fixtures/` or similar. Surface this when planning Phase 14.
-
-- **GLM read timeout investigation** *(noted 2026-03-14, deferred from Phase 10)*: GLM API (`glm-4.7-Flash`) has intermittent read timeouts that cause mission generation to fail for some categories. Key findings:
-  - **Not rate limits** — GLM returns HTTP 429 for rate limits; timeouts are different
-  - **Intermittent** — same category can fail 4 consecutive runs then succeed on 5th
-  - **External issue** — pipeline code is correct; problem is GLM server-side reliability
-  - **Update 2026-03-17:** Retry base delay reduced to 2s; most recent test run failure was a genuine HTTP 429 (rate limit) at briefing generation, not a read timeout. The 60s cooldown in the testing script between briefing→missions may need tuning.
-
-  **Investigation options for future phase:**
-  1. Add response time logging per category to identify patterns
-  2. Create fresh HTTP client per category (check if ChatZhipuAI shares connection state)
-  3. Test with longer cooldowns in testing script (briefing call may exhaust rate limit before missions)
-  4. Log context sizes to see if token count correlates with timeouts
-
-- Note: documentation on GLM timeout investigation, including output files from multiple test runs, got moved to `_planning/phases/10`
-
-- **Campaign overwrite confirmation in TUI** *(noted 2026-03-18)*: `create_campaign` currently silently deletes and recreates any existing campaign for the same repo (overwrite semantics). When the TUI is implemented, prompt the user for confirmation before overwriting an ACTIVE campaign that has progress (completed missions, etc.). INITIALIZING campaigns can still be silently overwritten.
+- **Campaign overwrite confirmation in TUI** *(noted 2026-03-18, defer to polish)*: `create_campaign` currently silently deletes and recreates any existing campaign for the same repo (overwrite semantics). Prompt the user for confirmation before overwriting an ACTIVE campaign that has progress. INITIALIZING campaigns can still be silently overwritten.
 
 - **Themed language in TUI prompts** *(noted 2026-03-18, defer to polish)*: Welcome messages in `on_mount` and error messages throughout `app.py` use canonical command names ("next", "complete", "status"). These should use the active theme's aliases (e.g., "investigate" in Film Noir). `app.py` has `self.router.theme.aliases` available. The `show_missions` hint text in `content.py` also hardcodes "next" and "mission". Requires threading theme aliases into content view methods or passing alias strings at render time.
 
-- **Command reference panel shows canonical names** *(noted 2026-03-18, defer to polish)*: The right-side command reference (`CommandReference` widget) currently shows canonical command names. The user wants it to show themed aliases with short descriptions. Full canonical reference should move to the `help` command output (man-page style). See `tui/widgets/command_ref.py` and `CommandRouter.get_commands()`.
+- **Mission count discrepancy — investigate unlock notifications** *(noted 2026-03-18, defer to polish)*: During UA testing: started with 17 available, completed 1 (count stayed 17 — likely 1 unlocked but no toast appeared), completed another (count dropped to 13). The unlock notification fires only if `result.unlocked_ids` is non-empty. Investigate whether `_unlock_eligible_dependents` is returning empty lists unexpectedly. Add logging or a debug command to surface mission status breakdown.
 
-- **Show IN_PROGRESS missions in the `next` list** *(noted 2026-03-18, defer to polish)*: When the user types `next` (or themed alias) to see available leads, only AVAILABLE-status missions are shown. Missions already IN_PROGRESS should also appear in the list, visually marked as active (e.g., `[→]` or `[active]` prefix). Requires `load_available_missions` in `queries.py` to also fetch IN_PROGRESS missions, and `show_missions` in `content.py` to render the status distinction.
+- **Modal keyboard navigation** *(noted 2026-03-19, Phase 18 UA, defer to polish)*: Arrow keys don't move button focus in confirmation modals (e.g., quit confirmation). Tab works, but arrow key support expected.
 
-- **Mission count discrepancy — investigate unlock notifications** *(noted 2026-03-18)*: During UA testing: started with 17 available, completed 1 (count stayed 17 — likely 1 unlocked but no toast appeared), completed another (count dropped to 13). Expected: count should decrease by 1 per completion, increase by unlocked count. The unlock notification fires only if `result.unlocked_ids` is non-empty. Investigate whether `_unlock_eligible_dependents` is returning empty lists unexpectedly, and whether the count drop of 4 on the second completion is due to missions being IN_PROGRESS from earlier testing (IN_PROGRESS is excluded from the available list). Add logging or a debug command to surface mission status breakdown.
+- **Keyboard shortcut to re-focus command input** *(noted 2026-03-19, Phase 18 UA, defer to polish)*: Once the command input is defocused (Escape), there's no keyboard shortcut to return focus — requires mouse click. Consider a key binding (e.g., `/` or `i`) to refocus.
+
+- **Duplicate thematic mission titles** *(noted 2026-03-19, Phase 18 UA, low priority)*: Two missions with same thematic title "The Testing Grounds" (different `title_plain` values). LLM collision, probabilistic — hard to prevent entirely. Could add post-generation deduplication check or prompt instruction.
+
+- **Spurious campaign directories** *(noted 2026-03-19, Phase 18 UA, investigate)*: Unfamiliar is adding lots of repos to `~/.unfamiliar/campaigns` directory that the user hasn't explicitly added. Investigate what's triggering campaign creation for unintended repos.
+
+- **Command reference header styling** *(noted 2026-03-19, Phase 18 UA, defer to polish)*: "Commands" header in the right panel should be larger or otherwise differentiated from the rest of the commands.
+
+- **Re-open closed case functionality** *(noted 2026-03-19, Phase 18 UA, defer to polish)*: Need a means of re-opening a closed case. `unfamiliar resume` is for picking up the last case, but there's no way to reopen a case that's been closed.

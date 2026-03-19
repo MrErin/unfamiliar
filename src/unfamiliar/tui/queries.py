@@ -137,6 +137,30 @@ def load_available_missions(db: CampaignDB, campaign_id: int) -> list[MissionSum
     return [_mission_to_summary(m) for m in missions]
 
 
+def load_actionable_missions(db: CampaignDB, campaign_id: int) -> list[MissionSummary]:
+    """Load missions the user can act on (in-progress + available).
+
+    Returns IN_PROGRESS missions first, then AVAILABLE, so active
+    missions are at the top of the list.
+
+    Args:
+        db: Open campaign database with all repositories.
+        campaign_id: ID of the campaign.
+
+    Returns:
+        List of MissionSummary with in-progress first, then available.
+    """
+    # Load in-progress first
+    in_progress = db.mission_repo.get_by_status(campaign_id, MissionStatus.IN_PROGRESS)
+    # Then available
+    available = db.mission_repo.get_by_status(campaign_id, MissionStatus.AVAILABLE)
+
+    # Combine: in-progress first, then available
+    summaries = [_mission_to_summary(m) for m in in_progress]
+    summaries.extend(_mission_to_summary(m) for m in available)
+    return summaries
+
+
 def load_in_progress_missions(db: CampaignDB, campaign_id: int) -> list[MissionSummary]:
     """Load summaries of in-progress missions.
 
@@ -286,6 +310,7 @@ __all__ = [
     "load_header_data",
     "load_status_data",
     "load_available_missions",
+    "load_actionable_missions",
     "load_in_progress_missions",
     "load_mission_detail",
     "load_briefing_data",

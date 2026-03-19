@@ -17,7 +17,7 @@ from unfamiliar.llm.missions.context import (
     build_mission_context,
     build_module_descriptions,
 )
-from unfamiliar.llm.missions.prompts import MISSION_PROMPT
+from unfamiliar.llm.missions.prompts import MISSION_PROMPT, build_theme_prompt_vars
 from unfamiliar.llm.missions.schemas import (
     CategoryMissionsResponse,
     ChainResponse,
@@ -31,6 +31,7 @@ if TYPE_CHECKING:
 
     from unfamiliar.analysis.models import AnalysisResult
     from unfamiliar.llm.briefing.generator import BriefingResult
+    from unfamiliar.tui.themes import ThemeConfig
 
 logger = logging.getLogger(__name__)
 
@@ -47,6 +48,7 @@ def generate_category_missions(
     previous_missions: list[str] | None = None,
     token_budget: int = DEFAULT_TOKEN_BUDGET,
     provider_name: str | None = None,
+    theme_config: ThemeConfig | None = None,
 ) -> CategoryMissionsResponse:
     """Generate missions for a single investigation category via one LLM call.
 
@@ -57,6 +59,8 @@ def generate_category_missions(
         model: A configured BaseChatModel instance.
         previous_missions: title_plain values from previously completed categories.
         token_budget: Total token budget (will be divided by 7 per category).
+        provider_name: Provider name for retry delays.
+        theme_config: Optional theme configuration for narrative style.
 
     Returns:
         CategoryMissionsResponse containing missions and chains for the category.
@@ -96,7 +100,7 @@ def generate_category_missions(
         model, MISSION_PROMPT, CategoryMissionsResponse, provider_name=provider_name
     )
 
-    # Prepare input
+    # Prepare input with theme variables
     input_data = {
         "category": category.value.replace("_", " ").title(),
         "briefing_summary": briefing_summary,
@@ -108,6 +112,8 @@ def generate_category_missions(
             else "None (this is the first category)"
         ),
     }
+    # Add theme variables (with fallback to generic investigation style)
+    input_data.update(build_theme_prompt_vars(theme_config))
 
     # Call LLM with retry handling
     attempts = 0
@@ -170,6 +176,7 @@ def generate_category_missions_multi(
     provider_name: str | None = None,
     missions_per_call: int = _MISSIONS_PER_CALL,
     max_calls: int = _MAX_CALLS_PER_CATEGORY,
+    theme_config: ThemeConfig | None = None,
 ) -> CategoryMissionsResponse:
     """Generate missions for a category using multiple LLM calls with truncation resume.
 
@@ -187,6 +194,7 @@ def generate_category_missions_multi(
         provider_name: Provider name for retry delay (e.g., "glm" or "anthropic").
         missions_per_call: Number of missions to request per call (default 3).
         max_calls: Maximum number of calls to make (default 3).
+        theme_config: Optional theme configuration for narrative style.
 
     Returns:
         CategoryMissionsResponse containing all merged missions and chains.
@@ -254,6 +262,8 @@ def generate_category_missions_multi(
                     else "None (this is the first category)"
                 ),
             }
+            # Add theme variables (with fallback to generic investigation style)
+            input_data.update(build_theme_prompt_vars(theme_config))
 
             # Add continuation hint if this is a resume call
             if continue_hint:

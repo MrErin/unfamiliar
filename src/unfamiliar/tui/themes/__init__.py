@@ -4,7 +4,7 @@ A theme is a configuration package with:
 - TCSS stylesheet (colors, borders, text styles)
 - Command aliases (themed names for canonical commands)
 - Vocabulary (what to call missions, chains, etc.)
-- Narrative tone (modifier for LLM text — already generated, just display)
+- Narrative tone (instructions for LLM prompt injection)
 
 v1 ships with Film Noir as the default and only theme.
 """
@@ -19,6 +19,23 @@ if TYPE_CHECKING:
 
 
 @dataclass(frozen=True)
+class NarrativeConfig:
+    """Theme-specific narrative instructions for LLM prompt injection.
+
+    Attributes:
+        tone: General tone/genre description (e.g., "Film Noir detective").
+        title_examples: 3-5 example themed mission titles.
+        intro_style: How to write narrative_intro fields.
+        outro_style: How to write narrative_outro fields.
+    """
+
+    tone: str
+    title_examples: list[str]
+    intro_style: str
+    outro_style: str
+
+
+@dataclass(frozen=True)
 class ThemeConfig:
     """Configuration for a TUI theme.
 
@@ -30,6 +47,7 @@ class ThemeConfig:
             e.g., {"next": "investigate", "complete": "file report"}
         vocabulary: Mapping from canonical term to themed term.
             e.g., {"mission": "lead", "chain": "case thread"}
+        narrative: Narrative configuration for LLM prompt injection.
     """
 
     name: str
@@ -37,6 +55,29 @@ class ThemeConfig:
     css_path: Path
     aliases: dict[str, str]
     vocabulary: dict[str, str]
+    narrative: NarrativeConfig
+
+    def vocab(self, key: str) -> str:
+        """Get themed vocabulary term, fallback to key itself.
+
+        Args:
+            key: Canonical term to look up.
+
+        Returns:
+            Themed term if found, otherwise the key unchanged.
+        """
+        return self.vocabulary.get(key, key)
+
+    def alias(self, key: str) -> str:
+        """Get themed command alias, fallback to key itself.
+
+        Args:
+            key: Canonical command name to look up.
+
+        Returns:
+            Themed alias if found, otherwise the key unchanged.
+        """
+        return self.aliases.get(key, key)
 
 
 # Registry of available themes
@@ -80,11 +121,14 @@ def list_themes() -> list[str]:
 
 
 # Import and register the Film Noir theme
+# Deferred import to avoid circular dependency: film_noir/theme.py imports ThemeConfig
+# from this module, so we must register after ThemeConfig is fully defined.
 from unfamiliar.tui.themes.film_noir.theme import FILM_NOIR_THEME  # noqa: E402
 
 register_theme(FILM_NOIR_THEME)
 
 __all__ = [
+    "NarrativeConfig",
     "ThemeConfig",
     "get_theme",
     "list_themes",

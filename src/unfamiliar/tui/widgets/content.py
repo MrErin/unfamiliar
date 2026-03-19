@@ -18,6 +18,7 @@ from textual.widgets import Static
 if TYPE_CHECKING:
     from textual.app import ComposeResult
 
+    from unfamiliar.tui.themes import ThemeConfig
     from unfamiliar.tui.views import (
         BriefingData,
         CommandInfo,
@@ -31,7 +32,7 @@ if TYPE_CHECKING:
 class ContentArea(Widget):
     """Main scrollable content area for the TUI.
 
-    Displays various content types with Film Noir styling.
+    Displays various content types with theme-aware styling.
     Methods to render different views:
     - show_text(markup): Render Rich markup text
     - show_missions(missions): Render mission list
@@ -43,6 +44,7 @@ class ContentArea(Widget):
 
     Attributes:
         content: Reactive text content to display.
+        theme: Theme configuration for vocabulary and styling.
 
     Note: Styling is defined in noir.tcss, not DEFAULT_CSS, to use theme variables.
     """
@@ -51,6 +53,7 @@ class ContentArea(Widget):
 
     def __init__(
         self,
+        theme: ThemeConfig,
         *,
         name: str | None = None,
         id: str | None = None,
@@ -59,11 +62,13 @@ class ContentArea(Widget):
         """Initialize the content area.
 
         Args:
+            theme: Theme configuration for vocabulary and styling.
             name: Widget name.
             id: Widget ID.
             classes: Space-separated CSS classes.
         """
         super().__init__(name=name, id=id, classes=classes)
+        self.theme = theme
 
     def compose(self) -> ComposeResult:
         """Compose the content area layout."""
@@ -120,18 +125,30 @@ class ContentArea(Widget):
         Args:
             missions: List of mission summaries to display.
         """
+        # Get themed terms
+        mission_term = self.theme.vocab("mission")
+        missions_term = self.theme.vocab("missions")
+        available_term = self.theme.vocab("available")
+        prerequisite_term = self.theme.vocab("prerequisite")
+
         if not missions:
             text = Text()
-            text.append("No missions available.\n\n", style="italic #8a8678")
             text.append(
-                "Complete prerequisites to unlock more leads.",
+                f"No {missions_term} {available_term}.\n\n", style="italic #8a8678"
+            )
+            text.append(
+                f"Complete {prerequisite_term}s to unlock more {missions_term}.",
                 style="#5a574d",
             )
             self._clear_and_set(text)
             return
 
         text = Text()
-        text.append("Available Leads\n", style="bold #c9a227")
+        # Header uses themed terms: "Available Leads" or "Open Leads"
+        text.append(
+            f"{available_term.title()} {missions_term.title()}\n",
+            style="bold #c9a227",
+        )
         text.append("=" * 40 + "\n\n", style="#3d3d45")
 
         for i, mission in enumerate(missions, 1):
@@ -150,10 +167,19 @@ class ContentArea(Widget):
             if mission.security_tag:
                 text.append("    [SECURITY]\n", style="bold #8b6914")
 
+            # Status indicator for in-progress missions
+            if mission.status == "in_progress":
+                status_term = self.theme.vocab("in_progress")
+                text.append(f"    [{status_term.upper()}]\n", style="bold #3a5a8b")
+
             text.append("\n")
 
+        # Hint text uses themed command aliases
+        next_alias = self.theme.alias("next")
+        mission_alias = self.theme.alias("mission")
         text.append(
-            "Type 'next <N>' to start a lead, or 'mission <N>' to peek.\n",
+            f"Type '{next_alias} <N>' to start a {mission_term}, "
+            f"or '{mission_alias} <N>' to peek.\n",
             style="dim #5a574d",
         )
 
@@ -165,21 +191,29 @@ class ContentArea(Widget):
         Args:
             detail: Mission detail data to display.
         """
+        # Get themed terms
+        mission_term = self.theme.vocab("mission")
+        file_ref_term = self.theme.vocab("file_ref")
+        prereq_term = self.theme.vocab("prerequisite")
+
         text = Text()
 
         # Title
         text.append(f"{detail.title}\n", style="bold #c9a227")
         text.append("=" * 60 + "\n\n", style="#3d3d45")
 
-        # Status
+        # Status with themed label
         status_style = {
             "available": "#4a7c4e",
             "locked": "#8b6914",
             "completed": "dim #5a574d",
             "in_progress": "#3a5a8b",
         }.get(detail.status, "#8a8678")
+
+        # Get themed status term
+        status_term = self.theme.vocab(detail.status)
         text.append("Status: ", style="#8a8678")
-        text.append(f"{detail.status.replace('_', ' ').title()}\n", style=status_style)
+        text.append(f"{status_term.replace('_', ' ').title()}\n", style=status_style)
 
         # Category and difficulty
         text.append(
@@ -200,9 +234,9 @@ class ContentArea(Widget):
         text.append("Completion Condition\n", style="bold #c9a227")
         text.append(f"{detail.completion_condition}\n\n", style="#e8e4d9")
 
-        # File references
+        # File references with themed header
         if detail.file_refs:
-            text.append("Evidence Files\n", style="bold #c9a227")
+            text.append(f"{file_ref_term.title()} Files\n", style="bold #c9a227")
             for ref in detail.file_refs:
                 location = ref.file_path
                 if ref.line_start is not None:
@@ -216,9 +250,9 @@ class ContentArea(Widget):
                 text.append("\n")
             text.append("\n")
 
-        # Prerequisites
+        # Prerequisites with themed header
         if detail.prerequisites:
-            text.append("Prerequisites\n", style="bold #c9a227")
+            text.append(f"{prereq_term.title()}s\n", style="bold #c9a227")
             for prereq in detail.prerequisites:
                 text.append(f"  • {prereq}\n", style="#5a574d")
             text.append("\n")
@@ -226,7 +260,7 @@ class ContentArea(Widget):
         # Security tag
         if detail.security_tag:
             text.append(
-                "[SECURITY-SENSITIVE] This lead involves security-relevant code.\n",
+                f"[SECURITY-SENSITIVE] This {mission_term} involves security-relevant code.\n",  # noqa: E501
                 style="bold #8b6914",
             )
 
@@ -238,9 +272,19 @@ class ContentArea(Widget):
         Args:
             data: Status data to display.
         """
+        # Get themed terms
+        mission_term = self.theme.vocab("mission")
+        missions_term = self.theme.vocab("missions")
+        chains_term = self.theme.vocab("chains")
+        category_term = self.theme.vocab("category")
+        available_term = self.theme.vocab("available")
+        in_progress_term = self.theme.vocab("in_progress")
+        locked_term = self.theme.vocab("locked")
+        completed_term = self.theme.vocab("completed")
+
         text = Text()
 
-        # Header
+        # Header - themed: "Case Board" stays as-is for Film Noir
         text.append("Case Board\n", style="bold #c9a227")
         text.append("=" * 60 + "\n\n", style="#3d3d45")
 
@@ -249,27 +293,32 @@ class ContentArea(Widget):
         text.append("Overall Progress: ", style="#8a8678")
         text.append(f"{data.overall_percent}%\n", style="bold #c9a227")
         text.append(
-            f"({data.completed}/{data.total} leads closed)\n\n",
+            f"({data.completed}/{data.total} {missions_term} {completed_term})\n\n",
             style="#8a8678",
         )
 
-        # Status breakdown
-        text.append("Lead Status\n", style="bold #c9a227")
-        text.append(f"  Available: {data.available}\n", style="#4a7c4e")
-        text.append(f"  In Progress: {data.in_progress}\n", style="#3a5a8b")
-        text.append(f"  Locked: {data.locked}\n", style="#8b6914")
-        text.append(f"  Completed: {data.completed}\n\n", style="dim #5a574d")
+        # Status breakdown with themed labels
+        text.append(f"{mission_term.title()} Status\n", style="bold #c9a227")
+        text.append(f"  {available_term.title()}: {data.available}\n", style="#4a7c4e")
+        text.append(
+            f"  {in_progress_term.title().replace('_', ' ')}: {data.in_progress}\n",
+            style="#3a5a8b",
+        )
+        text.append(f"  {locked_term.title()}: {data.locked}\n", style="#8b6914")
+        text.append(
+            f"  {completed_term.title()}: {data.completed}\n\n", style="dim #5a574d"
+        )
 
         # Security summary
         if data.security_total > 0:
-            text.append("Security Leads\n", style="bold #8b6914")
+            text.append(f"Security {missions_term.title()}\n", style="bold #8b6914")
             text.append(
-                f"  {data.security_completed}/{data.security_total} closed\n\n",
+                f"  {data.security_completed}/{data.security_total} {completed_term}\n\n",  # noqa: E501
                 style="#8a8678",
             )
 
-        # Category breakdown
-        text.append("By Precinct\n", style="bold #c9a227")
+        # Category breakdown with themed label
+        text.append(f"By {category_term.title()}\n", style="bold #c9a227")
         for cat in data.categories:
             bar_filled = int(cat.percent / 10)
             bar_empty = 10 - bar_filled
@@ -279,9 +328,9 @@ class ContentArea(Widget):
             text.append(f"({cat.completed}/{cat.total})\n", style="dim #5a574d")
         text.append("\n")
 
-        # Chains
+        # Chains with themed label
         if data.chains:
-            text.append("Case Threads\n", style="bold #c9a227")
+            text.append(f"{chains_term.title()}\n", style="bold #c9a227")
             for chain in data.chains:
                 status = "✓" if chain.completed_count == chain.mission_count else "○"
                 text.append(
@@ -330,9 +379,18 @@ class ContentArea(Widget):
         Args:
             data: Completion data to display.
         """
+        # Get themed terms
+        mission_term = self.theme.vocab("mission")
+        missions_term = self.theme.vocab("missions")
+        completed_term = self.theme.vocab("completed")
+
         text = Text()
 
-        text.append("Lead Closed\n", style="bold #4a7c4e")
+        # Header uses themed terms
+        text.append(
+            f"{mission_term.title()} {completed_term.title()}\n",
+            style="bold #4a7c4e",
+        )
         text.append("=" * 60 + "\n\n", style="#3d3d45")
 
         text.append(f"{data.mission_title}\n\n", style="#e8e4d9")
@@ -343,14 +401,15 @@ class ContentArea(Widget):
 
         # Unlocked missions
         if data.unlocked_titles:
-            text.append("New leads unlocked:\n", style="bold #c9a227")
+            text.append(f"New {missions_term} unlocked:\n", style="bold #c9a227")
             for title in data.unlocked_titles:
                 text.append(f"  • {title}\n", style="#4a7c4e")
             text.append("\n")
 
         # Progress summary
         text.append(
-            f"Progress: {data.total_completed}/{data.total_missions} leads closed\n",
+            f"Progress: {data.total_completed}/{data.total_missions} "
+            f"{missions_term} {completed_term}\n",
             style="#8a8678",
         )
 
@@ -368,20 +427,50 @@ class ContentArea(Widget):
         self._clear_and_set(text)
 
     def show_help(self, commands: list[CommandInfo]) -> None:
-        """Display help with all commands.
+        """Display help with all commands in man-page style.
+
+        Shows comprehensive reference with themed aliases prominently
+        and canonical names as parenthetical reference.
 
         Args:
             commands: List of all available commands.
         """
+        # Get themed terms
+        campaign_term = self.theme.vocab("campaign")
+
         text = Text()
 
-        text.append("Commands Reference\n", style="bold #c9a227")
+        # Title: man-page style
+        text.append(
+            f"UNFAMILIAR — {campaign_term.title()} Commands\n",
+            style="bold #c9a227",
+        )
         text.append("=" * 60 + "\n\n", style="#3d3d45")
 
+        # Commands section
+        text.append("COMMANDS\n", style="bold #c9a227")
+        text.append("-" * 60 + "\n\n", style="#3d3d45")
+
         for cmd in commands:
-            text.append(f"{cmd.canonical}", style="bold #e8e4d9")
-            text.append(f" ({cmd.alias})\n", style="italic #8a8678")
-            text.append(f"  {cmd.description}\n\n", style="#5a574d")
+            # Alias (bold) with canonical name (dim parenthetical)
+            text.append(f"  {cmd.alias}", style="bold #e8e4d9")
+            text.append(f" ({cmd.canonical})\n", style="dim #5a574d")
+            # Description indented
+            text.append(f"    {cmd.description}\n\n", style="#8a8678")
+
+        # Keyboard shortcuts section
+        text.append("KEYBOARD SHORTCUTS\n", style="bold #c9a227")
+        text.append("-" * 60 + "\n\n", style="#3d3d45")
+
+        shortcuts = [
+            ("q", "Quit the application"),
+            ("?", "Show this help"),
+            ("Escape", "Cancel modal or defocus input"),
+        ]
+
+        for key, desc in shortcuts:
+            text.append(f"  {key}", style="bold #e8e4d9")
+            text.append(f" — {desc}\n", style="#8a8678")
 
         self._clear_and_set(text)
 

@@ -298,42 +298,55 @@ class TestMissionPromptTemplate:
 
     def test_mission_prompt_renders_with_all_variables(self):
         """MISSION_PROMPT renders without error with all expected variables."""
+        from unfamiliar.llm.missions.prompts import build_theme_prompt_vars
+
+        theme_vars = build_theme_prompt_vars(None)  # Use fallback defaults
         messages = MISSION_PROMPT.format_messages(
             category="authentication",
             briefing_summary="This is a test codebase with auth features.",
             category_context="Authentication category specific context.",
             previous_missions="[]",
             module_descriptions="Module 0: Auth handlers\nModule 1: Session management",
+            **theme_vars,
         )
 
         assert len(messages) == 2  # system + human
 
-    def test_system_message_contains_film_noir_theming(self):
-        """Rendered system message contains Film Noir theming instructions."""
+    def test_system_message_contains_theming(self):
+        """Rendered system message contains theming instructions."""
+        from unfamiliar.llm.missions.prompts import build_theme_prompt_vars
+
+        theme_vars = build_theme_prompt_vars(None)  # Use fallback defaults
         messages = MISSION_PROMPT.format_messages(
             category="authentication",
             briefing_summary="Test briefing.",
             category_context="Test context.",
             previous_missions="[]",
             module_descriptions="Module 0: Test",
+            **theme_vars,
         )
 
         system_message = messages[0]
         content = system_message.content.lower()
 
-        assert "film noir" in content
-        assert "detective" in content
+        # Check that theme variables are in the output
+        assert "investigation" in content  # fallback theme name
+        assert "narrative" in content
 
     def test_system_message_contains_difficulty_guidelines(self):
         """Rendered system message contains difficulty guidelines
         (quick/medium/deep_dive).
         """
+        from unfamiliar.llm.missions.prompts import build_theme_prompt_vars
+
+        theme_vars = build_theme_prompt_vars(None)  # Use fallback defaults
         messages = MISSION_PROMPT.format_messages(
             category="authentication",
             briefing_summary="Test briefing.",
             category_context="Test context.",
             previous_missions="[]",
             module_descriptions="Module 0: Test",
+            **theme_vars,
         )
 
         system_message = messages[0]
@@ -345,6 +358,9 @@ class TestMissionPromptTemplate:
 
     def test_human_message_contains_injected_category_value(self):
         """Rendered human message includes the injected category value."""
+        from unfamiliar.llm.missions.prompts import build_theme_prompt_vars
+
+        theme_vars = build_theme_prompt_vars(None)  # Use fallback defaults
         test_category = "data_persistence"
         messages = MISSION_PROMPT.format_messages(
             category=test_category,
@@ -352,6 +368,7 @@ class TestMissionPromptTemplate:
             category_context="Test context.",
             previous_missions="[]",
             module_descriptions="Module 0: Test",
+            **theme_vars,
         )
 
         human_message = messages[1]
@@ -359,6 +376,9 @@ class TestMissionPromptTemplate:
 
     def test_human_message_contains_module_descriptions(self):
         """Rendered human message includes module descriptions."""
+        from unfamiliar.llm.missions.prompts import build_theme_prompt_vars
+
+        theme_vars = build_theme_prompt_vars(None)  # Use fallback defaults
         test_modules = "Module 0: Authentication\nModule 1: Database"
         messages = MISSION_PROMPT.format_messages(
             category="authentication",
@@ -366,6 +386,7 @@ class TestMissionPromptTemplate:
             category_context="Test context.",
             previous_missions="[]",
             module_descriptions=test_modules,
+            **theme_vars,
         )
 
         human_message = messages[1]
@@ -387,3 +408,11 @@ class TestMissionPromptConstants:
         assert "{category_context}" in MISSION_HUMAN_PROMPT
         assert "{module_descriptions}" in MISSION_HUMAN_PROMPT
         assert "{previous_missions}" in MISSION_HUMAN_PROMPT
+        assert "{theme_name}" in MISSION_HUMAN_PROMPT
+
+    def test_system_prompt_uses_theme_variables(self):
+        """MISSION_SYSTEM_PROMPT uses theme template variables."""
+        assert "{theme_name}" in MISSION_SYSTEM_PROMPT
+        assert "{theme_title_examples}" in MISSION_SYSTEM_PROMPT
+        assert "{theme_intro_style}" in MISSION_SYSTEM_PROMPT
+        assert "{theme_outro_style}" in MISSION_SYSTEM_PROMPT

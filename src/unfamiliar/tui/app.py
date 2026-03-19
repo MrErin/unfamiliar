@@ -24,11 +24,11 @@ from unfamiliar.campaign.missions import (
     start_mission,
     unlock_mission,
 )
-from unfamiliar.constants import CampaignStatus
+from unfamiliar.constants import CampaignStatus, MissionStatus
 from unfamiliar.db import CampaignDB, open_campaign_db
 from unfamiliar.tui.commands import CommandRouter
 from unfamiliar.tui.queries import (
-    load_available_missions,
+    load_actionable_missions,
     load_briefing_data,
     load_header_data,
     load_in_progress_missions,
@@ -115,8 +115,8 @@ class UnfamiliarApp(App):
         """Compose the application layout."""
         yield InvestigationHeader(id="main-header")
         with Container(id="main-container"), Horizontal(id="content-row"):
-            yield ContentArea(id="main-content")
-            yield CommandReference(id="command-ref")
+            yield ContentArea(theme=self.theme_config, id="main-content")
+            yield CommandReference(theme=self.theme_config, id="command-ref")
         yield CommandInput(id="command-input")
 
     def on_mount(self) -> None:
@@ -143,22 +143,31 @@ class UnfamiliarApp(App):
         if in_progress:
             # Set the most recent in-progress mission as current
             self.current_mission_id = in_progress[0].id
+            mission_alias = self.theme_config.alias("mission")
+            complete_alias = self.theme_config.alias("complete")
             self.query_one(ContentArea).show_text(
                 f"[bold]Welcome back, Detective.[/]\n\n"
                 f"You were investigating: [italic]{in_progress[0].title_plain}[/]\n\n"
-                f"Type [bold]mission[/] to review, or [bold]complete[/] to close it."
+                f"Type [bold]{mission_alias}[/] to review, "
+                f"or [bold]{complete_alias}[/] to close it."
             )
         elif header_data.available > 0:
+            next_alias = self.theme_config.alias("next")
+            mission_term = self.theme_config.vocab("mission")
             self.query_one(ContentArea).show_text(
                 f"[bold]Welcome back, Detective.[/]\n\n"
-                f"You have {header_data.available} leads waiting.\n"
-                f"Type [bold]next[/] to see them."
+                f"You have {header_data.available} {mission_term}s waiting.\n"
+                f"Type [bold]{next_alias}[/] to see them."
             )
         else:
+            status_alias = self.theme_config.alias("status")
+            mission_term = self.theme_config.vocab("mission")
+            completed_term = self.theme_config.vocab("completed")
+            locked_term = self.theme_config.vocab("locked")
             self.query_one(ContentArea).show_text(
-                "[bold]Welcome back, Detective.[/]\n\n"
-                "All leads are closed or locked.\n"
-                "Type [bold]status[/] to see the case board."
+                f"[bold]Welcome back, Detective.[/]\n\n"
+                f"All {mission_term}s are {completed_term} or {locked_term}.\n"
+                f"Type [bold]{status_alias}[/] to see the case board."
             )
 
     def on_unmount(self) -> None:
@@ -187,13 +196,13 @@ class UnfamiliarApp(App):
     # --- Command Handlers ---
 
     def _handle_next(self, args: list[str]) -> None:
-        """Handle 'next' command — show available missions or start one by number."""
+        """Handle 'next' command — show actionable missions or start one by number."""
         if self.db is None:
             return
 
         if not args:
-            # No args: show available missions list
-            missions = load_available_missions(self.db, self.campaign_id)
+            # No args: show actionable missions (in-progress + available)
+            missions = load_actionable_missions(self.db, self.campaign_id)
             self._mission_list_cache = missions
             self.query_one(ContentArea).show_missions(missions)
         else:
@@ -207,8 +216,10 @@ class UnfamiliarApp(App):
                 return
 
             if not self._mission_list_cache:
+                next_alias = self.theme_config.alias("next")
+                mission_term = self.theme_config.vocab("mission")
                 self.query_one(ContentArea).show_error(
-                    "Run [bold]next[/] first to see available leads."
+                    f"Run [bold]{next_alias}[/] first to see available {mission_term}s."
                 )
                 return
 
@@ -225,12 +236,38 @@ class UnfamiliarApp(App):
     def _start_mission(self, mission_id: int) -> None:
         """Start a mission and set it as current.
 
+        If the mission is already in progress, just set it as current
+        and show detail (resume behavior).
+
         Args:
-            mission_id: ID of the mission to start.
+            mission_id: ID of the mission to start/resume.
         """
         if self.db is None or self.campaign is None:
             return
 
+        # Check if mission is already in progress
+        mission = self.db.mission_repo.get(mission_id)
+        if mission is None:
+            mission_term = self.theme_config.vocab("mission")
+            self.query_one(ContentArea).show_error(f"{mission_term.title()} not found.")
+            return
+
+        # If already in progress, just resume (no status change needed)
+        if mission.status == MissionStatus.IN_PROGRESS:
+            self.current_mission_id = mission_id
+            try:
+                detail = load_mission_detail(self.db, mission_id)
+                self.query_one(ContentArea).show_mission_detail(detail)
+                self.notify(
+                    f"Resumed: {detail.title}",
+                    title="Back on the case",
+                    severity="information",
+                )
+            except ValueError as e:
+                self.query_one(ContentArea).show_error(str(e))
+            return
+
+        # Otherwise, start the mission normally
         try:
             start_mission(self.db, mission_id)
         except MissionStatusError as e:
@@ -265,8 +302,11 @@ class UnfamiliarApp(App):
             return
 
         if self.current_mission_id is None:
+            next_alias = self.theme_config.alias("next")
+            mission_term = self.theme_config.vocab("mission")
             self.query_one(ContentArea).show_error(
-                "No mission in progress. Use 'next' to pick a lead."
+                f"No {mission_term} in progress. "
+                f"Use '{next_alias}' to pick a {mission_term}."
             )
             return
 
@@ -343,8 +383,11 @@ class UnfamiliarApp(App):
         if not args:
             # No args: show current mission
             if self.current_mission_id is None:
+                next_alias = self.theme_config.alias("next")
+                mission_term = self.theme_config.vocab("mission")
                 self.query_one(ContentArea).show_error(
-                    "No active lead. Use 'next' to see available leads."
+                    f"No active {mission_term}. "
+                    f"Use '{next_alias}' to see available {mission_term}s."
                 )
                 return
 
@@ -364,8 +407,10 @@ class UnfamiliarApp(App):
                 return
 
             if not self._mission_list_cache:
+                next_alias = self.theme_config.alias("next")
+                mission_term = self.theme_config.vocab("mission")
                 self.query_one(ContentArea).show_error(
-                    "Run [bold]next[/] first to see available leads."
+                    f"Run [bold]{next_alias}[/] first to see available {mission_term}s."
                 )
                 return
 
@@ -444,17 +489,24 @@ class UnfamiliarApp(App):
         if isinstance(self.screen, ConfirmModal):
             return  # Already showing confirmation
 
+        # Get themed terms
+        campaign_term = self.theme_config.vocab("campaign")
+        complete_term = self.theme_config.vocab("complete")
+
         def on_confirm(confirmed: bool) -> None:
             """Callback for confirmation modal."""
             if confirmed:
                 self._close_campaign()
             else:
-                self.notify("Case remains open.", severity="information")
+                self.notify(
+                    f"{campaign_term.title()} remains open.", severity="information"
+                )
 
         self.push_screen(
             ConfirmModal(
-                message="Close the case? This ends the investigation.",
-                confirm_label="Close Case",
+                message=f"{complete_term.title()} the {campaign_term}? "
+                f"This ends the investigation.",
+                confirm_label=f"{complete_term.title()} {campaign_term.title()}",
             ),
             on_confirm,
         )
@@ -465,18 +517,21 @@ class UnfamiliarApp(App):
             return
 
         # Update campaign status to CLOSED
-        self.db.campaign_repo.update(
-            self.campaign_id,
-            status=CampaignStatus.CLOSED,
-        )
+        self.db.campaign_repo.update_status(self.campaign_id, CampaignStatus.CLOSED)
 
         # Get final progress
         progress = load_header_data(self.db, self.campaign)
 
+        # Get themed terms
+        campaign_term = self.theme_config.vocab("campaign")
+        mission_term = self.theme_config.vocab("mission")
+        completed_term = self.theme_config.vocab("completed")
+
         # Show summary
         self.query_one(ContentArea).show_text(
-            f"[bold color('#c9a227')]Case Closed[/]\n\n"
-            f"Leads closed: {progress.completed}/{progress.total}\n\n"
+            f"[bold #c9a227]{campaign_term.title()} {completed_term.title()}[/]\n\n"
+            f"{mission_term.title()}s {completed_term}: "
+            f"{progress.completed}/{progress.total}\n\n"
             "The investigation has concluded.\n"
             "Thank you for your service, Detective."
         )
@@ -486,9 +541,10 @@ class UnfamiliarApp(App):
 
     def _handle_unknown(self, raw: str) -> None:
         """Handle unknown command."""
+        help_alias = self.theme_config.alias("help")
         self.query_one(ContentArea).show_error(
             f"Unknown command: '{raw}'\n\n"
-            "Type 'help' or 'call in a marker' to see available commands."
+            f"Type '{help_alias}' to see available commands."
         )
 
     # --- Action Handlers ---
@@ -506,6 +562,10 @@ class UnfamiliarApp(App):
             self.exit()
             return
 
+        # Get themed terms
+        mission_term = self.theme_config.vocab("mission")
+        in_progress_term = self.theme_config.vocab("in_progress")
+
         def on_confirm(confirmed: bool) -> None:
             """Callback for confirmation modal."""
             if confirmed:
@@ -515,7 +575,8 @@ class UnfamiliarApp(App):
 
         self.push_screen(
             ConfirmModal(
-                message="You have an active lead. Quit anyway? Your progress is saved.",
+                message=f"You have an {in_progress_term} {mission_term}. "
+                f"Quit anyway? Your progress is saved.",
                 confirm_label="Quit",
             ),
             on_confirm,

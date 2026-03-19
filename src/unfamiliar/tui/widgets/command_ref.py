@@ -17,17 +17,19 @@ from textual.widgets import Static
 if TYPE_CHECKING:
     from textual.app import ComposeResult
 
+    from unfamiliar.tui.themes import ThemeConfig
     from unfamiliar.tui.views import CommandInfo
 
 
 class CommandReference(Widget):
     """Widget displaying available commands with themed aliases.
 
-    Shows a list of commands in a compact format, with both
-    canonical names and themed aliases. Fixed width, docked right.
+    Shows a list of commands in a compact format with themed aliases.
+    Fixed width, docked right.
 
     Attributes:
         commands: Reactive list of CommandInfo to display.
+        theme: Theme configuration for vocabulary and aliases.
 
     Note: Styling is defined in noir.tcss, not DEFAULT_CSS, to use theme variables.
     """
@@ -36,6 +38,7 @@ class CommandReference(Widget):
 
     def __init__(
         self,
+        theme: ThemeConfig,
         commands: list[CommandInfo] | None = None,
         *,
         name: str | None = None,
@@ -45,12 +48,14 @@ class CommandReference(Widget):
         """Initialize the command reference widget.
 
         Args:
+            theme: Theme configuration for vocabulary and aliases.
             commands: Initial list of commands to display.
             name: Widget name.
             id: Widget ID.
             classes: Space-separated CSS classes.
         """
         super().__init__(name=name, id=id, classes=classes)
+        self.theme = theme
         self.commands = commands or []
 
     def compose(self) -> ComposeResult:
@@ -67,14 +72,15 @@ class CommandReference(Widget):
         # Remove existing command entries
         list_container.remove_children()
 
-        # Add command entries
+        # Add command entries: alias (bold) + description (dim)
         for cmd in self.commands:
             entry = Static(classes="command-entry")
-            # Build formatted text: canonical | alias
             text = Text()
-            text.append(cmd.canonical, style="#e8e4d9")
-            text.append(" | ", style="#5a574d")
-            text.append(cmd.alias, style="italic #8a8678")
+            # Show themed alias prominently
+            text.append(cmd.alias, style="bold #c9a227")
+            text.append("\n")
+            # Show description on second line
+            text.append(f"  {cmd.description}", style="dim #5a574d")
             entry.update(text)
             list_container.mount(entry)
 

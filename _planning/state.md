@@ -1,14 +1,85 @@
 # Project State
 
 ## Current Phase
-Phase: 17
-Status: ua-testing
-Last Updated: 2026-03-18
+Phase: 19
+Status: pending
+Last Updated: 2026-03-19
 
 ## Requirements Location
 `_planning/requirements.md`
 
 ## Session Log
+### 2026-03-19 (Phase 18 Complete)
+- UA Testing: Complete
+- Issues found and fixed inline:
+  1. Close campaign crash — `update(campaign_id, status=...)` → `update_status(campaign_id, status)` in `app.py:520`
+  2. Rich markup syntax — `color('#c9a227')` → `#c9a227` in `app.py:531`
+- Issues deferred to polish phase:
+  - Modal keyboard navigation (arrow keys don't move button focus)
+  - Keyboard shortcut to re-focus command input after Escape
+  - Command reference header styling
+  - Re-open closed case functionality
+- Issues noted for investigation:
+  - Duplicate thematic mission titles (LLM probabilistic)
+  - Spurious campaign directories being created
+- Deferrals updated in `deferred.md`
+- Roadmap: Phase 18 marked complete
+- Status: Phase 18 complete. Ready for Phase 19.
+- Next: `/plan:phase 19` (tests for phases 13–18)
+
+### 2026-03-19 (UA Testing in progress — Phase 18)
+- Crash 1 fixed: `_close_campaign()` called `update(campaign_id, status=...)` → `update_status(campaign_id, status)` in `app.py:520`
+- Crash 2 fixed: `_close_campaign()` used `color('#c9a227')` Rich markup syntax (invalid) → `#c9a227` in `app.py:531`
+- Both crashes in the same function — close campaign now needs re-testing
+- Status: ua-testing, awaiting user confirmation
+
+### 2026-03-19 (Review Session — Phase 18)
+- Reviewed: All 9 tasks completed correctly
+- Verified: NarrativeConfig dataclass with tone, title_examples, intro_style, outro_style
+- Verified: vocab()/alias() helper methods with safe fallback to key
+- Verified: build_theme_prompt_vars() produces template vars from theme or fallback
+- Verified: Theme threaded through orchestrator → pipeline → generator → prompt
+- Verified: ContentArea and CommandReference accept ThemeConfig parameter
+- Verified: All TUI text uses vocab() and alias() methods
+- Verified: Command reference shows alias + description format
+- Verified: Help shows man-page style reference with COMMANDS and KEYBOARD SHORTCUTS
+- Verified: load_actionable_missions() returns IN_PROGRESS + AVAILABLE
+- Verified: In-progress missions show [ACTIVE] status marker in list
+- Verified: Resuming in-progress mission skips start_mission() call
+- Tests: 904 passing
+- Created: phase_summary.md, ua_testing.md
+- Status: Ready for UA testing
+- Next: User tests with real LLM, then `/plan:review` to close phase
+
+### 2026-03-19 (Build Session — Phase 18)
+- Completed: Phase 18 build — Film Noir Theme and Narrative (9 tasks)
+- Created: NarrativeConfig dataclass with tone, title_examples, intro_style, outro_style
+- Added: vocab() and alias() helper methods to ThemeConfig
+- Populated: Film Noir narrative data in film_noir/theme.py
+- Templatized: Mission prompts with theme variables (build_theme_prompt_vars)
+- Threaded: Theme through pipeline (orchestrator → pipeline → generator → prompt)
+- Updated: ContentArea and CommandReference to accept ThemeConfig
+- Themed: All user-facing strings use vocabulary and aliases
+- Redesigned: Command reference panel shows alias + description
+- Redesigned: Help command shows man-page style reference
+- Added: load_actionable_missions() to show IN_PROGRESS + AVAILABLE missions
+- Fixed: In-progress missions can be resumed without error
+- Files changed:
+  - `tui/themes/__init__.py`: Added NarrativeConfig, vocab()/alias() methods
+  - `tui/themes/film_noir/theme.py`: Added _NARRATIVE constant
+  - `llm/missions/prompts.py`: Templatized with theme variables, build_theme_prompt_vars()
+  - `llm/missions/generator.py`: Added theme_config parameter
+  - `llm/missions/pipeline.py`: Added theme_config parameter
+  - `campaign/orchestrator.py`: Loads theme, passes to pipeline
+  - `tui/widgets/content.py`: Uses vocab() in all show_* methods
+  - `tui/widgets/command_ref.py`: Shows alias + description
+  - `tui/app.py`: Uses themed aliases in all user-facing strings
+  - `tui/queries.py`: Added load_actionable_missions()
+- Tests: 904 passing
+- Linting: All checks pass
+- Status: Build complete. Ready for review.
+- Next: Clear context, run `/plan:review` for independent verification
+
 ### 2026-03-18 (Build Session — Phase 17)
 - Completed: Phase 17 build — TUI Screens and Interaction Flows (8 tasks)
 - Fixed Bug: `complete_mission()` return type — changed from `tuple[int, list[int]]` to `CompletionResult` dataclass

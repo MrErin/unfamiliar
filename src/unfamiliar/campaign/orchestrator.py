@@ -21,6 +21,7 @@ from unfamiliar.db import CampaignDB, open_campaign_db
 from unfamiliar.llm import create_chat_model, generate_briefing
 from unfamiliar.llm.missions.pipeline import run_mission_pipeline
 from unfamiliar.models.campaign import Campaign
+from unfamiliar.tui.themes import get_theme
 
 logger = logging.getLogger(__name__)
 
@@ -169,6 +170,10 @@ def _run_initialization(
 
     # Step 5: Run mission pipeline
     _notify(progress_callback, "Generating investigation missions...")
+
+    # Load theme for narrative style
+    theme_config = get_theme(config.theme)
+
     pipeline_result = run_mission_pipeline(
         analysis=analysis,
         briefing_result=briefing_result,
@@ -176,6 +181,7 @@ def _run_initialization(
         campaign_dir=campaign_dir,
         token_budget=config.token_budget,
         provider_name=config.provider,
+        theme_config=theme_config,
     )
     logger.info(
         "Mission pipeline complete: %d categories, %d missions",

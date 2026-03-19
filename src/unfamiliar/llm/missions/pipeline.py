@@ -30,6 +30,7 @@ if TYPE_CHECKING:
     from unfamiliar.analysis.models import AnalysisResult
     from unfamiliar.llm.briefing.generator import BriefingResult
     from unfamiliar.llm.missions.schemas import CategoryMissionsResponse
+    from unfamiliar.tui.themes import ThemeConfig
 
 logger = logging.getLogger(__name__)
 
@@ -85,6 +86,7 @@ def run_mission_pipeline(
     provider_name: str | None = None,
     category_cooldown: float = 0.0,
     categories: list[InvestigationCategory] | None = None,
+    theme_config: ThemeConfig | None = None,
 ) -> PipelineResult:
     """Execute the mission generation pipeline for selected categories.
 
@@ -102,6 +104,7 @@ def run_mission_pipeline(
         category_cooldown: Seconds to sleep between category processing.
         categories: Subset of categories to process, in CATEGORY_ORDER sequence.
             None means all 7 categories.
+        theme_config: Optional theme configuration for narrative style.
 
     Returns:
         PipelineResult with missions for all completed categories.
@@ -153,6 +156,7 @@ def run_mission_pipeline(
                 previous_missions=all_mission_titles.copy(),
                 token_budget=token_budget,
                 provider_name=provider_name,
+                theme_config=theme_config,
             )
 
             # Validate the generated missions
