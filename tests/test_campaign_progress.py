@@ -223,7 +223,9 @@ class TestGetCampaignProgress:
             assert cp.percent == 0
 
     def test_security_tagged_missions_counted_separately(self):
-        """Missions with security_tag=True counted in security_total and security_completed."""
+        """Missions with security_tag=True counted in security_total and
+        security_completed.
+        """
         db = MagicMock()
         db.campaign_repo.get.return_value = MagicMock()
         missions = [
@@ -276,7 +278,9 @@ class TestGetCampaignProgress:
         assert result.completed_missions == 3
 
     def test_category_progress_fields_all_populated(self):
-        """Each CategoryProgress has all 6 fields: category, total, completed, available, locked, percent."""
+        """Each CategoryProgress has all 6 fields: category, total, completed,
+        available, locked, percent.
+        """
         db = MagicMock()
         db.campaign_repo.get.return_value = MagicMock()
         missions = [

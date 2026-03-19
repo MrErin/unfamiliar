@@ -18,6 +18,7 @@ from tests.conftest import (
     make_briefing_result,
     make_mission_item,
 )
+from unfamiliar.analysis.models import AnalysisResult, DetectedModule
 from unfamiliar.campaign.persister import (
     _persist_category_chains,
     persist_briefing_data,
@@ -26,11 +27,15 @@ from unfamiliar.campaign.persister import (
 from unfamiliar.constants import InvestigationCategory, MissionStatus
 from unfamiliar.llm.briefing.schemas import ModuleDescription
 from unfamiliar.llm.missions.pipeline import PipelineResult
-from unfamiliar.llm.missions.schemas import ChainResponse, MissionItemResponse
+from unfamiliar.llm.missions.schemas import (
+    CategoryMissionsResponse,
+    ChainResponse,
+    MissionItemResponse,
+)
 from unfamiliar.models.analysis import Module
 
 if TYPE_CHECKING:
-    from unfamiliar.models.mission import ChainMissionLink
+    from unfamiliar.models.mission import ChainMissionLink, Mission
 
 
 def make_mission_response(
@@ -370,7 +375,9 @@ class TestPersistBriefingData:
     """Tests for persist_briefing_data function."""
 
     def test_creates_briefing_and_modules_from_result(self):
-        """Valid BriefingResult with 3 modules creates briefing and 3 modules with IDs."""
+        """Valid BriefingResult with 3 modules creates briefing and 3
+        modules with IDs.
+        """
 
         from unfamiliar.llm.briefing.schemas import BriefingResponse
 
@@ -470,7 +477,9 @@ class TestPersistBriefingData:
         assert result[2].id == 103
 
     def test_zero_modules_creates_briefing_only(self):
-        """BriefingResult with empty modules list creates briefing, returns empty list."""
+        """BriefingResult with empty modules list creates briefing,
+        returns empty list.
+        """
         from unfamiliar.llm.briefing.schemas import BriefingResponse
 
         db = MagicMock()
@@ -577,8 +586,9 @@ class TestPersistBriefingData:
         assert result[2].name == "Third Module"
 
     def test_analysis_structural_data_merged_into_modules(self):
-        """When analysis provided, modules get path and file_count from AnalysisResult."""
-        from unfamiliar.analysis.models import AnalysisResult, DetectedModule
+        """When analysis provided, modules get path and file_count from
+        AnalysisResult.
+        """
 
         db = MagicMock()
         campaign_id = 1
@@ -660,14 +670,22 @@ class TestPersistBriefingData:
         # First module gets path and file_count from first DetectedModule
         assert modules_arg[0].path == "src/auth/"
         assert modules_arg[0].file_count == 2
-        assert InvestigationCategory.DOMAIN_BUSINESS_LOGIC in modules_arg[0].category_relevance
+        assert (
+            InvestigationCategory.DOMAIN_BUSINESS_LOGIC
+            in modules_arg[0].category_relevance
+        )
 
         # Second module gets path and file_count from second DetectedModule
         assert modules_arg[1].path == "src/core/"
         assert modules_arg[1].file_count == 3
-        assert (
-            InvestigationCategory.ARCHITECTURE in modules_arg[1].category_relevance
-        )
+        assert InvestigationCategory.ARCHITECTURE in modules_arg[1].category_relevance
+
+        # Result contains persisted modules with structural data
+        assert len(result) == 2
+        assert result[0].path == "src/auth/"
+        assert result[0].file_count == 2
+        assert result[1].path == "src/core/"
+        assert result[1].file_count == 3
 
 
 class TestPersistPipelineData:
@@ -702,8 +720,6 @@ class TestPersistPipelineData:
 
     def test_missions_with_no_prerequisites_set_to_available(self):
         """Root missions (empty prerequisite_titles) get AVAILABLE status."""
-        from unfamiliar.llm.missions.schemas import CategoryMissionsResponse
-        from unfamiliar.models.mission import Mission
 
         db = MagicMock()
         campaign_id = 1
@@ -772,8 +788,6 @@ class TestPersistPipelineData:
 
     def test_missions_with_prerequisites_set_to_locked(self):
         """Missions with non-empty prerequisite_titles get LOCKED status."""
-        from unfamiliar.llm.missions.schemas import CategoryMissionsResponse
-        from unfamiliar.models.mission import Mission
 
         db = MagicMock()
         campaign_id = 1
@@ -840,11 +854,10 @@ class TestPersistPipelineData:
         assert created_missions[0].status == MissionStatus.AVAILABLE
         # Dependent mission should be LOCKED
         assert created_missions[1].status == MissionStatus.LOCKED
+        assert result.mission_count == 2
 
     def test_out_of_range_module_index_defaults_to_zero(self):
         """module_index=99 with only 1 module defaults to index 0, warning logged."""
-        from unfamiliar.llm.missions.schemas import CategoryMissionsResponse
-        from unfamiliar.models.mission import Mission
 
         db = MagicMock()
         campaign_id = 1

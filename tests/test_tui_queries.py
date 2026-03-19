@@ -221,7 +221,9 @@ class TestLoadStatusData:
     """Tests for load_status_data function."""
 
     def test_returns_status_with_category_breakdown(self):
-        """Missions across categories returns StatusData with correct per-category counts."""
+        """Missions across categories returns StatusData with correct
+        per-category counts.
+        """
         campaign = make_campaign(campaign_id=1, repo_path="/repos/my-project")
 
         category_progress = [
@@ -374,9 +376,6 @@ class TestLoadAvailableMissions:
             category=InvestigationCategory.TESTING,
             title="Available Mission 2",
         )
-        locked = make_mission(mission_id=3, status=MissionStatus.LOCKED)
-        completed = make_mission(mission_id=4, status=MissionStatus.COMPLETED)
-        in_progress = make_mission(mission_id=5, status=MissionStatus.IN_PROGRESS)
 
         db = MagicMock()
         db.mission_repo.get_by_status.return_value = [available_1, available_2]
@@ -487,7 +486,9 @@ class TestLoadMissionDetail:
     """Tests for load_mission_detail function."""
 
     def test_returns_full_detail_with_file_refs(self):
-        """Mission with file_refs and prerequisites returns MissionDetail with all 15 fields."""
+        """Mission with file_refs and prerequisites returns MissionDetail
+        with all 15 fields.
+        """
         mission = make_mission(
             mission_id=42,
             status=MissionStatus.IN_PROGRESS,
@@ -573,13 +574,17 @@ class TestLoadBriefingData:
     """Tests for load_briefing_data function."""
 
     def test_returns_briefing_fields(self):
-        """Briefing exists returns BriefingData with summary, tech_stack, security_posture."""
+        """Briefing exists returns BriefingData with summary, tech_stack,
+        security_posture.
+        """
         briefing = Briefing(
             id=1,
             campaign_id=1,
             summary="This is a Python project using FastAPI and SQLAlchemy.",
             tech_stack=["Python", "FastAPI", "SQLAlchemy", "SQLite"],
-            security_posture="No critical vulnerabilities detected. Uses parameterized queries.",
+            security_posture=(
+                "No critical vulnerabilities detected. Uses parameterized queries."
+            ),
         )
 
         db = MagicMock()

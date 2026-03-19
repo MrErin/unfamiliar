@@ -397,8 +397,9 @@ class TestResumeCampaign:
 
     def test_returns_most_recent_active_campaign(self, tmp_path: Path):
         """Returns most recent ACTIVE/INITIALIZING campaign, skips orphaned."""
-        # Create mock campaign infos - discover_campaigns returns sorted by updated_at desc
 
+        # Create mock campaign infos - discover_campaigns returns sorted by
+        # updated_at desc
         # Most recent - ACTIVE, not orphaned - should be picked
         newest_active = CampaignInfo(
             campaign_dir=tmp_path / "campaigns" / "newest-active",

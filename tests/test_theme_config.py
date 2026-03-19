@@ -38,7 +38,9 @@ class TestNarrativeConfig:
             config.tone = "modified"
 
     def test_film_noir_narrative_has_all_fields_populated(self):
-        """Film Noir narrative config has tone, 5 title examples, intro and outro styles."""
+        """Film Noir narrative config has tone, 5 title examples,
+        intro and outro styles.
+        """
         theme = get_theme("film_noir")
         narrative = theme.narrative
 
@@ -127,7 +129,9 @@ class TestThemeRegistry:
         assert result.vocabulary["chain"] == "case thread"
 
     def test_get_theme_unknown_raises_value_error(self):
-        """get_theme raises ValueError for unknown theme with available themes in message."""
+        """get_theme raises ValueError for unknown theme with available
+        themes in message.
+        """
         with pytest.raises(ValueError) as exc_info:
             get_theme("cyberpunk")
 

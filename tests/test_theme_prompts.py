@@ -23,9 +23,10 @@ class TestBuildThemePromptVars:
         result = build_theme_prompt_vars(theme)
 
         assert result["theme_name"] == "Film Noir"
-        assert (
-            result["theme_title_examples"]
-            == '"The Password Vault", "Shadows in the Login Flow", "Following the Data Trail", "The Dead Drop in the Config", "Stakeout on the Event Loop"'
+        assert result["theme_title_examples"] == (
+            '"The Password Vault", "Shadows in the Login Flow", '
+            '"Following the Data Trail", "The Dead Drop in the Config", '
+            '"Stakeout on the Event Loop"'
         )
         assert result["theme_intro_style"] == (
             "Set a moody, investigative tone. The detective discovers a new lead, "
@@ -37,7 +38,9 @@ class TestBuildThemePromptVars:
         )
 
     def test_with_none_returns_generic_fallback(self):
-        """build_theme_prompt_vars(None) returns dict with generic Investigation fallback values."""
+        """build_theme_prompt_vars(None) returns dict with generic Investigation
+        fallback values.
+        """
         result = build_theme_prompt_vars(None)
 
         assert result["theme_name"] == "Investigation"
@@ -70,7 +73,9 @@ class TestBuildThemePromptVars:
         assert len(fallback_result) == 4
 
     def test_empty_narrative_fields_use_fallback(self):
-        """ThemeConfig with empty narrative strings uses per-field fallback to generic text."""
+        """ThemeConfig with empty narrative strings uses per-field fallback to
+        generic text.
+        """
         theme = ThemeConfig(
             name="empty_theme",
             display_name="Empty Theme",
@@ -112,7 +117,9 @@ class TestBuildThemePromptVars:
 
         result = build_theme_prompt_vars(theme)
 
-        assert result["theme_title_examples"] == '"First Title", "Second Title", "Third Title"'
+        assert result["theme_title_examples"] == (
+            '"First Title", "Second Title", "Third Title"'
+        )
 
     def test_empty_title_examples_list_uses_fallback(self):
         """Empty title_examples list triggers fallback to generic text."""
@@ -138,7 +145,9 @@ class TestBuildThemePromptVars:
         )
 
     def test_none_narrative_uses_all_fallbacks(self):
-        """ThemeConfig with narrative=None uses all fallback values except display_name."""
+        """ThemeConfig with narrative=None uses all fallback values except
+        display_name.
+        """
         theme = ThemeConfig(
             name="no_narrative",
             display_name="No Narrative Theme",
@@ -183,7 +192,9 @@ class TestGetCategoryDisplayName:
         assert result == "Technical Debt"
 
     def test_unknown_category_returns_key_titlecased(self):
-        """Unknown category key returns titlecased version with underscores as spaces."""
+        """Unknown category key returns titlecased version with underscores
+        as spaces.
+        """
         result = get_category_display_name("new_category")
 
         assert result == "New Category"

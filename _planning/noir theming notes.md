@@ -69,3 +69,246 @@ Even though you asked for things _besides_ color, how you use the color is a des
     
 
 > **Pro Tip:** Check out the **[Rich Gallery](https://rich.readthedocs.io/en/latest/appendix/colors.html)** for a full list of standard colors, or use hex codes if the user's terminal supports TrueColor (most modern ones do).
+
+---
+
+## 6. Swappable Design Elements (Future Themes)
+
+The current `ThemeConfig` supports CSS, vocabulary, aliases, and narrative. To enable full theme swaps, consider these **element categories** that can be mixed/matched:
+
+### 6.1 Border Styles
+
+Different border styles dramatically change the feel:
+
+| Style | Unicode | Best For | Example |
+|-------|---------|----------|---------|
+| **Noir/Heavy** | `━ ┃ ┏ ┓ ┗ ┛` | Industrial, serious | Current noir theme |
+| **Double** | `═ ║ ╔ ╗ ╚ ╝` | Art Deco, formal, upscale | Future "Gilded Age" theme |
+| **Light** | `─ │ ┌ ┐ └ ┘` | Minimal, modern, clean | Future "Cyberpunk" theme |
+| **ASCII** | `- | + + + +` | Retro 80s, raw terminal | Future "Hacker" theme |
+| **Rounded** | `─ │ ╭ ╮ ╰ ╯` | Friendly, soft, approachable | Future "Cozy" theme |
+| **Dotted** | `╌ ╎ ┌ ┐ └ ┘` | Tech, dotted matrix | Future "Terminal" theme |
+
+**Implementation approach:**
+```python
+@dataclass
+class BorderSet:
+    """Unicode box-drawing characters for a theme."""
+    horizontal: str
+    vertical: str
+    top_left: str
+    top_right: str
+    bottom_left: str
+    bottom_right: str
+
+NOIR_BORDERS = BorderSet("━", "┃", "┏", "┓", "┗", "┛")
+ART_DECO_BORDERS = BorderSet("═", "║", "╔", "╗", "╚", "╝")
+```
+
+### 6.2 Decorative Elements
+
+Non-functional visual accents that add personality:
+
+| Element | Noir Style | Art Deco Style | Cyberpunk Style |
+|---------|------------|----------------|-----------------|
+| **Divider** | `━━━✦━━━` | `═══◆═══` | `───▶───` |
+| **Bullet** | `•` or `◦` | `◆` or `❖` | `▸` or `■` |
+| **Corner accent** | `╾╼` | `❰❱` | `》` |
+| **Progress fill** | `█▓▒░` | `▮▯` | `▰▱` |
+| **Quote marks** | `""` | `「」` | `『』` |
+| **Separator line** | `┄┄┄` | `┅┅┅` | `·····` |
+
+### 6.3 ASCII/Unicode Art Blocks
+
+For splash screens, headers, or atmospheric decoration:
+
+**Film Noir - Venetian blinds effect:**
+```
+║▓▓▓▓▓▓║
+║░░░░░░║
+║▓▓▓▓▓▓║
+║░░░░░░║
+```
+
+**Art Deco - Sunburst header:**
+```
+╲ ╳ ╱ ╲ ╳ ╱ ╲ ╳ ╱
+══╩═══╩═══╩═══╩══
+    ◇ ART DECO ◇
+══╦═══╦═══╦═══╦══
+╱ ╳ ╲ ╱ ╳ ╲ ╱ ╳ ╲
+```
+
+**Cyberpunk - Glitchy header:**
+```
+▓░▒█ UNFAMILIAR █▒░▓
+[▓▓▓▓▓▓░░░░] 60%
+```
+
+### 6.4 Atmospheric Gradients
+
+Block characters create depth without images:
+
+| Gradient Type | Characters | Use Case |
+|---------------|------------|----------|
+| **Shadow edge** | `░▒▓█` | Panel edges, fade-to-black |
+| **Light spill** | `█▓▒░` | Spotlight effects |
+| **Noise/static** | `▚▞▌▐` | CRT monitor effect |
+| **Rain** | `│┃╽╿` | Noir rain effect |
+
+**CSS pattern for shadow edges:**
+```css
+/* Left shadow strip on panels */
+.shadow-edge {
+    background: $noir-bg;
+    border-left: solid $noir-bg-darker;
+    padding-left: 1;
+    /* Then render ░▒▓ as content */
+}
+```
+
+### 6.5 Widget "Frames"
+
+Container decorations that wrap content:
+
+| Frame Style | Description |
+|-------------|-------------|
+| **File folder tab** | Top-left tab like manila folders |
+| **Ticket stub** | Perforated edge on one side |
+| **Polaroid** | Bottom caption space, thick bottom border |
+| **Newspaper clipping** | Jagged/torn edge effect |
+| **Police report** | "CONFIDENTIAL" stamp corner |
+| **Typewriter** | Monospace with uneven ink |
+
+### 6.6 Icon Sets (for status indicators)
+
+| Status | Noir | Art Deco | Cyberpunk |
+|--------|------|----------|-----------|
+| Available | `○` | `◇` | `□` |
+| Completed | `●` | `◆` | `■` |
+| Locked | `🔒` | `⚿` | `🔒` |
+| Warning | `⚡` | `⚠` | `△` |
+| Error | `✗` | `✕` | `╳` |
+| Info | `ℹ` | `ⅰ` | `◎` |
+
+---
+
+## 7. Theme Element Architecture
+
+To support swappable elements, extend `ThemeConfig`:
+
+```python
+@dataclass(frozen=True)
+class ThemeElements:
+    """Swappable visual elements for a theme."""
+    borders: BorderSet
+    dividers: dict[str, str]  # "section", "heavy", "light"
+    bullets: dict[str, str]   # "primary", "secondary", "decorative"
+    gradients: dict[str, str] # "shadow", "light_spill", etc.
+    frames: dict[str, str]    # "folder", "ticket", etc.
+    icons: dict[str, str]     # status indicators
+    ascii_art: dict[str, list[str]]  # splash screens, headers
+
+@dataclass(frozen=True)
+class ThemeConfig:
+    name: str
+    display_name: str
+    css_path: Path
+    aliases: dict[str, str]
+    vocabulary: dict[str, str]
+    narrative: NarrativeConfig
+    elements: ThemeElements  # NEW
+```
+
+---
+
+## 8. Theme Sandbox Concept
+
+A **development sandbox** for prototyping elements before committing them to a theme.
+
+### 8.1 Sandbox File Structure
+
+```
+src/unfamiliar/tui/themes/
+├── sandbox/
+│   ├── __init__.py
+│   ├── elements_preview.py    # Widget to preview all elements
+│   ├── borders_gallery.py     # All border styles side-by-side
+│   ├── ascii_gallery.py       # ASCII art prototypes
+│   ├── gradients_demo.py      # Gradient effects demo
+│   └── test_elements.py       # Standalone element tests
+└── film_noir/
+    └── ...
+```
+
+### 8.2 Sandbox CLI Command
+
+Add a dev command to launch the sandbox:
+
+```bash
+# Preview all border styles
+unfamiliar theme-sandbox borders
+
+# Preview specific element
+unfamiliar theme-sandbox gradients
+
+# Preview full element set for a theme
+unfamiliar theme-sandbox preview film_noir
+
+# Interactive element playground
+unfamiliar theme-sandbox playground
+```
+
+### 8.3 Sandbox Screen Mockup
+
+```
+╭───────────────────────────────────────────────────────────────────╮
+│ THEME ELEMENT SANDBOX                                    [q] quit │
+├───────────────────────────────────────────────────────────────────┤
+│                                                                   │
+│  BORDERS                      DIVIDERS                           │
+│  ┏━━━━━━━━━━━┓ Heavy          ───✦─── Decorative                │
+│  ╔═══════════╗ Double         ═══◆═══ Formal                     │
+│  ┌───────────┐ Light          ─────── Minimal                    │
+│  ╭───────────╮ Rounded                                         │
+│                                                                   │
+│  GRADIENTS                    ICONS                              │
+│  ░▒▓█ Shadow edge             ○ ● 🔒 ⚡ ✗ ℹ Noir                 │
+│  █▓▒░ Light spill             ◇ ◆ ⚿ ⚠ ✕ ⅰ Art Deco             │
+│  ▚▞▌▐ Noise/static            □ ■ 🔒 △ ╳ ◎ Cyberpunk            │
+│                                                                   │
+│  ASCII ART PREVIEW                                                │
+│  ╲ ╳ ╱ ╲ ╳ ╱ ╲ ╳ ╱                                               │
+│  ══╩═══╩═══╩═══╩══                                               │
+│      ◇ ART DECO ◇                                                │
+│                                                                   │
+│  [1] Borders  [2] Dividers  [3] Gradients  [4] Art  [5] Icons    │
+╰───────────────────────────────────────────────────────────────────╯
+```
+
+### 8.4 Element Testing Checklist
+
+When adding new elements, verify:
+
+- [ ] Renders correctly at 80 columns
+- [ ] Renders correctly at 120+ columns
+- [ ] Doesn't break line wrapping
+- [ ] Works with light terminal backgrounds (or gracefully degrades)
+- [ ] Screen reader compatible (has text fallback)
+- [ ] Consistent with theme's `tone` description
+- [ ] Documented in theme's element catalog
+
+---
+
+## 9. Future Theme Ideas
+
+Quick reference for potential future themes:
+
+| Theme | Tone | Border | Accent Colors | Vocabulary Source |
+|-------|------|--------|---------------|-------------------|
+| **Art Deco** | Elegant, geometric, 1920s luxury | Double `═` | Gold on navy | Architecture, jazz age |
+| **Cyberpunk** | Neon, gritty, high-tech low-life | Light `─` | Cyan/magenta on black | Hacking, corporate dystopia |
+| **Cozy Mystery** | Friendly, small-town, warm | Rounded `╭` | Warm browns, creams | Village life, baking |
+| **Hard Sci-Fi** | Technical, precise, sterile | ASCII `-` | Green on black | Space, engineering |
+| **Steampunk** | Victorian, brass, mechanical | Heavy `━` | Brass/copper tones | Clockwork, airships |
+| **Spy Thriller** | Cold war, tension, bureaucracy | Light `─` | Red accents on gray | Intelligence, codenames |

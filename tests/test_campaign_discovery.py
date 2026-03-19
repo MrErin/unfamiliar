@@ -57,7 +57,8 @@ def create_campaign_database(
 
     # Insert campaign record
     conn.execute(
-        "INSERT INTO campaign (repo_path, status, created_at, updated_at) VALUES (?, ?, ?, ?)",
+        "INSERT INTO campaign (repo_path, status, created_at, updated_at) "
+        "VALUES (?, ?, ?, ?)",
         ("/tmp/test-repo", status, created_at, updated_at),
     )
 
@@ -100,7 +101,9 @@ class TestDiscoverCampaignsSingleCampaign:
     """Tests for discovering a single valid campaign."""
 
     def test_single_campaign_returns_correct_info(self, tmp_path):
-        """One valid campaign dir with marker, DB, and campaign record returns correct CampaignInfo."""
+        """One valid campaign dir with marker, DB, and campaign record
+        returns correct CampaignInfo.
+        """
         # Setup: create campaign directory with marker and database
         campaign_dir = tmp_path / "campaigns" / "test-repo-abc123"
         campaign_dir.mkdir(parents=True)
@@ -185,7 +188,9 @@ class TestDiscoverCampaignsOrphanedDetection:
     """Tests for orphaned campaign detection."""
 
     def test_campaign_with_missing_marker_is_orphaned(self, tmp_path):
-        """Campaign without .repo_path marker file has is_orphaned=True and repo_path=None."""
+        """Campaign without .repo_path marker file has is_orphaned=True and
+        repo_path=None.
+        """
         campaign_dir = tmp_path / "campaigns" / "orphan-no-marker"
         campaign_dir.mkdir(parents=True)
 
@@ -354,7 +359,9 @@ class TestDiscoverCampaignsMarkerEdgeCases:
     """Tests for edge cases in .repo_path marker file handling."""
 
     def test_empty_marker_file_is_treated_as_orphaned(self, tmp_path):
-        """Marker file with empty content results in is_orphaned=True, repo_path=None."""
+        """Marker file with empty content results in is_orphaned=True,
+        repo_path=None.
+        """
         campaign_dir = tmp_path / "campaigns" / "empty-marker"
         campaign_dir.mkdir(parents=True)
 
@@ -372,7 +379,9 @@ class TestDiscoverCampaignsMarkerEdgeCases:
         assert info.repo_path is None
 
     def test_marker_file_with_whitespace_only_is_treated_as_orphaned(self, tmp_path):
-        """Marker file with only whitespace results in is_orphaned=True, repo_path=None."""
+        """Marker file with only whitespace results in is_orphaned=True,
+        repo_path=None.
+        """
         campaign_dir = tmp_path / "campaigns" / "whitespace-marker"
         campaign_dir.mkdir(parents=True)
 
@@ -428,7 +437,8 @@ class TestDiscoverCampaignsStatusParsing:
         """)
         # Insert campaign with NULL status
         conn.execute(
-            "INSERT INTO campaign (repo_path, status, created_at, updated_at) VALUES (?, ?, ?, ?)",
+            "INSERT INTO campaign (repo_path, status, created_at, updated_at) "
+            "VALUES (?, ?, ?, ?)",
             ("/tmp/test", None, "2024-01-01T10:00:00", "2024-01-02T10:00:00"),
         )
         conn.execute(
@@ -444,7 +454,9 @@ class TestDiscoverCampaignsStatusParsing:
         assert result[0].status == CampaignStatus.INITIALIZING
 
     def test_unknown_status_string_defaults_to_initializing(self, tmp_path):
-        """Database with unrecognized status value returns CampaignStatus.INITIALIZING."""
+        """Database with unrecognized status value returns
+        CampaignStatus.INITIALIZING.
+        """
         campaign_dir = tmp_path / "campaigns" / "unknown-status"
         campaign_dir.mkdir(parents=True)
 
@@ -498,7 +510,8 @@ class TestDiscoverCampaignsTimestampParsing:
             )
         """)
         conn.execute(
-            "INSERT INTO campaign (repo_path, status, created_at, updated_at) VALUES (?, ?, ?, ?)",
+            "INSERT INTO campaign (repo_path, status, created_at, updated_at) "
+            "VALUES (?, ?, ?, ?)",
             ("/tmp/test", "active", None, None),
         )
         conn.execute(
