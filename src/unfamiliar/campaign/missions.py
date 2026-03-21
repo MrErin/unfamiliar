@@ -19,12 +19,45 @@ from unfamiliar.db import CampaignDB
 logger = logging.getLogger(__name__)
 
 
+def _mission_preflight_check(mission_id: int, db: CampaignDB) -> None:
+    mission = db.mission_repo.get(mission_id)
+    if mission is None:
+        raise MissionStatusError(
+            mission_id,
+            MissionStatus.LOCKED,  # Placeholder
+            f"Mission {mission_id} not found",
+        )
+
+    if mission.status == MissionStatus.COMPLETED:
+        raise MissionStatusError(
+            mission_id,
+            mission.status,
+            f"Mission {mission_id} is already completed",
+        )
+
+    if mission.status == MissionStatus.LOCKED:
+        raise MissionStatusError(
+            mission_id,
+            mission.status,
+            f"Mission {mission_id} is LOCKED",
+        )
+
+
 class MissionStatusError(Exception):
     """Raised when a mission status transition is invalid."""
 
     def __init__(self, mission_id: int, current_status: MissionStatus, message: str):
         super().__init__(message)
         self.mission_id = mission_id
+        self.current_status = current_status
+
+
+class CampaignStatusError(Exception):
+    """Raised when a campaign status transition is invalid."""
+
+    def __init__(self, campaign_id: int, current_status: CampaignStatus, message: str):
+        super().__init__(message)
+        self.campaign_id = campaign_id
         self.current_status = current_status
 
 
@@ -48,29 +81,7 @@ def complete_mission(
     Raises:
         MissionStatusError: If mission not found, already completed, or LOCKED.
     """
-    # Load the mission
-    mission = db.mission_repo.get(mission_id)
-    if mission is None:
-        raise MissionStatusError(
-            mission_id,
-            MissionStatus.LOCKED,  # Placeholder, doesn't matter
-            f"Mission {mission_id} not found",
-        )
-
-    # Validate current status
-    if mission.status == MissionStatus.COMPLETED:
-        raise MissionStatusError(
-            mission_id,
-            mission.status,
-            f"Mission {mission_id} is already completed",
-        )
-
-    if mission.status == MissionStatus.LOCKED:
-        raise MissionStatusError(
-            mission_id,
-            mission.status,
-            f"Mission {mission_id} is LOCKED and cannot be completed directly",
-        )
+    _mission_preflight_check(mission_id, db)
 
     # Update to completed with SELF_REPORT
     db.mission_repo.update_status(
@@ -139,32 +150,11 @@ def start_mission(db: CampaignDB, mission_id: int) -> None:
     Raises:
         MissionStatusError: If mission not found, LOCKED, or COMPLETED.
     """
-    mission = db.mission_repo.get(mission_id)
-    if mission is None:
-        raise MissionStatusError(
-            mission_id,
-            MissionStatus.LOCKED,  # Placeholder
-            f"Mission {mission_id} not found",
-        )
-
-    if mission.status == MissionStatus.COMPLETED:
-        raise MissionStatusError(
-            mission_id,
-            mission.status,
-            f"Mission {mission_id} is already completed",
-        )
-
-    if mission.status == MissionStatus.LOCKED:
-        raise MissionStatusError(
-            mission_id,
-            mission.status,
-            f"Mission {mission_id} is LOCKED and cannot be started",
-        )
+    _mission_preflight_check(mission_id, db)
 
     # AVAILABLE -> IN_PROGRESS
     db.mission_repo.update_status(mission_id, MissionStatus.IN_PROGRESS)
     logger.info("Mission %d started", mission_id)
-
 
     return None
 
@@ -191,7 +181,7 @@ def reopen_campaign(db: CampaignDB, campaign_id: int) -> None:
         )
 
     if campaign.status != CampaignStatus.CLOSED:
-        raise MissionStatusError(
+        raise CampaignStatusError(
             campaign_id,
             campaign.status,
             f"Campaign {campaign_id} is not CLOSED (status: {campaign.status})",

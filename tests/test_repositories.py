@@ -17,6 +17,7 @@ from unfamiliar.constants import (
     MissionStatus,
     Theme,
 )
+from unfamiliar.db import open_campaign_db
 from unfamiliar.models import (
     Briefing,
     Campaign,
@@ -30,6 +31,8 @@ from unfamiliar.models import (
 )
 
 if TYPE_CHECKING:
+    from pathlib import Path
+
     from tests.conftest import Repos
 
 
@@ -1152,3 +1155,84 @@ class TestChainRepositoryCrudGaps:
         """get_by_campaign returns empty list when no chains exist."""
         results = all_repos.chain_repo.get_by_campaign(sample_campaign.id)
         assert results == []
+
+
+class TestMissionCountMethods:
+    """Tests for mission repository count methods."""
+
+    def test_count_by_campaign_returns_total(self, tmp_path: Path):
+        """count_by_campaign returns total mission count."""
+        db = open_campaign_db(tmp_path)
+
+        # Create campaign
+        campaign = db.campaign_repo.create(
+            Campaign(
+                repo_path=str(tmp_path),
+                status=CampaignStatus.ACTIVE,
+            )
+        )
+
+        # Initially no missions
+        assert db.mission_repo.count_by_campaign(campaign.id) == 0
+
+        # Add some missions
+        for i in range(3):
+            db.mission_repo.create(
+                Mission(
+                    campaign_id=campaign.id,
+                    title=f"Mission {i}",
+                    title_plain=f"Mission {i}",
+                    description="Test",
+                    category=InvestigationCategory.ARCHITECTURE,
+                    difficulty=MissionDifficulty.QUICK,
+                    status=MissionStatus.AVAILABLE,
+                    time_estimate_minutes=5,
+                    completion_condition="Complete the test",
+                )
+            )
+
+        assert db.mission_repo.count_by_campaign(campaign.id) == 3
+
+    def test_count_completed_returns_zero_initially(self, tmp_path: Path):
+        """count_completed returns 0 when no missions completed."""
+        db = open_campaign_db(tmp_path)
+
+        campaign = db.campaign_repo.create(
+            Campaign(
+                repo_path=str(tmp_path),
+                status=CampaignStatus.ACTIVE,
+            )
+        )
+
+        assert db.mission_repo.count_completed(campaign.id) == 0
+
+    def test_count_completed_increments(self, tmp_path: Path):
+        """count_completed returns correct count after completions."""
+        db = open_campaign_db(tmp_path)
+
+        campaign = db.campaign_repo.create(
+            Campaign(
+                repo_path=str(tmp_path),
+                status=CampaignStatus.ACTIVE,
+            )
+        )
+
+        # Create and complete missions
+        for i in range(5):
+            mission = db.mission_repo.create(
+                Mission(
+                    campaign_id=campaign.id,
+                    title=f"Mission {i}",
+                    title_plain=f"Mission {i}",
+                    description="Test",
+                    category=InvestigationCategory.ARCHITECTURE,
+                    difficulty=MissionDifficulty.QUICK,
+                    status=MissionStatus.AVAILABLE,
+                    time_estimate_minutes=5,
+                    completion_condition="Complete the test",
+                )
+            )
+            if i < 3:  # Complete first 3
+                db.mission_repo.update_status(mission.id, MissionStatus.COMPLETED)
+
+        assert db.mission_repo.count_completed(campaign.id) == 3

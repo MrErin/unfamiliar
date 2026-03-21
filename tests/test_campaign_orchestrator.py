@@ -474,3 +474,36 @@ class TestResumeCampaign:
 
         # Verify DB was opened for the correct campaign directory
         mock_open_db.assert_called_once_with(newest_active.campaign_dir)
+
+
+class TestCampaignExistsError:
+    """Tests for CampaignExistsError exception."""
+
+    def test_error_message_includes_progress(self, tmp_path: Path):
+        """CampaignExistsError message includes completed/total counts."""
+        from unfamiliar.campaign.types import CampaignExistsError
+
+        error = CampaignExistsError(
+            campaign_dir=Path("/fake/campaign-dir"),
+            completed_count=5,
+            total_count=10,
+        )
+
+        msg = str(error)
+        assert "5/10" in msg
+        assert "campaign-dir" in msg
+        assert "--force" in msg
+
+    def test_error_attributes_accessible(self, tmp_path: Path):
+        """CampaignExistsError exposes attributes for CLI use."""
+        from unfamiliar.campaign.types import CampaignExistsError
+
+        error = CampaignExistsError(
+            campaign_dir=Path("/fake/path"),
+            completed_count=3,
+            total_count=7,
+        )
+
+        assert error.campaign_dir == Path("/fake/path")
+        assert error.completed_count == 3
+        assert error.total_count == 7

@@ -224,3 +224,39 @@ class TestThemeRegistry:
         result = list_themes()
 
         assert result == ["film_noir"]
+
+
+class TestThemeConfigIcons:
+    """Tests for ThemeConfig.icon() method."""
+
+    def test_known_icon_returns_value(self):
+        """Known icon key returns configured value."""
+        theme = get_theme("film_noir")
+
+        assert theme.icon("available") == "○"
+        assert theme.icon("completed") == "●"
+        assert theme.icon("locked") == "🔒"
+        assert theme.icon("in_progress") == "◈"
+
+    def test_unknown_icon_returns_key(self):
+        """Unknown icon key returns the key itself as fallback."""
+        theme = get_theme("film_noir")
+
+        assert theme.icon("nonexistent") == "nonexistent"
+
+    def test_all_film_noir_icons_present(self):
+        """All expected icon keys are present in Film Noir theme."""
+        theme = get_theme("film_noir")
+
+        expected_keys = [
+            "available",
+            "completed",
+            "locked",
+            "in_progress",
+            "warning",
+            "error",
+        ]
+
+        for key in expected_keys:
+            assert key in theme.icons, f"Missing icon key: {key}"
+            assert len(theme.icons[key]) > 0, f"Icon {key} is empty"

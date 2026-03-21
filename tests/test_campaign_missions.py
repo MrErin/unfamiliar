@@ -12,24 +12,32 @@ Tests verify:
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
 from unittest.mock import MagicMock
 
 import pytest
 
 from unfamiliar.campaign.missions import (
+    CampaignStatusError,
     MissionStatusError,
     complete_mission,
+    reopen_campaign,
     start_mission,
     unlock_mission,
 )
 from unfamiliar.campaign.types import CompletionResult
 from unfamiliar.constants import (
+    CampaignStatus,
     CompletionMethod,
     InvestigationCategory,
     MissionDifficulty,
     MissionStatus,
 )
-from unfamiliar.models import Mission
+from unfamiliar.db import open_campaign_db
+from unfamiliar.models import Campaign, Mission
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 
 def make_mission(
@@ -332,3 +340,69 @@ class TestStartMission:
         # Placeholder value for nonexistent missions
         assert error.current_status == MissionStatus.LOCKED
         db.mission_repo.update_status.assert_not_called()
+
+
+class TestReopenCampaign:
+    """Tests for reopen_campaign function."""
+
+    def test_closed_campaign_reopens_to_active(self, tmp_path: Path):
+        """CLOSED campaign successfully reopens to ACTIVE."""
+        db = open_campaign_db(tmp_path)
+
+        # Create a closed campaign
+        campaign = db.campaign_repo.create(
+            Campaign(
+                repo_path=str(tmp_path),
+                status=CampaignStatus.CLOSED,
+            )
+        )
+
+        # Reopen it
+        reopen_campaign(db, campaign.id)
+
+        # Verify status is now ACTIVE
+        result = db.campaign_repo.get(campaign.id)
+        assert result is not None
+        assert result.status == CampaignStatus.ACTIVE
+
+    def test_active_campaign_raises_error(self, tmp_path: Path):
+        """ACTIVE campaign cannot be reopened."""
+        db = open_campaign_db(tmp_path)
+
+        campaign = db.campaign_repo.create(
+            Campaign(
+                repo_path=str(tmp_path),
+                status=CampaignStatus.ACTIVE,
+            )
+        )
+
+        with pytest.raises(CampaignStatusError) as exc_info:
+            reopen_campaign(db, campaign.id)
+
+        assert "not CLOSED" in str(exc_info.value)
+        assert exc_info.value.campaign_id == campaign.id
+
+    def test_initializing_campaign_raises_error(self, tmp_path: Path):
+        """INITIALIZING campaign cannot be reopened."""
+        db = open_campaign_db(tmp_path)
+
+        campaign = db.campaign_repo.create(
+            Campaign(
+                repo_path=str(tmp_path),
+                status=CampaignStatus.INITIALIZING,
+            )
+        )
+
+        with pytest.raises(CampaignStatusError) as exc_info:
+            reopen_campaign(db, campaign.id)
+
+        assert "not CLOSED" in str(exc_info.value)
+
+    def test_nonexistent_campaign_raises_error(self, tmp_path: Path):
+        """Nonexistent campaign ID raises error."""
+        db = open_campaign_db(tmp_path)
+
+        with pytest.raises(MissionStatusError) as exc_info:
+            reopen_campaign(db, 99999)
+
+        assert "not found" in str(exc_info.value)
