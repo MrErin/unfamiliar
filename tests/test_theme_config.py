@@ -108,6 +108,83 @@ class TestThemeConfig:
 
         assert result == ""
 
+    def test_color_returns_hex_for_known_key(self):
+        """color returns hex code when key exists in colors mapping."""
+        theme = get_theme("film_noir")
+
+        result = theme.color("accent")
+
+        assert result == "#c9a227"
+
+    def test_color_returns_key_unchanged_for_unknown_key(self):
+        """color returns the key itself when key not in colors mapping."""
+        theme = get_theme("film_noir")
+
+        result = theme.color("unknown_color")
+
+        assert result == "unknown_color"
+
+    def test_color_with_empty_string_returns_empty_string(self):
+        """color returns empty string unchanged when passed empty string."""
+        theme = get_theme("film_noir")
+
+        result = theme.color("")
+
+        assert result == ""
+
+    def test_color_all_film_noir_keys_present(self):
+        """All expected color keys are present in Film Noir theme."""
+        theme = get_theme("film_noir")
+
+        expected_keys = [
+            "accent",
+            "accent_dim",
+            "accent_bright",
+            "text",
+            "text_muted",
+            "text_dim",
+            "error",
+            "divider",
+            "success",
+            "warning",
+            "info",
+        ]
+
+        for key in expected_keys:
+            assert key in theme.colors, f"Missing color key: {key}"
+            assert theme.colors[key].startswith("#"), f"Color {key} is not a hex code"
+
+    def test_decoration_returns_string_for_known_key(self):
+        """decoration returns decoration string when key exists."""
+        theme = get_theme("film_noir")
+
+        result = theme.decoration("divider")
+
+        assert result == "━━━✦━━━"
+
+    def test_decoration_returns_key_unchanged_for_unknown_key(self):
+        """decoration returns the key itself when key not in decorations."""
+        theme = get_theme("film_noir")
+
+        result = theme.decoration("unknown_decoration")
+
+        assert result == "unknown_decoration"
+
+    def test_decoration_all_film_noir_keys_present(self):
+        """All expected decoration keys are present in Film Noir theme."""
+        theme = get_theme("film_noir")
+
+        expected_keys = [
+            "divider",
+            "divider_heavy",
+            "bullet",
+            "section_separator",
+        ]
+
+        for key in expected_keys:
+            assert key in theme.decorations, f"Missing decoration key: {key}"
+            assert len(theme.decorations[key]) > 0, f"Decoration {key} is empty"
+
 
 class TestThemeRegistry:
     """Tests for theme registry functions: get_theme, list_themes."""
@@ -120,13 +197,16 @@ class TestThemeRegistry:
         assert result.display_name == "Film Noir"
         assert result.css_path.name == "noir.tcss"
         assert len(result.aliases) == 10
-        assert len(result.vocabulary) == 17
+        assert len(result.vocabulary) == 19
+        assert len(result.colors) == 11
         assert result.aliases["next"] == "investigate"
         assert result.aliases["complete"] == "file report"
         assert result.aliases["status"] == "case board"
         assert result.vocabulary["mission"] == "lead"
         assert result.vocabulary["campaign"] == "case"
         assert result.vocabulary["chain"] == "case thread"
+        assert result.colors["accent"] == "#c9a227"
+        assert result.colors["text"] == "#e8e4d9"
 
     def test_get_theme_unknown_raises_value_error(self):
         """get_theme raises ValueError for unknown theme with available

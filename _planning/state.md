@@ -1,14 +1,44 @@
 # Project State
 
 ## Current Phase
-Phase: 19
-Status: ua-testing
-Last Updated: 2026-03-19
+Phase: 20
+Status: complete
+Last Updated: 2026-03-21
 
 ## Requirements Location
 `_planning/requirements.md`
 
 ## Session Log
+### 2026-03-21 (Phase 20 Complete)
+- UA Testing: Complete
+- Issues found and fixed:
+  1. Ruff errors (8) — missing imports, line length, exception chaining
+  2. Missing "cold case" alias for reopen command — added to film_noir/theme.py
+  3. Missing CLI `reopen` command — added to cli.py with repo path argument
+- Tests: 1059 passing (15 new Phase 20 tests)
+- Linting: All checks pass
+- Roadmap: Phase 19 and 20 marked complete
+- Status: **MVP complete. Ready for v0.1.0 release.**
+
+### 2026-03-19 (Build Session — Phase 20)
+- Completed: Phase 20 build — Polish and Deferrals (11 tasks)
+- All 9 deferred items from `deferred.md` addressed
+- Created: `CampaignExistsError` exception for overwrite confirmation
+- Added: `force: bool = False` parameter to `create_campaign()` with CLI confirm flow
+- Added: `reopen_campaign()` function for re-opening closed cases
+- Added: `count_by_campaign()` and `count_completed()` to MissionRepository
+- Added: `colors`, `decorations`, `icons` fields to ThemeConfig with accessor methods
+- Added: Film Noir decorative elements (dividers, bullets, status icons)
+- Added: Decorative divider to command reference header
+- Added: Detailed DEBUG logging to `_unlock_eligible_dependents()`
+- Added: `_deduplicate_titles()` in validation layer for duplicate thematic titles
+- Added: `reopen` command with "cold case" alias
+- Created: `tests/test_phase20_functions.py` with 15 tests
+- Fixed: Various test file updates for new ThemeConfig fields
+- Tests: 1044 passing
+- Status: Build complete. Ready for review.
+- Next: Clear context, run `/plan:review` for independent verification
+
 ### 2026-03-19 (Build Session — Phase 19)
 - Completed: Phase 19 build — Tests for Phases 13-18 (10 tasks)
 - Created: 8 new test files with 133 new tests

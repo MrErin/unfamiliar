@@ -18,6 +18,7 @@ from textual.app import App, ComposeResult
 from textual.binding import Binding
 from textual.containers import Container, Horizontal
 
+from unfamiliar.campaign import reopen_campaign
 from unfamiliar.campaign.missions import (
     MissionStatusError,
     complete_mission,
@@ -77,6 +78,7 @@ class UnfamiliarApp(App):
         Binding("q", "quit", "Quit", priority=True),
         Binding("?", "help", "Help", priority=True),
         Binding("escape", "cancel", "Cancel", priority=True),
+        Binding("slash", "focus_input", "Focus input", show=False),
     ]
 
     def __init__(
@@ -113,7 +115,7 @@ class UnfamiliarApp(App):
 
     def compose(self) -> ComposeResult:
         """Compose the application layout."""
-        yield InvestigationHeader(id="main-header")
+        yield InvestigationHeader(theme=self.theme_config, id="main-header")
         with Container(id="main-container"), Horizontal(id="content-row"):
             yield ContentArea(theme=self.theme_config, id="main-content")
             yield CommandReference(theme=self.theme_config, id="command-ref")
@@ -197,7 +199,7 @@ class UnfamiliarApp(App):
 
     def _handle_next(self, args: list[str]) -> None:
         """Handle 'next' command — show actionable missions or start one by number."""
-        if self.db is None:
+        if not self._require_db():
             return
 
         if not args:
@@ -242,7 +244,7 @@ class UnfamiliarApp(App):
         Args:
             mission_id: ID of the mission to start/resume.
         """
-        if self.db is None or self.campaign is None:
+        if not self._require_db():
             return
 
         # Check if mission is already in progress
@@ -298,7 +300,7 @@ class UnfamiliarApp(App):
 
     def _handle_complete(self, args: list[str]) -> None:
         """Handle 'complete' command — complete current mission."""
-        if self.db is None or self.campaign is None:
+        if not self._require_db():
             return
 
         if self.current_mission_id is None:
@@ -361,7 +363,7 @@ class UnfamiliarApp(App):
 
     def _handle_status(self, args: list[str]) -> None:
         """Handle 'status' command — show case board."""
-        if self.db is None or self.campaign is None:
+        if not self._require_db():
             return
 
         status_data = load_status_data(self.db, self.campaign)
@@ -369,7 +371,7 @@ class UnfamiliarApp(App):
 
     def _handle_briefing(self, args: list[str]) -> None:
         """Handle 'briefing' command — show case file."""
-        if self.db is None:
+        if not self._require_db():
             return
 
         briefing_data = load_briefing_data(self.db, self.campaign_id)
@@ -377,7 +379,7 @@ class UnfamiliarApp(App):
 
     def _handle_mission(self, args: list[str]) -> None:
         """Handle 'mission' command — show current or numbered mission details."""
-        if self.db is None:
+        if not self._require_db():
             return
 
         if not args:
@@ -437,7 +439,7 @@ class UnfamiliarApp(App):
 
     def _handle_unlock(self, args: list[str]) -> None:
         """Handle 'unlock' command — force unlock a mission."""
-        if self.db is None:
+        if not self._require_db():
             return
 
         if not args:
@@ -481,9 +483,29 @@ class UnfamiliarApp(App):
         """Handle 'quit' command — exit app with optional confirmation."""
         self._confirm_quit()
 
+    def _handle_reopen(self, args: list[str]) -> None:
+        """Handle 'reopen' command — reopen a closed case."""
+        if not self._require_db():
+            return
+
+        try:
+            reopen_campaign(self.db, self.campaign_id)
+            campaign_term = self.theme_config.vocab("campaign")
+            self.notify(
+                f"{campaign_term.title()} reopened. Continue your investigation.",
+                title="Case reopened",
+                severity="information",
+            )
+            # Update header
+            if self.campaign:
+                progress = load_header_data(self.db, self.campaign)
+                self.query_one(InvestigationHeader).update_data(progress)
+        except MissionStatusError as e:
+            self.query_one(ContentArea).show_error(str(e))
+
     def _handle_end_campaign(self, args: list[str]) -> None:
         """Handle 'end campaign' command — close campaign and exit."""
-        if self.db is None or self.campaign is None:
+        if not self._require_db():
             return
 
         if isinstance(self.screen, ConfirmModal):
@@ -502,18 +524,20 @@ class UnfamiliarApp(App):
                     f"{campaign_term.title()} remains open.", severity="information"
                 )
 
+        cancel_alias = self.theme_config.vocab("cancel").title()
         self.push_screen(
             ConfirmModal(
                 message=f"{complete_term.title()} the {campaign_term}? "
                 f"This ends the investigation.",
                 confirm_label=f"{complete_term.title()} {campaign_term.title()}",
+                cancel_label=cancel_alias,
             ),
             on_confirm,
         )
 
     def _close_campaign(self) -> None:
         """Close the campaign and show summary."""
-        if self.db is None or self.campaign is None:
+        if not self._require_db():
             return
 
         # Update campaign status to CLOSED
@@ -526,10 +550,12 @@ class UnfamiliarApp(App):
         campaign_term = self.theme_config.vocab("campaign")
         mission_term = self.theme_config.vocab("mission")
         completed_term = self.theme_config.vocab("completed")
+        accent_color = self.theme_config.color("accent")
 
         # Show summary
         self.query_one(ContentArea).show_text(
-            f"[bold #c9a227]{campaign_term.title()} {completed_term.title()}[/]\n\n"
+            f"[bold {accent_color}]{campaign_term.title()} "
+            f"{completed_term.title()}[/]\n\n"
             f"{mission_term.title()}s {completed_term}: "
             f"{progress.completed}/{progress.total}\n\n"
             "The investigation has concluded.\n"
@@ -571,13 +597,17 @@ class UnfamiliarApp(App):
             if confirmed:
                 self.exit()
             else:
-                self.notify("Staying on the case.", severity="information")
+                stay_msg = self.theme_config.vocab("stay")
+                self.notify(stay_msg, severity="information")
 
+        quit_alias = self.theme_config.alias("quit").title()
+        cancel_alias = self.theme_config.vocab("cancel").title()
         self.push_screen(
             ConfirmModal(
                 message=f"You have an {in_progress_term} {mission_term}. "
                 f"Quit anyway? Your progress is saved.",
-                confirm_label="Quit",
+                confirm_label=quit_alias,
+                cancel_label=cancel_alias,
             ),
             on_confirm,
         )
@@ -593,6 +623,10 @@ class UnfamiliarApp(App):
         else:
             self.query_one(CommandInput).blur()
 
+    def action_focus_input(self) -> None:
+        """Handle slash key — focus command input."""
+        self.query_one(CommandInput).focus()
+
     # --- Helper Methods ---
 
     def _show_error(self, message: str) -> None:
@@ -602,6 +636,22 @@ class UnfamiliarApp(App):
             message: Error message to display.
         """
         self.query_one(ContentArea).show_error(message)
+
+    def _require_db(self) -> bool:
+        """Check that database and campaign are available, show error if not.
+
+        Returns:
+            True if self.db and self.campaign are both available.
+            False if either is None (also shows error in ContentArea).
+
+        Invariants:
+            - Never raises an exception
+            - Always shows user-visible error when returning False
+        """
+        if self.db is None or self.campaign is None:
+            self._show_error("Database not available. Please restart the application.")
+            return False
+        return True
 
 
 def run_tui(campaign_dir: Path, campaign_id: int) -> None:

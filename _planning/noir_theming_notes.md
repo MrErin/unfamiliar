@@ -312,3 +312,43 @@ Quick reference for potential future themes:
 | **Hard Sci-Fi** | Technical, precise, sterile | ASCII `-` | Green on black | Space, engineering |
 | **Steampunk** | Victorian, brass, mechanical | Heavy `━` | Brass/copper tones | Clockwork, airships |
 | **Spy Thriller** | Cold war, tension, bureaucracy | Light `─` | Red accents on gray | Intelligence, codenames |
+
+
+## 10 Galleries
+
+While there isn't one single "Art Station" for terminal apps yet, the community around **Textual** and **Rich** is incredibly creative. To see what people are pushing the boundaries of TUI (Terminal User Interface) design, here are the best places to look:
+
+### 1. The Textualize Gallery
+
+The creators of Textual maintain an official gallery that showcases functional and beautiful apps. It’s the best place to see how "Widgets" can be styled into a cohesive UI.
+
+- **Where to look:** [Textualize.io Gallery](https://www.google.com/search?q=https://www.textualize.io/gallery/)
+    
+- **What to look for:** Check out **"Frogmouth"** (a Markdown viewer) for clean layout inspiration or **"Trogon"** for a modern command-line interface look.
+    
+
+### 2. The "Show and Tell" on GitHub
+
+This is where the most experimental designs live. Developers often post screenshots of their custom dashboards, music players, and system monitors.
+
+- **Where to look:** [Textual GitHub Discussions (Show and Tell)](https://github.com/Textualize/textual/discussions/categories/show-and-tell)
+    
+- **Why it's great:** You can see how people use CSS-like styling to create unique layouts, including "Art Deco" style borders and high-contrast "Noir" dashboards.
+    
+
+### 3. "Awesome TUI" Lists
+
+There are curated lists of terminal applications that aren't limited to Python/Textual but show off what is possible with character-based graphics (like using Braille dots for smooth curves).
+
+- **Where to look:** Search for **"Awesome TUI"** on GitHub.
+    
+- **Inspiration:** Look for apps like **`btop`** or **`glance`**. Even if they aren't built in Textual, you can replicate their visual language (the use of thin lines, heavy blocks, and geometric spacing) using Textual's CSS.
+    
+
+### 4. Terminal Art & ANSI Galleries
+
+Since you mentioned **Film Noir** and **Art Deco**, you might find the best "artistic" inspiration in the ANSI art scene. These artists create full-screen illustrations using only terminal characters.
+
+- **Where to look:** [Sixteencolors.net](https://sixteencolors.net/)
+    
+- **Application:** You can take a classic ANSI art piece and use it as a static background or a "splash screen" for your application to set that dark, moody Noir atmosphere.

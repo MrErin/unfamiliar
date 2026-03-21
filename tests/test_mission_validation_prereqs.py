@@ -506,11 +506,13 @@ class TestValidateCategoryMissionsHappyPath:
 
         missions = [
             make_mission_item(
+                title="Mission A",
                 title_plain="Mission A",
                 prerequisite_titles=[],
                 file_refs=[make_file_ref("src/main.py", 1, 10)],
             ),
             make_mission_item(
+                title="Mission B",
                 title_plain="Mission B",
                 prerequisite_titles=["Mission A"],
                 file_refs=[make_file_ref("src/utils.py", 5, 15)],

@@ -185,7 +185,7 @@ class TestCommandRouterGetCommands:
         """get_commands returns list of CommandInfo with all fields populated."""
         result = router.get_commands()
 
-        assert len(result) == 10
+        assert len(result) == 11
         assert all(isinstance(cmd, CommandInfo) for cmd in result)
 
         for cmd_info in result:
@@ -201,7 +201,7 @@ class TestCommandRouterGetCommands:
         result = router.get_commands()
 
         assert len(result) == len(COMMANDS)
-        assert len(result) == 10
+        assert len(result) == 11
 
     def test_next_command_has_correct_alias(self, router: CommandRouter):
         """The 'next' command has alias 'investigate' in Film Noir theme."""

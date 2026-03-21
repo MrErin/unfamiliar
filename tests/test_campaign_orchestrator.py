@@ -318,6 +318,10 @@ class TestCreateCampaign:
         )
         mock_db.campaign_repo.get_by_repo_path.return_value = existing_campaign
 
+        # Mock mission counts (no completed missions, so overwrite proceeds)
+        mock_db.mission_repo.count_completed.return_value = 0
+        mock_db.mission_repo.count_by_campaign.return_value = 5
+
         # New campaign created after deletion
         new_campaign = Campaign(
             id=100,

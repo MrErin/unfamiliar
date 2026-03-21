@@ -13,7 +13,7 @@ Status flow:
 import logging
 
 from unfamiliar.campaign.types import CompletionResult
-from unfamiliar.constants import CompletionMethod, MissionStatus
+from unfamiliar.constants import CampaignStatus, CompletionMethod, MissionStatus
 from unfamiliar.db import CampaignDB
 
 logger = logging.getLogger(__name__)
@@ -82,6 +82,11 @@ def complete_mission(
 
     # Find and unlock eligible dependents
     unlocked_ids = _unlock_eligible_dependents(db, mission_id)
+    logger.debug(
+        "complete_mission returning: mission_id=%d, unlocked_ids=%s",
+        mission_id,
+        unlocked_ids,
+    )
 
     return CompletionResult(mission_id=mission_id, unlocked_ids=unlocked_ids)
 
@@ -161,6 +166,41 @@ def start_mission(db: CampaignDB, mission_id: int) -> None:
     logger.info("Mission %d started", mission_id)
 
 
+    return None
+
+
+def reopen_campaign(db: CampaignDB, campaign_id: int) -> None:
+    """Reopen a closed campaign.
+
+    Changes campaign status from CLOSED to ACTIVE, allowing users to
+    continue investigating a previously closed case.
+
+    Args:
+        db: Open campaign database with all repositories.
+        campaign_id: ID of the campaign to reopen.
+
+    Raises:
+        MissionStatusError: If campaign not found or not CLOSED.
+    """
+    campaign = db.campaign_repo.get(campaign_id)
+    if campaign is None:
+        raise MissionStatusError(
+            campaign_id,
+            MissionStatus.LOCKED,  # Using LOCKED as placeholder status
+            f"Campaign {campaign_id} not found",
+        )
+
+    if campaign.status != CampaignStatus.CLOSED:
+        raise MissionStatusError(
+            campaign_id,
+            campaign.status,
+            f"Campaign {campaign_id} is not CLOSED (status: {campaign.status})",
+        )
+
+    db.campaign_repo.update_status(campaign_id, CampaignStatus.ACTIVE)
+    logger.info("Campaign %d reopened from CLOSED to ACTIVE", campaign_id)
+
+
 def _unlock_eligible_dependents(db: CampaignDB, completed_mission_id: int) -> list[int]:
     """Find and unlock dependents whose prerequisites are all completed.
 
@@ -170,10 +210,21 @@ def _unlock_eligible_dependents(db: CampaignDB, completed_mission_id: int) -> li
 
     # Get all missions that have completed_mission_id as a prerequisite
     dependent_ids = db.mission_file_ref_repo.get_dependents(completed_mission_id)
+    logger.debug(
+        "Checking %d dependents of completed mission %d",
+        len(dependent_ids),
+        completed_mission_id,
+    )
 
     for dependent_id in dependent_ids:
         # Get all prerequisites for this dependent
         prerequisite_ids = db.mission_file_ref_repo.get_prerequisites(dependent_id)
+        logger.debug(
+            "Dependent %d has %d prerequisites: %s",
+            dependent_id,
+            len(prerequisite_ids),
+            prerequisite_ids,
+        )
 
         # Check if ALL prerequisites are now COMPLETED
         all_prereqs_completed = True
@@ -183,13 +234,30 @@ def _unlock_eligible_dependents(db: CampaignDB, completed_mission_id: int) -> li
                 prereq_mission is None
                 or prereq_mission.status != MissionStatus.COMPLETED
             ):
+                logger.debug(
+                    "Prerequisite %d not met (status: %s)",
+                    prereq_id,
+                    prereq_mission.status if prereq_mission else "MISSING",
+                )
                 all_prereqs_completed = False
                 break
+
+            else:
+                logger.debug(
+                    "Prerequisite %d satisfied (status: %s)",
+                    prereq_id,
+                    prereq_mission.status,
+                )
 
         if all_prereqs_completed:
             # Check current status - only unlock if LOCKED
             dependent_mission = db.mission_repo.get(dependent_id)
-            if dependent_mission and dependent_mission.status == MissionStatus.LOCKED:
+            if dependent_mission is None:
+                logger.debug(
+                    "Dependent %d not found, skipping",
+                    dependent_id,
+                )
+            elif dependent_mission.status == MissionStatus.LOCKED:
                 db.mission_repo.update_status(
                     dependent_id,
                     MissionStatus.AVAILABLE,
@@ -199,5 +267,16 @@ def _unlock_eligible_dependents(db: CampaignDB, completed_mission_id: int) -> li
                     "Mission %d unlocked (all prerequisites completed)",
                     dependent_id,
                 )
+            else:
+                logger.debug(
+                    "Dependent %d already %s, not unlocking",
+                    dependent_id,
+                    dependent_mission.status,
+                )
 
+    logger.debug(
+        "Unlock cascade complete: %d of %d dependents unlocked",
+        len(unlocked_ids),
+        len(dependent_ids),
+    )
     return unlocked_ids

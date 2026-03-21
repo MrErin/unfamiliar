@@ -93,6 +93,11 @@ def validate_category_missions(
     warnings.extend(prereq_warnings)
     fixes_applied.extend(prereq_fixes)
 
+    # Step 2.5: Deduplicate thematic titles
+    missions, dedup_warnings, dedup_fixes = _deduplicate_titles(missions)
+    warnings.extend(dedup_warnings)
+    fixes_applied.extend(dedup_fixes)
+
     # Step 3: Validate chains reference existing missions
     validated_chains, chain_warnings = _validate_chains(missions, chains)
     chains = validated_chains
@@ -509,3 +514,51 @@ def _validate_chains(
         )
 
     return valid_chains, warnings
+
+
+def _deduplicate_titles(
+    missions: list[MissionItemResponse],
+) -> tuple[list[MissionItemResponse], list[str], list[str]]:
+    """Find and deduplicate thematic titles that appear more than once.
+
+    When two missions have the same `title` (thematic), but different `title_plain`,
+    appends a disambiguation suffix like " (II)", " (III)", etc.
+
+    Args:
+        missions: List of mission items from LLM output for one category.
+
+    Returns:
+        Tuple of (modified missions, warnings, fixes_applied).
+    """
+    warnings: list[str] = []
+    fixes_applied: list[str] = []
+
+    # Count title occurrences
+    title_counts: dict[str, int] = {}
+    for mission in missions:
+        title_counts[mission.title] = title_counts.get(mission.title, 0) + 1
+
+    # Find duplicates (count > 1)
+    duplicates = {t for t, c in title_counts.items() if c > 1}
+    if not duplicates:
+        return missions, warnings, fixes_applied
+    # Deduplicate
+    roman_numerals = ["I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X"]
+    for dup_title in duplicates:
+        # Find all missions with this title
+        dup_missions = [m for m in missions if m.title == dup_title]
+        for i in range(1, len(dup_missions)):
+            mission = dup_missions[i]
+            suffix = roman_numerals[i] if i < len(roman_numerals) else f" ({i+1})"
+            new_title = f"{mission.title} {suffix}"
+            logger.warning(
+                "Deduplicating mission title '%s' -> '%s'",
+                mission.title,
+                new_title,
+            )
+            warnings.append(
+                f"Deduplicated mission title '{mission.title}' -> '{new_title}'"
+            )
+            fixes_applied.append(f"Deduplicated title in '{mission.title_plain}'")
+            mission.title = new_title
+    return missions, warnings, fixes_applied

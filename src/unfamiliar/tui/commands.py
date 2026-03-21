@@ -85,6 +85,11 @@ COMMANDS: list[CommandDef] = [
         description="End campaign with final report",
         accepts_args=False,
     ),
+    CommandDef(
+        name="reopen",
+        description="Reopen a closed case",
+        accepts_args=False,
+    ),
 ]
 
 

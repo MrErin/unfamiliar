@@ -15,6 +15,7 @@ from pathlib import Path
 from unfamiliar.analysis import analyze_repository
 from unfamiliar.campaign.discovery import discover_campaigns
 from unfamiliar.campaign.persister import persist_briefing_data, persist_pipeline_data
+from unfamiliar.campaign.types import CampaignExistsError
 from unfamiliar.config import UnfamiliarConfig, get_campaign_dir
 from unfamiliar.constants import CampaignStatus
 from unfamiliar.db import CampaignDB, open_campaign_db
@@ -34,6 +35,8 @@ def create_campaign(
     repo_path: Path,
     config: UnfamiliarConfig,
     progress_callback: Callable[[str], None] | None = None,
+    *,
+    force: bool = False,
 ) -> Campaign:
     """Orchestrate full campaign creation: analyze → briefing → missions → persist.
 
@@ -41,7 +44,7 @@ def create_campaign(
     1. Compute campaign_dir via get_campaign_dir()
     2. Create campaign_dir if it doesn't exist
     3. Open campaign DB
-    4. Check for existing campaign — if INITIALIZING, resume; if ACTIVE, return it
+    4. Check for existing campaign — raise CampaignExistsError if ACTIVE with progress
     5. Create Campaign record (status=INITIALIZING)
     6. Run analyze_repository(repo_path)
     7. Create LLM model via create_chat_model(config)
@@ -62,12 +65,16 @@ def create_campaign(
         progress_callback: Optional callback for progress updates.
             Receives status strings like "Analyzing repository...",
             "Generating briefing...", etc.
+        force: If True, overwrite existing campaign without prompting.
+            If False and ACTIVE campaign exists with completed missions,
+            raises CampaignExistsError.
 
     Returns:
         Campaign record with status=ACTIVE.
 
     Raises:
-        CampaignOrchestrationError: If analysis fails or campaign already exists.
+        CampaignOrchestrationError: If analysis fails.
+        CampaignExistsError: If ACTIVE campaign exists with progress and force=False.
         AuthenticationError: If API key is invalid (propagated from LLM layer).
         AnalysisError: If repository analysis fails.
     """
@@ -81,24 +88,34 @@ def create_campaign(
 
     # Get campaign directory
     campaign_dir = get_campaign_dir(repo_path)
+    logger.debug(
+        "Campaign directory for %s: %s (exists=%s)",
+        repo_path,
+        campaign_dir,
+        campaign_dir.exists(),
+    )
     _notify(progress_callback, f"Campaign directory: {campaign_dir}")
 
-    # Create directory if needed
-    if not campaign_dir.exists():
-        campaign_dir.mkdir(parents=True)
-        logger.info("Created campaign directory: %s", campaign_dir)
-
-    # Write repo path marker
-    marker_file = campaign_dir / ".repo_path"
-    marker_file.write_text(str(repo_path.resolve()))
-
-    # Open database
+    # Open database (creates directory and marker atomically)
+    logger.debug("Opening campaign database for %s", repo_path)
     db = open_campaign_db(campaign_dir, str(repo_path.resolve()))
 
     with db:
-        # Check for existing campaign — delete and start fresh
+        # Check for existing campaign
         existing = db.campaign_repo.get_by_repo_path(str(repo_path.resolve()))
         if existing is not None:
+            # Check if we should prompt before overwriting
+            if not force and existing.status == CampaignStatus.ACTIVE:
+                # Count completed missions
+                completed_count = db.mission_repo.count_completed(existing.id)
+                total_count = db.mission_repo.count_by_campaign(existing.id)
+                if completed_count > 0:
+                    raise CampaignExistsError(
+                        campaign_dir=campaign_dir,
+                        completed_count=completed_count,
+                        total_count=total_count,
+                    )
+
             logger.info(
                 "Deleting existing %s campaign for %s (will recreate)",
                 existing.status,

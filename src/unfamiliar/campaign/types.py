@@ -11,6 +11,41 @@ from pathlib import Path
 from unfamiliar.constants import CampaignStatus, InvestigationCategory
 
 
+class CampaignExistsError(Exception):
+    """Raised when creating a campaign for a repo that already has an active one.
+
+    Purpose: Signal to CLI layer that user confirmation is needed before
+    overwriting an existing campaign with progress.
+
+    Attributes:
+        campaign_dir: Path to existing campaign directory.
+        completed_count: Number of completed missions in existing campaign.
+        total_count: Total missions in existing campaign.
+    """
+
+    def __init__(
+        self,
+        campaign_dir: Path,
+        completed_count: int,
+        total_count: int,
+    ) -> None:
+        """Initialize the exception.
+
+        Args:
+            campaign_dir: Path to existing campaign directory.
+            completed_count: Number of completed missions.
+            total_count: Total missions in campaign.
+        """
+        self.campaign_dir = campaign_dir
+        self.completed_count = completed_count
+        self.total_count = total_count
+        super().__init__(
+            f"Campaign already exists at {campaign_dir} with "
+            f"{completed_count}/{total_count} missions completed. "
+            f"Use --force to overwrite."
+        )
+
+
 @dataclass
 class CampaignInfo:
     """Metadata for a discovered campaign.

@@ -210,7 +210,6 @@ class MissionRepository:
 
     def get_by_status(self, campaign_id: int, status: MissionStatus) -> list[Mission]:
         """Fetch missions filtered by status.
-
         Args:
             campaign_id: The parent campaign's id.
             status: The status to filter by.
@@ -283,6 +282,37 @@ class MissionRepository:
             self._conn.commit()
         except sqlite3.Error as exc:
             raise DatabaseError("Failed to update mission status") from exc
+
+    def count_by_campaign(self, campaign_id: int) -> int:
+        """Count total missions for a campaign.
+
+        Args:
+            campaign_id: The parent campaign's id.
+
+        Returns:
+            Total number of missions in the campaign.
+        """
+        row = self._conn.execute(
+            "SELECT COUNT(*) as count FROM mission WHERE campaign_id = ?",
+            (campaign_id,),
+        ).fetchone()
+        return row["count"] if row else 0
+
+    def count_completed(self, campaign_id: int) -> int:
+        """Count completed missions for a campaign.
+
+        Args:
+            campaign_id: The parent campaign's id.
+
+        Returns:
+            Number of missions with COMPLETED status.
+        """
+        row = self._conn.execute(
+            "SELECT COUNT(*) as count FROM mission "
+            "WHERE campaign_id = ? AND status = ?",
+            (campaign_id, str(MissionStatus.COMPLETED)),
+        ).fetchone()
+        return row["count"] if row else 0
 
 
 def _row_to_mission(row: sqlite3.Row) -> Mission:

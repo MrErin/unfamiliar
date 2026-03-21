@@ -28,8 +28,8 @@ Created: 2026-03-02
 - [x] Phase 16: TUI — layout, widgets, and command routing
 - [x] Phase 17: TUI — screens and interaction flows
 - [x] Phase 18: Film Noir theme and narrative
-- [ ] Phase 19: Tests for phases 13–18 (campaign, CLI, TUI, theme, provider factory, output quality)
-- [ ] Phase 20: Polish — error handling, accessibility, and edge cases
+- [x] Phase 19: Tests for phases 13–18 (campaign, CLI, TUI, theme, provider factory, output quality)
+- [x] Phase 20: Polish — error handling, accessibility, and edge cases
 
 ## Notes
 

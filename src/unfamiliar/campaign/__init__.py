@@ -18,6 +18,7 @@ from unfamiliar.campaign.discovery import discover_campaigns
 from unfamiliar.campaign.missions import (
     MissionStatusError,
     complete_mission,
+    reopen_campaign,
     start_mission,
     unlock_mission,
 )
@@ -28,6 +29,7 @@ from unfamiliar.campaign.orchestrator import (
 )
 from unfamiliar.campaign.progress import get_campaign_progress
 from unfamiliar.campaign.types import (
+    CampaignExistsError,
     CampaignInfo,
     CampaignProgress,
     CategoryProgress,
@@ -47,9 +49,11 @@ __all__ = [
     "unlock_mission",
     "start_mission",
     "MissionStatusError",
+    "reopen_campaign",
     # Progress
     "get_campaign_progress",
     # Types
+    "CampaignExistsError",
     "CampaignInfo",
     "CampaignProgress",
     "CategoryProgress",

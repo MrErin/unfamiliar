@@ -27,6 +27,7 @@ _COMMAND_ALIASES: dict[str, str] = {
     "help": "call in a marker",
     "quit": "bury the day",
     "end campaign": "close the case",
+    "reopen": "cold case",
 }
 
 # Vocabulary: canonical term -> themed term
@@ -49,6 +50,41 @@ _VOCABULARY: dict[str, str] = {
     "prerequisites": "lead-ups",
     "file_ref": "evidence",
     "file_refs": "evidence",
+    "cancel": "never mind",
+    "application": "investigation",
+}
+
+# Colors: semantic name -> hex code
+_COLORS: dict[str, str] = {
+    "accent": "#c9a227",
+    "accent_dim": "#8b7019",
+    "accent_bright": "#e6b82a",
+    "text": "#e8e4d9",
+    "text_muted": "#8a8678",
+    "text_dim": "#5a574d",
+    "error": "#8b3a3a",
+    "divider": "#3d3d45",
+    "success": "#4a7c4e",
+    "warning": "#8b6914",
+    "info": "#3a5a8b",
+}
+
+# Decorations: visual elements for UI styling
+_DECORATIONS: dict[str, str] = {
+    "divider": "━━━✦━━━",
+    "divider_heavy": "━" * 20,
+    "bullet": "•",
+    "section_separator": "─" * 20,
+}
+
+# Icons: status indicators for missions
+_ICONS: dict[str, str] = {
+    "available": "○",
+    "completed": "●",
+    "locked": "🔒",
+    "in_progress": "◈",
+    "warning": "⚡",
+    "error": "✗",
 }
 
 # Narrative configuration for LLM prompt injection
@@ -81,6 +117,9 @@ FILM_NOIR_THEME = ThemeConfig(
     aliases=_COMMAND_ALIASES,
     vocabulary=_VOCABULARY,
     narrative=_NARRATIVE,
+    colors=_COLORS,
+    decorations=_DECORATIONS,
+    icons=_ICONS,
 )
 
 __all__ = ["FILM_NOIR_THEME"]

@@ -6,10 +6,13 @@ import typer
 
 from unfamiliar import __version__
 from unfamiliar.campaign import (
+    CampaignExistsError,
     CampaignOrchestrationError,
+    MissionStatusError,
     create_campaign,
     discover_campaigns,
     get_campaign_progress,
+    reopen_campaign,
     resume_campaign,
 )
 from unfamiliar.config import ConfigError, get_campaign_dir, load_config
@@ -78,6 +81,24 @@ def investigate(
             config=config,
             progress_callback=progress_callback,
         )
+    except CampaignExistsError as exc:
+        # Prompt user to confirm overwrite
+        typer.secho(
+            f"\nExisting investigation found with "
+            f"{exc.completed_count}/{exc.total_count} missions completed.",
+            fg=typer.colors.YELLOW,
+        )
+        if typer.confirm("Overwrite and start fresh?"):
+            typer.secho("Starting fresh investigation...", fg=typer.colors.CYAN)
+            campaign = create_campaign(
+                repo_path=repo_path,
+                config=config,
+                progress_callback=progress_callback,
+                force=True,
+            )
+        else:
+            typer.secho("Cancelled.", fg=typer.colors.YELLOW)
+            raise typer.Exit(0) from None
     except CampaignOrchestrationError as exc:
         typer.secho(f"Error: {exc}", fg=typer.colors.RED, err=True)
         raise typer.Exit(1) from exc
@@ -224,6 +245,57 @@ def resume() -> None:
         fg=typer.colors.CYAN,
     )
     _launch_tui(campaign_dir, campaign.id)
+
+
+@app.command()
+def reopen(
+    repo_path: Path = typer.Argument(  # noqa: B008
+        ...,
+        exists=True,
+        file_okay=False,
+        dir_okay=True,
+        resolve_path=True,
+        help="Path to the repository with a closed campaign.",
+    ),
+) -> None:
+    """Reopen a closed campaign.
+
+    Restores a CLOSED campaign to ACTIVE status so you can continue
+    your investigation. Use 'unfamiliar campaigns' to see which
+    campaigns are closed.
+    """
+    try:
+        load_config()
+    except ConfigError as exc:
+        typer.secho(f"Configuration error: {exc}", fg=typer.colors.RED, err=True)
+        raise typer.Exit(1) from exc
+
+    campaign_dir = get_campaign_dir(repo_path)
+
+    with open_campaign_db(campaign_dir) as db:
+        campaign = db.campaign_repo.get_by_repo_path(str(repo_path.resolve()))
+        if campaign is None:
+            typer.secho(
+                f"No campaign found for: {repo_path}",
+                fg=typer.colors.RED,
+                err=True,
+            )
+            raise typer.Exit(1)
+
+        try:
+            reopen_campaign(db, campaign.id)
+            typer.secho(
+                f"Case reopened: {repo_path}",
+                fg=typer.colors.GREEN,
+            )
+            typer.secho(
+                "Continue your investigation with 'unfamiliar resume' or "
+                "'unfamiliar investigate <repo>'.",
+                fg=typer.colors.CYAN,
+            )
+        except MissionStatusError as exc:
+            typer.secho(f"Cannot reopen: {exc}", fg=typer.colors.RED, err=True)
+            raise typer.Exit(1) from exc
 
 
 @app.command()

@@ -58,11 +58,20 @@ class CommandReference(Widget):
         self.theme = theme
         self.commands = commands or []
 
+    def _c(self, key: str) -> str:
+        """Shorthand for self.theme.color(key)."""
+        return self.theme.color(key)
+
     def compose(self) -> ComposeResult:
         """Compose the command reference layout."""
+        # Header with decorative divider
         yield Static(
-            Text("Commands", style="bold #c9a227"),
+            Text("Commands", style=f"bold {self._c('accent')}"),
             classes="command-title",
+        )
+        yield Static(
+            Text(self.theme.decoration("divider"), style=self._c("text_dim")),
+            classes="command-divider",
         )
         yield VerticalScroll(id="command-list")
 
@@ -77,10 +86,10 @@ class CommandReference(Widget):
             entry = Static(classes="command-entry")
             text = Text()
             # Show themed alias prominently
-            text.append(cmd.alias, style="bold #c9a227")
+            text.append(cmd.alias, style=f"bold {self._c('accent')}")
             text.append("\n")
             # Show description on second line
-            text.append(f"  {cmd.description}", style="dim #5a574d")
+            text.append(f"  {cmd.description}", style=f"dim {self._c('text_dim')}")
             entry.update(text)
             list_container.mount(entry)
 

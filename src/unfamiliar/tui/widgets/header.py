@@ -17,6 +17,7 @@ from textual.widgets import Static
 if TYPE_CHECKING:
     from textual.app import ComposeResult
 
+    from unfamiliar.tui.themes import ThemeConfig
     from unfamiliar.tui.views import HeaderData
 
 
@@ -31,6 +32,7 @@ class InvestigationHeader(Widget):
 
     Attributes:
         data: Reactive HeaderData to display.
+        theme: Theme configuration for colors and vocabulary.
 
     Note: Styling is defined in noir.tcss, not DEFAULT_CSS, to use theme variables.
     """
@@ -39,6 +41,7 @@ class InvestigationHeader(Widget):
 
     def __init__(
         self,
+        theme: ThemeConfig,
         data: HeaderData | None = None,
         *,
         name: str | None = None,
@@ -48,13 +51,19 @@ class InvestigationHeader(Widget):
         """Initialize the header widget.
 
         Args:
+            theme: Theme configuration for colors and vocabulary.
             data: Initial header data to display.
             name: Widget name.
             id: Widget ID.
             classes: Space-separated CSS classes.
         """
         super().__init__(name=name, id=id, classes=classes)
+        self.theme = theme
         self.data = data
+
+    def _c(self, key: str) -> str:
+        """Shorthand for self.theme.color(key)."""
+        return self.theme.color(key)
 
     def compose(self) -> ComposeResult:
         """Compose the header layout."""
@@ -76,18 +85,25 @@ class InvestigationHeader(Widget):
             progress_widget.update("")
             return
 
-        # Campaign title with Film Noir styling
-        campaign_widget.update(Text(self.data.campaign_name, style="bold #c9a227"))
+        # Campaign title with theme accent color
+        campaign_widget.update(
+            Text(self.data.campaign_name, style=f"bold {self._c('accent')}")
+        )
 
         # Repository name (muted)
-        repo_widget.update(Text(f"  [{self.data.repo_name}]", style="#8a8678"))
+        repo_widget.update(
+            Text(f"  [{self.data.repo_name}]", style=self._c("text_muted"))
+        )
 
         # Progress and available count combined on one line
-        available_style = "bold #4a7c4e" if self.data.available > 0 else "#5a574d"
+        available_style = (
+            f"bold {self._c('success')}" if self.data.available > 0
+            else self._c("text_dim")
+        )
         stats = Text()
         stats.append(
             f"Progress: {self.data.completed}/{self.data.total}",
-            style="#8a8678",
+            style=self._c("text_muted"),
         )
         stats.append(
             f"  |  Available: {self.data.available}",

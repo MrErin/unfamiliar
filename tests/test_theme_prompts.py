@@ -88,6 +88,9 @@ class TestBuildThemePromptVars:
                 intro_style="",
                 outro_style="",
             ),
+            colors={},
+            decorations={},
+            icons={},
         )
 
         result = build_theme_prompt_vars(theme)
@@ -113,6 +116,9 @@ class TestBuildThemePromptVars:
                 intro_style="Test intro",
                 outro_style="Test outro",
             ),
+            colors={},
+            decorations={},
+            icons={},
         )
 
         result = build_theme_prompt_vars(theme)
@@ -135,6 +141,9 @@ class TestBuildThemePromptVars:
                 intro_style="Test intro",
                 outro_style="Test outro",
             ),
+            colors={},
+            decorations={},
+            icons={},
         )
 
         result = build_theme_prompt_vars(theme)
@@ -155,6 +164,9 @@ class TestBuildThemePromptVars:
             aliases={},
             vocabulary={},
             narrative=None,
+            colors={},
+            decorations={},
+            icons={},
         )
 
         result = build_theme_prompt_vars(theme)

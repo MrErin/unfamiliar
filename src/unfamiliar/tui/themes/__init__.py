@@ -48,6 +48,12 @@ class ThemeConfig:
         vocabulary: Mapping from canonical term to themed term.
             e.g., {"mission": "lead", "chain": "case thread"}
         narrative: Narrative configuration for LLM prompt injection.
+        colors: Mapping from semantic color name to hex code.
+            e.g., {"accent": "#c9a227", "text": "#e8e4d9"}
+        decorations: Mapping from decoration name to character/string.
+            e.g., {"divider": "━━━✦━━━", "bullet": "•"}
+        icons: Mapping from status name to icon character.
+            e.g., {"available": "○", "completed": "●", "locked": "🔒"}
     """
 
     name: str
@@ -56,6 +62,31 @@ class ThemeConfig:
     aliases: dict[str, str]
     vocabulary: dict[str, str]
     narrative: NarrativeConfig
+    colors: dict[str, str]
+    decorations: dict[str, str]
+    icons: dict[str, str]
+
+    def decoration(self, key: str) -> str:
+        """Get a decoration string by key, with fallback to key itself.
+
+        Args:
+            key: Decoration name (e.g., "divider", "bullet").
+
+        Returns:
+            Decoration string if found, otherwise the key unchanged.
+        """
+        return self.decorations.get(key, key)
+
+    def icon(self, key: str) -> str:
+        """Get an icon character by key, with fallback to key itself.
+
+        Args:
+            key: Icon name (e.g., "available", "completed", "locked").
+
+        Returns:
+            Icon character if found, otherwise the key unchanged.
+        """
+        return self.icons.get(key, key)
 
     def vocab(self, key: str) -> str:
         """Get themed vocabulary term, fallback to key itself.
@@ -78,6 +109,18 @@ class ThemeConfig:
             Themed alias if found, otherwise the key unchanged.
         """
         return self.aliases.get(key, key)
+
+    def color(self, key: str) -> str:
+        """Get a color by semantic key, with fallback to key itself.
+
+        Args:
+            key: Semantic color name (e.g., "accent", "text", "error").
+
+        Returns:
+            Hex color code if found, otherwise the key unchanged.
+            This allows raw hex as fallback.
+        """
+        return self.colors.get(key, key)
 
 
 # Registry of available themes

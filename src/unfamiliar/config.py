@@ -273,6 +273,12 @@ def get_campaign_dir(
     repo_name = repo_path.resolve().name
 
     candidate = campaigns_base / f"{repo_name}-{path_hash}"
+    logger.debug(
+        "get_campaign_dir: repo_path=%s → candidate=%s (exists=%s)",
+        absolute_path,
+        candidate,
+        candidate.exists(),
+    )
 
     if not candidate.exists():
         return candidate
