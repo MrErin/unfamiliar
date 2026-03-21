@@ -149,7 +149,11 @@ class ChainRepository:
             The MissionChain or None if not found.
         """
         row = self._conn.execute(
-            "SELECT * FROM mission_chain WHERE id = ?",
+            """
+            SELECT id, campaign_id, name, name_plain, description, category,
+                   sort_order, created_at, updated_at
+            FROM mission_chain WHERE id = ?
+            """,
             (chain_id,),
         ).fetchone()
         return _row_to_chain(row) if row else None
@@ -164,7 +168,11 @@ class ChainRepository:
             List of MissionChains ordered by sort_order (may be empty).
         """
         rows = self._conn.execute(
-            "SELECT * FROM mission_chain WHERE campaign_id = ? ORDER BY sort_order",
+            """
+            SELECT id, campaign_id, name, name_plain, description, category,
+                   sort_order, created_at, updated_at
+            FROM mission_chain WHERE campaign_id = ? ORDER BY sort_order
+            """,
             (campaign_id,),
         ).fetchall()
         return [_row_to_chain(row) for row in rows]
@@ -208,7 +216,7 @@ class ChainRepository:
         """
         rows = self._conn.execute(
             """
-            SELECT * FROM chain_mission WHERE chain_id = ?
+            SELECT chain_id, mission_id, position FROM chain_mission WHERE chain_id = ?
             ORDER BY position
             """,
             (chain_id,),

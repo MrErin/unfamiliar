@@ -142,7 +142,7 @@ class DetectedModule:
 
 
 @dataclass
-class TestInfo:
+class FileTestInfo:
     """Test detection results including optional coverage data.
 
     Attributes:
@@ -257,7 +257,7 @@ class AnalysisResult:
     parsed_files: dict[str, ParsedFile] = field(default_factory=dict)
     import_graph: ImportGraph = field(default_factory=ImportGraph)
     modules: list[DetectedModule] = field(default_factory=list)
-    test_info: TestInfo = field(default_factory=TestInfo)
+    test_info: FileTestInfo = field(default_factory=FileTestInfo)
     scored_files: list[ScoredFile] = field(default_factory=list)
     entry_points: list[EntryPoint] = field(default_factory=list)
     languages: dict[str, int] = field(default_factory=dict)

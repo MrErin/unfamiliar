@@ -101,7 +101,11 @@ class CampaignRepository:
             The Campaign or None if not found.
         """
         row = self._conn.execute(
-            "SELECT * FROM campaign WHERE id = ?",
+            """
+            SELECT id, repo_path, schema_version, mode, character, status, theme,
+                   created_at, updated_at
+            FROM campaign WHERE id = ?
+            """,
             (campaign_id,),
         ).fetchone()
         return _row_to_campaign(row) if row else None
@@ -116,7 +120,11 @@ class CampaignRepository:
             The Campaign or None if not found.
         """
         row = self._conn.execute(
-            "SELECT * FROM campaign WHERE repo_path = ?",
+            """
+            SELECT id, repo_path, schema_version, mode, character, status, theme,
+                   created_at, updated_at
+            FROM campaign WHERE repo_path = ?
+            """,
             (repo_path,),
         ).fetchone()
         return _row_to_campaign(row) if row else None
@@ -258,7 +266,11 @@ class CampaignRepository:
             The Briefing or None if not found.
         """
         row = self._conn.execute(
-            "SELECT * FROM briefing WHERE campaign_id = ?",
+            """
+            SELECT id, campaign_id, summary, tech_stack, security_posture,
+                   created_at, updated_at
+            FROM briefing WHERE campaign_id = ?
+            """,
             (campaign_id,),
         ).fetchone()
         return _row_to_briefing(row) if row else None

@@ -9,7 +9,7 @@ from __future__ import annotations
 import json
 import logging
 import subprocess
-from pathlib import Path  # noqa: TC003
+from pathlib import Path  # noqa: TC003 — used at runtime for path operations
 from typing import Literal
 
 from unfamiliar.analysis.models import VulnerabilityFinding
@@ -277,7 +277,6 @@ def _scan_js_deps(
     )
     if error:
         return [], error
-        # npm audit exits non-zero when vulnerabilities found
     # Parse stdout regardless of exit code
     return _parse_npm_audit_output(stdout), None
 

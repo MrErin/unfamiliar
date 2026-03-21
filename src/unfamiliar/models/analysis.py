@@ -6,11 +6,15 @@ FileSnapshot tracks file state for change detection.
 
 from __future__ import annotations
 
-from datetime import datetime  # noqa: TCH003
+from datetime import (
+    datetime,  # noqa: TCH003 — Pydantic resolves datetime at runtime for field schema
+)
 
 from pydantic import BaseModel, Field
 
-from unfamiliar.constants import InvestigationCategory  # noqa: TCH001
+from unfamiliar.constants import (  # noqa: TCH001 — Pydantic resolves enum at runtime for field schema
+    InvestigationCategory,
+)
 
 
 class Module(BaseModel):

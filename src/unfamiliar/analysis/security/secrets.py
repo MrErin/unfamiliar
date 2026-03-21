@@ -59,7 +59,8 @@ def scan_for_secrets(
             if full_path.stat().st_size > MAX_FILE_SIZE:
                 logger.debug("Skipping large file: %s", file_path)
                 continue
-        except OSError:
+        except OSError as e:
+            logger.debug("Could not access %s: %s", file_path, e)
             continue
 
         # Skip binary files by checking for null bytes
@@ -68,7 +69,8 @@ def scan_for_secrets(
             if b"\x00" in content:
                 logger.debug("Skipping binary file: %s", file_path)
                 continue
-        except OSError:
+        except OSError as e:
+            logger.debug("Could not access %s: %s", file_path, e)
             continue
 
         files_to_scan.append(str(full_path))

@@ -184,8 +184,8 @@ class PythonAdapter:
                 if id(node) in method_nodes:
                     continue
 
-                # Top-level function (not inside a class)
-                # Check if parent is a class (we handle methods above)
+                # Top-level function — method_nodes check prevents duplicate entries
+                # for functions that are also class methods
                 definitions.append(
                     FunctionDef(
                         name=node.name,

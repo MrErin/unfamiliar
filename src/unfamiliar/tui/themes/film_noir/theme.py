@@ -52,6 +52,7 @@ _VOCABULARY: dict[str, str] = {
     "file_refs": "evidence",
     "cancel": "never mind",
     "application": "investigation",
+    "stay": "stay on the case",
 }
 
 # Colors: semantic name -> hex code

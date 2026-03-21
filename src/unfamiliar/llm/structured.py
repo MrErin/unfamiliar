@@ -751,5 +751,3 @@ def _recover_truncated_json(text: str, start_pos: int) -> str | None:
         logger.warning("JSON recovery failed validation: %s", e)
         return None
 
-
-

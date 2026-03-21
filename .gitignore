@@ -60,9 +60,10 @@ frontend/dist/
 .obsidian
 .idea
 scratch.md
-technical_debt.md
 *user_feedback.md
-test_audit.md
 mutants/
 .mutmut-cache/
 mutmut_output
+audit-auto.md
+audit-review.md
+_planning/backlog/_inbox.md

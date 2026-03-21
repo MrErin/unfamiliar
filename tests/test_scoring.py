@@ -11,12 +11,7 @@ from hypothesis import strategies as st
 
 from tests.conftest import make_file_info, make_parsed_file
 from unfamiliar.analysis.graph.import_graph import ImportGraph
-from unfamiliar.analysis.models import (
-    FileInfo,
-    ParsedFile,
-    ScoredFile,
-    TestInfo,
-)
+from unfamiliar.analysis.models import FileInfo, FileTestInfo, ParsedFile, ScoredFile
 from unfamiliar.analysis.scoring import score_files, select_key_files
 
 
@@ -25,7 +20,9 @@ class TestScoreFiles:
 
     def test_empty_files_returns_empty_list(self):
         """score_files with empty files list returns empty list."""
-        result = score_files([], {}, ImportGraph(), TestInfo(test_files=set()), set())
+        result = score_files(
+            [], {}, ImportGraph(), FileTestInfo(test_files=set()), set()
+        )
         assert result == []
 
     def test_no_scoring_signals_returns_zero_score(self):
@@ -33,7 +30,7 @@ class TestScoreFiles:
         files = [make_file_info("src/utils.py")]
         parsed = {"src/utils.py": make_parsed_file("src/utils.py")}
         graph = ImportGraph()
-        test_info = TestInfo(test_files=set())
+        test_info = FileTestInfo(test_files=set())
 
         result = score_files(files, parsed, graph, test_info, set())
 
@@ -47,7 +44,7 @@ class TestScoreFiles:
         files = [make_file_info("src/main.py")]
         parsed = {"src/main.py": make_parsed_file("src/main.py")}
         graph = ImportGraph()
-        test_info = TestInfo(test_files=set())
+        test_info = FileTestInfo(test_files=set())
         entry_points = {"src/main.py"}
 
         result = score_files(files, parsed, graph, test_info, entry_points)
@@ -62,7 +59,7 @@ class TestScoreFiles:
         parsed = {"src/hub.py": make_parsed_file("src/hub.py")}
         graph = ImportGraph()
         graph.in_degree = {"src/hub.py": 5}
-        test_info = TestInfo(test_files=set())
+        test_info = FileTestInfo(test_files=set())
 
         result = score_files(files, parsed, graph, test_info, set())
 
@@ -74,7 +71,7 @@ class TestScoreFiles:
         files = [make_file_info("src/complex.py")]
         parsed = {"src/complex.py": make_parsed_file("src/complex.py", complexity=20)}
         graph = ImportGraph()
-        test_info = TestInfo(test_files=set())
+        test_info = FileTestInfo(test_files=set())
 
         result = score_files(files, parsed, graph, test_info, set())
 
@@ -86,7 +83,7 @@ class TestScoreFiles:
         files = [make_file_info("tests/test_main.py")]
         parsed = {"tests/test_main.py": make_parsed_file("tests/test_main.py")}
         graph = ImportGraph()
-        test_info = TestInfo(test_files={"tests/test_main.py"})
+        test_info = FileTestInfo(test_files={"tests/test_main.py"})
 
         result = score_files(files, parsed, graph, test_info, set())
 
@@ -99,7 +96,7 @@ class TestScoreFiles:
         parsed = {"src/cli.py": make_parsed_file("src/cli.py", complexity=20)}
         graph = ImportGraph()
         graph.in_degree = {"src/cli.py": 5}
-        test_info = TestInfo(test_files={"src/cli.py"})
+        test_info = FileTestInfo(test_files={"src/cli.py"})
         entry_points = {"src/cli.py"}
 
         result = score_files(files, parsed, graph, test_info, entry_points)
@@ -123,7 +120,7 @@ class TestScoreFiles:
             "c.py": make_parsed_file("c.py"),  # 0
         }
         graph = ImportGraph()
-        test_info = TestInfo(test_files=set())
+        test_info = FileTestInfo(test_files=set())
         entry_points = {"b.py"}
 
         result = score_files(files, parsed, graph, test_info, entry_points)
@@ -144,7 +141,7 @@ class TestScoreFiles:
         ]
         parsed = {f: make_parsed_file(f) for f in ["z.py", "a.py", "m.py"]}
         graph = ImportGraph()
-        test_info = TestInfo(test_files=set())
+        test_info = FileTestInfo(test_files=set())
 
         result = score_files(files, parsed, graph, test_info, set())
 
@@ -158,7 +155,7 @@ class TestScoreFiles:
         files = [make_file_info("src/main.py")]
         parsed = {"src/main.py": make_parsed_file("src/main.py")}
         graph = ImportGraph()
-        test_info = TestInfo(test_files=set())
+        test_info = FileTestInfo(test_files=set())
         entry_points = {"src/main.py"}
 
         result = score_files(files, parsed, graph, test_info, entry_points)
@@ -177,7 +174,7 @@ class TestScoreFiles:
         parsed = {"src/hub.py": make_parsed_file("src/hub.py")}
         graph = ImportGraph()
         graph.in_degree = {"src/hub.py": 3}
-        test_info = TestInfo(test_files=set())
+        test_info = FileTestInfo(test_files=set())
 
         result = score_files(files, parsed, graph, test_info, set())
 
@@ -190,7 +187,7 @@ class TestScoreFiles:
         parsed = {"src/hub.py": make_parsed_file("src/hub.py")}
         graph = ImportGraph()
         graph.in_degree = {"src/hub.py": 2}
-        test_info = TestInfo(test_files=set())
+        test_info = FileTestInfo(test_files=set())
 
         result = score_files(files, parsed, graph, test_info, set())
 
@@ -203,7 +200,7 @@ class TestScoreFiles:
         parsed = {"src/main.py": make_parsed_file("src/main.py")}
         graph = ImportGraph()
         graph.in_degree = {"src/main.py": 3}
-        test_info = TestInfo(test_files=set())
+        test_info = FileTestInfo(test_files=set())
         entry_points = {"src/main.py"}
 
         result = score_files(files, parsed, graph, test_info, entry_points)
@@ -218,7 +215,7 @@ class TestScoreFiles:
         files = [make_file_info("src/utils.rb")]  # currently Ruby is not parsed
         parsed = {}
         graph = ImportGraph()
-        test_info = TestInfo(test_files=set())
+        test_info = FileTestInfo(test_files=set())
 
         result = score_files(files, parsed, graph, test_info, set())
 
@@ -351,7 +348,7 @@ def test_score_files_paths_preserved(file_infos):
         for fi in file_infos
     }
     graph = ImportGraph()
-    test_info = TestInfo(test_files=set())
+    test_info = FileTestInfo(test_files=set())
 
     result = score_files(file_infos, parsed, graph, test_info, set())
 

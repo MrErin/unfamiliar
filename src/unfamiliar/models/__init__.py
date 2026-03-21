@@ -14,7 +14,6 @@ from unfamiliar.models.mission import (
     Mission,
     MissionChain,
     MissionFileRef,
-    MissionPrerequisite,
     ModuleMissionLink,
 )
 
@@ -26,7 +25,6 @@ __all__ = [
     "Mission",
     "MissionChain",
     "MissionFileRef",
-    "MissionPrerequisite",
     "Module",
     "ModuleMissionLink",
 ]

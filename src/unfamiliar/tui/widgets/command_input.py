@@ -7,7 +7,6 @@ Posts CommandSubmitted message on Enter, clears input after submit.
 from __future__ import annotations
 
 from textual.message import Message
-from textual.reactive import reactive
 from textual.widgets import Input
 
 
@@ -36,13 +35,8 @@ class CommandInput(Input):
     - CommandSubmitted message on Enter
     - Auto-clear after submit
 
-    Attributes:
-        placeholder_text: Reactive placeholder text to display.
-
     Note: Styling is defined in noir.tcss, not DEFAULT_CSS, to use theme variables.
     """
-
-    placeholder_text: reactive[str] = reactive("What's your next move, detective?")
 
     def __init__(
         self,
@@ -66,7 +60,6 @@ class CommandInput(Input):
             id=id,
             classes=classes,
         )
-        self.placeholder_text = placeholder
 
     def on_input_submitted(self, event: Input.Submitted) -> None:
         """Handle Enter key press.
@@ -87,15 +80,6 @@ class CommandInput(Input):
 
         # Prevent the default behavior
         event.stop()
-
-    def set_placeholder(self, text: str) -> None:
-        """Update the placeholder text.
-
-        Args:
-            text: New placeholder text.
-        """
-        self.placeholder_text = text
-        self.placeholder = text
 
 
 __all__ = ["CommandInput", "CommandSubmitted"]

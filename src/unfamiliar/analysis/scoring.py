@@ -17,7 +17,12 @@ from unfamiliar.constants import (
 )
 
 if TYPE_CHECKING:
-    from unfamiliar.analysis.models import FileInfo, ImportGraph, ParsedFile, TestInfo
+    from unfamiliar.analysis.models import (
+        FileInfo,
+        FileTestInfo,
+        ImportGraph,
+        ParsedFile,
+    )
 
 # Thresholds for scoring
 _HIGH_CENTRALITY_THRESHOLD = 3  # in-degree >= this is a "hub"
@@ -28,7 +33,7 @@ def score_files(
     files: list[FileInfo],
     parsed_files: dict[str, ParsedFile],
     graph: ImportGraph,
-    test_info: TestInfo,
+    test_info: FileTestInfo,
     entry_points: set[str],
 ) -> list[ScoredFile]:
     """Score files for LLM priority selection.

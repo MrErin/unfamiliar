@@ -157,7 +157,11 @@ class ModuleRepository:
             The Module or None if not found.
         """
         row = self._conn.execute(
-            "SELECT * FROM module WHERE id = ?",
+            """
+            SELECT id, campaign_id, name, path, description, file_count,
+                   category_relevance, security_relevant, created_at, updated_at
+            FROM module WHERE id = ?
+            """,
             (module_id,),
         ).fetchone()
         return _row_to_module(row) if row else None
@@ -172,7 +176,11 @@ class ModuleRepository:
             List of Modules (may be empty).
         """
         rows = self._conn.execute(
-            "SELECT * FROM module WHERE campaign_id = ? ORDER BY path",
+            """
+            SELECT id, campaign_id, name, path, description, file_count,
+                   category_relevance, security_relevant, created_at, updated_at
+            FROM module WHERE campaign_id = ? ORDER BY path
+            """,
             (campaign_id,),
         ).fetchall()
         return [_row_to_module(row) for row in rows]
@@ -188,7 +196,11 @@ class ModuleRepository:
             The Module or None if not found.
         """
         row = self._conn.execute(
-            "SELECT * FROM module WHERE campaign_id = ? AND path = ?",
+            """
+            SELECT id, campaign_id, name, path, description, file_count,
+                   category_relevance, security_relevant, created_at, updated_at
+            FROM module WHERE campaign_id = ? AND path = ?
+            """,
             (campaign_id, path),
         ).fetchone()
         return _row_to_module(row) if row else None

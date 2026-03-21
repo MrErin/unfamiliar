@@ -197,10 +197,7 @@ def create_chat_model(
     logger.debug("Creating chat model for provider: %s", provider_name)
 
     # Get merged provider config (registry defaults + config overrides)
-    try:
-        provider_config = get_provider_config(provider_name, config)
-    except ProviderError:
-        raise  # Re-raise unknown provider error
+    provider_config = get_provider_config(provider_name, config)
 
     # Resolve API key using registry's api_key_env
     try:

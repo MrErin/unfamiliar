@@ -11,7 +11,7 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 from typing import TYPE_CHECKING, Literal
 
-from unfamiliar.analysis.models import TestInfo
+from unfamiliar.analysis.models import FileTestInfo
 
 if TYPE_CHECKING:
     from unfamiliar.analysis.models import FileInfo, ParsedFile
@@ -43,7 +43,7 @@ def detect_tests(
     files: list[FileInfo],
     parsed_files: dict[str, ParsedFile],
     repo_path: Path,
-) -> TestInfo:
+) -> FileTestInfo:
     """Detect test files and optionally parse coverage reports.
 
     Tier 1 uses naming conventions. Tier 2 adds coverage report parsing
@@ -55,7 +55,7 @@ def detect_tests(
         repo_path: Path to the repository root.
 
     Returns:
-        TestInfo with test files, source-to-test mapping, and coverage data.
+        FileTestInfo with test files, source-to-test mapping, and coverage data.
     """
     test_files: set[str] = set()
     source_to_tests: dict[str, list[str]] = {}
@@ -115,7 +115,7 @@ def detect_tests(
         logger.debug("Found .coverage file but parsing not implemented in MVP")
         tier = "basic"
 
-    return TestInfo(
+    return FileTestInfo(
         test_files=test_files,
         source_to_tests=source_to_tests,
         untested_files=untested_files,

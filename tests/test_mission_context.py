@@ -11,11 +11,11 @@ from tests.conftest import make_analysis_result, make_briefing_result
 from unfamiliar.analysis.models import (
     DetectedModule,
     EntryPoint,
+    FileTestInfo,
     ImportGraph,
     ParsedFile,
     ParsedImport,
     ScoredFile,
-    TestInfo,
 )
 from unfamiliar.constants import DEFAULT_TOKEN_BUDGET, EntryType, InvestigationCategory
 from unfamiliar.llm.briefing.schemas import ModuleDescription
@@ -96,7 +96,7 @@ class TestBuildMissionContextTestingCategory:
 
     def test_testing_category_includes_test_coverage_info(self):
         """TESTING category output includes test coverage information."""
-        test_info = TestInfo(
+        test_info = FileTestInfo(
             test_files={"tests/test_a.py", "tests/test_b.py"},
             untested_files={"src/orphan.py"},
             tier="basic",
@@ -118,7 +118,7 @@ class TestBuildMissionContextTestingCategory:
 
     def test_testing_category_lists_test_files(self):
         """TESTING category lists test files found in the codebase."""
-        test_info = TestInfo(
+        test_info = FileTestInfo(
             test_files={"tests/test_main.py", "tests/test_utils.py"},
             tier="basic",
         )
@@ -138,7 +138,7 @@ class TestBuildMissionContextTestingCategory:
 
     def test_testing_category_shows_coverage_summary_for_enhanced_tier(self):
         """TESTING category shows coverage percentages in enhanced tier."""
-        test_info = TestInfo(
+        test_info = FileTestInfo(
             test_files={"tests/test_a.py"},
             tier="enhanced",
             coverage_summary={"src/core.py": 0.95, "src/utils.py": 0.50},
@@ -563,7 +563,7 @@ class TestBuildMissionContextIntegration:
                 category_hints=[InvestigationCategory.TESTING],
             ),
         ]
-        test_info = TestInfo(
+        test_info = FileTestInfo(
             test_files={"tests/test_auth.py"},
             tier="basic",
         )

@@ -228,9 +228,9 @@ def make_analysis_result(**overrides):
     """
     from unfamiliar.analysis.models import (
         AnalysisResult,
+        FileTestInfo,
         ImportGraph,
         SecurityResult,
-        TestInfo,
     )
 
     defaults = {
@@ -238,7 +238,7 @@ def make_analysis_result(**overrides):
         "parsed_files": {},
         "import_graph": ImportGraph(),
         "modules": [],
-        "test_info": TestInfo(),
+        "test_info": FileTestInfo(),
         "scored_files": [],
         "entry_points": [],
         "languages": {},

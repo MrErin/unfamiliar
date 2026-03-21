@@ -33,6 +33,7 @@ from unfamiliar.models.campaign import Briefing
 from unfamiliar.models.mission import (
     ChainMissionLink,
     Mission,
+    MissionChain,
     MissionFileRef,
     ModuleMissionLink,
 )
@@ -355,7 +356,6 @@ def _persist_category_chains(
 
     for chain_resp in chains:
         # Create the chain
-        from unfamiliar.models.mission import MissionChain
 
         chain = MissionChain(
             campaign_id=campaign_id,

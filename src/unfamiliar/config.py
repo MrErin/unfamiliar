@@ -66,7 +66,6 @@ class UnfamiliarConfig(BaseModel):
     provider: str = Field(default=DEFAULT_PROVIDER)
     token_budget: int = Field(default=DEFAULT_TOKEN_BUDGET, gt=0)
     theme: str = Field(default=str(DEFAULT_THEME))
-    api_keys: dict[str, str] = Field(default_factory=dict)
     llm: LLMConfig = Field(default_factory=LLMConfig)
     config_path: Path | None = Field(default=None, exclude=True)
 
@@ -188,8 +187,6 @@ def load_config(
         raise ConfigError(f"Cannot read config file {path}: {exc}") from exc
 
     general = data.get("general", {})
-    # api_keys no longer loaded from config file - env vars only
-    api_keys: dict[str, str] = {}
 
     # Parse [llm] section for provider overrides
     llm_data = data.get("llm", {})
@@ -204,7 +201,6 @@ def load_config(
         provider=general.get("provider", DEFAULT_PROVIDER),
         token_budget=general.get("token_budget", DEFAULT_TOKEN_BUDGET),
         theme=general.get("theme", str(DEFAULT_THEME)),
-        api_keys=api_keys,
         llm=llm_config,
         config_path=path,
     )

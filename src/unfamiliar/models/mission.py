@@ -7,7 +7,9 @@ Various link models represent many-to-many relationships.
 
 from __future__ import annotations
 
-from datetime import datetime  # noqa: TCH003
+from datetime import (
+    datetime,  # noqa: TCH003 — Pydantic resolves datetime at runtime for field schema
+)
 
 from pydantic import BaseModel, Field
 
@@ -151,19 +153,3 @@ class ChainMissionLink(BaseModel):
     chain_id: int
     mission_id: int
     position: int
-
-
-class MissionPrerequisite(BaseModel):
-    """Represents a prerequisite relationship between missions.
-
-    A mission with prerequisites cannot be started until all
-    prerequisite missions are completed. This forms a DAG
-    (directed acyclic graph) of mission dependencies.
-
-    Attributes:
-        prerequisite_id: The mission that must be completed first.
-        dependent_id: The mission that requires the prerequisite.
-    """
-
-    prerequisite_id: int
-    dependent_id: int

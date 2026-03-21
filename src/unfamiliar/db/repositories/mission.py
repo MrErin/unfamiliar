@@ -30,7 +30,7 @@ class MissionRepository:
     Handles:
     - Mission CRUD with status/category filtering
     For file references, prerequisites, and module links,
-    use MissionFileRefRepository and ModuleMissionLinkRepository.
+    use MissionFileRefRepository and MissionLinkRepository.
     """
 
     def __init__(self, conn: sqlite3.Connection) -> None:
@@ -188,7 +188,13 @@ class MissionRepository:
             The Mission or None if not found.
         """
         row = self._conn.execute(
-            "SELECT * FROM mission WHERE id = ?",
+            """
+            SELECT id, campaign_id, title, title_plain, description, category,
+                   difficulty, time_estimate_minutes, completion_condition,
+                   security_tag, standard_tag, status, completion_method,
+                   narrative_intro, narrative_outro, created_at, updated_at
+            FROM mission WHERE id = ?
+            """,
             (mission_id,),
         ).fetchone()
         return _row_to_mission(row) if row else None
@@ -203,7 +209,13 @@ class MissionRepository:
             List of Missions (may be empty).
         """
         rows = self._conn.execute(
-            "SELECT * FROM mission WHERE campaign_id = ? ORDER BY title_plain",
+            """
+            SELECT id, campaign_id, title, title_plain, description, category,
+                   difficulty, time_estimate_minutes, completion_condition,
+                   security_tag, standard_tag, status, completion_method,
+                   narrative_intro, narrative_outro, created_at, updated_at
+            FROM mission WHERE campaign_id = ? ORDER BY title_plain
+            """,
             (campaign_id,),
         ).fetchall()
         return [_row_to_mission(row) for row in rows]
@@ -219,7 +231,11 @@ class MissionRepository:
         """
         rows = self._conn.execute(
             """
-            SELECT * FROM mission
+            SELECT id, campaign_id, title, title_plain, description, category,
+                   difficulty, time_estimate_minutes, completion_condition,
+                   security_tag, standard_tag, status, completion_method,
+                   narrative_intro, narrative_outro, created_at, updated_at
+            FROM mission
             WHERE campaign_id = ? AND status = ?
             ORDER BY title_plain
             """,
@@ -241,7 +257,11 @@ class MissionRepository:
         """
         rows = self._conn.execute(
             """
-            SELECT * FROM mission
+            SELECT id, campaign_id, title, title_plain, description, category,
+                   difficulty, time_estimate_minutes, completion_condition,
+                   security_tag, standard_tag, status, completion_method,
+                   narrative_intro, narrative_outro, created_at, updated_at
+            FROM mission
             WHERE campaign_id = ? AND category = ?
             ORDER BY title_plain
             """,

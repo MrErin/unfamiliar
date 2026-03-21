@@ -16,6 +16,7 @@ Public API:
 
 from unfamiliar.campaign.discovery import discover_campaigns
 from unfamiliar.campaign.missions import (
+    CampaignStatusError,
     MissionStatusError,
     complete_mission,
     reopen_campaign,
@@ -49,6 +50,7 @@ __all__ = [
     "unlock_mission",
     "start_mission",
     "MissionStatusError",
+    "CampaignStatusError",
     "reopen_campaign",
     # Progress
     "get_campaign_progress",

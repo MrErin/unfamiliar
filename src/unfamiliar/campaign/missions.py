@@ -156,8 +156,6 @@ def start_mission(db: CampaignDB, mission_id: int) -> None:
     db.mission_repo.update_status(mission_id, MissionStatus.IN_PROGRESS)
     logger.info("Mission %d started", mission_id)
 
-    return None
-
 
 def reopen_campaign(db: CampaignDB, campaign_id: int) -> None:
     """Reopen a closed campaign.

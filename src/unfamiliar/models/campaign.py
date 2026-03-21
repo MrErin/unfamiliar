@@ -6,7 +6,9 @@ Briefing holds the LLM-generated structured analysis results.
 
 from __future__ import annotations
 
-from datetime import datetime  # noqa: TCH003
+from datetime import (
+    datetime,  # noqa: TCH003 — Pydantic resolves datetime at runtime for field schema
+)
 
 from pydantic import BaseModel, Field
 

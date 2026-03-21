@@ -102,28 +102,6 @@ class ContentArea(Widget):
         """
         self._clear_and_set(Text.from_markup(markup))
 
-    def show_welcome(self, campaign_name: str) -> None:
-        """Display welcome/resume message.
-
-        Args:
-            campaign_name: Name of the campaign.
-        """
-        help_alias = self.theme.alias("help")
-        text = Text()
-        text.append("Welcome back, Detective.\n\n", style=f"bold {self._c('accent')}")
-        text.append("You're continuing: ", style=self._c("text_muted"))
-        text.append(f"{campaign_name}\n\n", style=self._c("text"))
-        text.append(
-            "Type a command to proceed, or use ",
-            style=self._c("text_dim"),
-        )
-        text.append(f"'{help_alias}'", style=f"italic {self._c('accent')}")
-        text.append(
-            " to see available commands.\n",
-            style=self._c("text_dim"),
-        )
-        self._clear_and_set(text)
-
     def show_missions(self, missions: list[MissionSummary]) -> None:
         """Display a list of available missions.
 
@@ -276,7 +254,8 @@ class ContentArea(Widget):
         # Security tag
         if detail.security_tag:
             text.append(
-                f"[SECURITY-SENSITIVE] This {mission_term} involves security-relevant code.\n",  # noqa: E501
+                f"[SECURITY-SENSITIVE] This {mission_term} "
+                "involves security-relevant code.\n",
                 style=f"bold {self._c('warning')}",
             )
 

@@ -70,7 +70,11 @@ class MissionLinkRepository:
             List of ModuleMissionLink objects.
         """
         rows = self._conn.execute(
-            "SELECT * FROM module_mission WHERE mission_id = ?",
+            """
+            SELECT module_id, mission_id, is_primary
+            FROM module_mission
+            WHERE mission_id = ?
+            """,
             (mission_id,),
         ).fetchall()
         return [_row_to_module_link(row) for row in rows]

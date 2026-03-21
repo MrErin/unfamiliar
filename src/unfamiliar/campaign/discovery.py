@@ -17,6 +17,8 @@ logger = logging.getLogger(__name__)
 
 _DB_FILENAME = "campaign.db"
 _REPO_PATH_MARKER = ".repo_path"
+# Sentinel for sorting — any datetime is greater than this
+_MIN_DATETIME = datetime.min
 
 
 def discover_campaigns(base_dir: Path | None = None) -> list[CampaignInfo]:
@@ -190,7 +192,3 @@ def _parse_datetime(value: str | None) -> datetime | None:
     except ValueError:
         logger.debug("Could not parse datetime '%s'", value)
         return None
-
-
-# Sentinel for sorting — any datetime is greater than this
-_MIN_DATETIME = datetime.min

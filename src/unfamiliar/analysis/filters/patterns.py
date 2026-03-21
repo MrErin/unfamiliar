@@ -15,6 +15,8 @@ from typing import TYPE_CHECKING
 
 from pathspec import PathSpec
 
+from unfamiliar.analysis.filters.gitignore import load_gitignore_spec
+
 if TYPE_CHECKING:
     from pathlib import Path
 
@@ -174,7 +176,6 @@ class FileFilter:
 
         Does nothing if .gitignore doesn't exist.
         """
-        from unfamiliar.analysis.filters.gitignore import load_gitignore_spec
 
         self._gitignore_spec = load_gitignore_spec(repo_path)
 

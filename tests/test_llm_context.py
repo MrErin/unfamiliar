@@ -19,13 +19,13 @@ from tests.conftest import (
 from unfamiliar.analysis.models import (
     DetectedModule,
     EntryPoint,
+    FileTestInfo,
     FunctionDef,
     ImportGraph,
     ParsedFile,
     ScoredFile,
     SecretFinding,
     SecurityResult,
-    TestInfo,
     VulnerabilityFinding,
 )
 from unfamiliar.constants import EntryType, InvestigationCategory
@@ -357,7 +357,7 @@ class TestBuildBriefingContextTestCoverage:
 
     def test_test_coverage_shows_file_counts(self):
         """Test coverage section shows test file and untested file counts."""
-        test_info = TestInfo(
+        test_info = FileTestInfo(
             test_files={"tests/test_a.py", "tests/test_b.py"},
             untested_files={"src/orphan.py"},
             tier="basic",
@@ -372,7 +372,7 @@ class TestBuildBriefingContextTestCoverage:
 
     def test_test_coverage_lists_test_files_sorted(self):
         """Test files are listed alphabetically, up to 15."""
-        test_info = TestInfo(
+        test_info = FileTestInfo(
             test_files={f"tests/test_{chr(97 + i)}.py" for i in range(5)},
             tier="basic",
         )
@@ -385,7 +385,7 @@ class TestBuildBriefingContextTestCoverage:
 
     def test_test_coverage_limits_test_file_list_to_eight(self):
         """More than 8 test files shows 'and X more' message."""
-        test_info = TestInfo(
+        test_info = FileTestInfo(
             test_files={f"tests/test_{i:02d}.py" for i in range(20)},
             tier="basic",
         )
@@ -396,7 +396,7 @@ class TestBuildBriefingContextTestCoverage:
 
     def test_test_coverage_enhanced_tier_shows_coverage_highlights(self):
         """Enhanced tier shows coverage percentages for files with coverage data."""
-        test_info = TestInfo(
+        test_info = FileTestInfo(
             test_files={"tests/test_a.py"},
             tier="enhanced",
             coverage_summary={
@@ -413,7 +413,7 @@ class TestBuildBriefingContextTestCoverage:
 
     def test_test_coverage_basic_tier_no_coverage_highlights(self):
         """Basic tier does not show Coverage Highlights subsection."""
-        test_info = TestInfo(
+        test_info = FileTestInfo(
             test_files={"tests/test_a.py"},
             tier="basic",
             coverage_summary={},
@@ -1167,7 +1167,7 @@ class TestTestCoverageSectionExactAssertions:
 
     def test_test_coverage_shows_exact_test_file_count(self):
         """Test coverage section shows exact test file count."""
-        test_info = TestInfo(
+        test_info = FileTestInfo(
             test_files={"tests/test_a.py", "tests/test_b.py", "tests/test_c.py"},
             tier="basic",
         )
@@ -1178,7 +1178,7 @@ class TestTestCoverageSectionExactAssertions:
 
     def test_test_coverage_shows_exact_untested_file_count(self):
         """Test coverage section shows exact untested file count."""
-        test_info = TestInfo(
+        test_info = FileTestInfo(
             test_files={"tests/test_a.py"},
             untested_files={"src/orphan1.py", "src/orphan2.py"},
             tier="basic",
@@ -1190,7 +1190,7 @@ class TestTestCoverageSectionExactAssertions:
 
     def test_test_coverage_shows_exact_coverage_percentage(self):
         """Test coverage section shows exact coverage percentage for enhanced tier."""
-        test_info = TestInfo(
+        test_info = FileTestInfo(
             test_files={"tests/test_a.py"},
             tier="enhanced",
             coverage_summary={

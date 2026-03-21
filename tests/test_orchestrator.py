@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING
 from unittest.mock import MagicMock, patch
 
 from tests.conftest import make_file_info
-from unfamiliar.analysis.models import ImportGraph, TestInfo
+from unfamiliar.analysis.models import FileTestInfo, ImportGraph
 from unfamiliar.analysis.orchestrator import analyze_repository
 
 if TYPE_CHECKING:
@@ -71,7 +71,7 @@ class TestAnalyzeRepository:
         assert isinstance(result.import_graph, ImportGraph)
         assert result.modules is not None  # list or empty list
         assert result.test_info is not None
-        assert isinstance(result.test_info, TestInfo)
+        assert isinstance(result.test_info, FileTestInfo)
         assert result.scored_files is not None
         assert result.entry_points is not None
         assert result.languages == {"python": 2}

@@ -46,7 +46,7 @@ def main(
 
 @app.command()
 def investigate(
-    repo_path: Path = typer.Argument(  # noqa: B008
+    repo_path: Path = typer.Argument(  # noqa: B008 — Typer requires function call as default for Argument
         ...,
         exists=True,
         file_okay=False,
@@ -140,7 +140,7 @@ def campaigns() -> None:
     and last activity date.
     """
     try:
-        load_config()
+        load_config()  # validate config exists
     except ConfigError as exc:
         typer.secho(f"Configuration error: {exc}", fg=typer.colors.RED, err=True)
         raise typer.Exit(1) from exc
@@ -249,7 +249,7 @@ def resume() -> None:
 
 @app.command()
 def reopen(
-    repo_path: Path = typer.Argument(  # noqa: B008
+    repo_path: Path = typer.Argument(  # noqa: B008 — Typer requires function call as default for Argument
         ...,
         exists=True,
         file_okay=False,
@@ -300,10 +300,10 @@ def reopen(
 
 @app.command()
 def reconnect(
-    campaign: str = typer.Argument(  # noqa: B008
+    campaign: str = typer.Argument(  # noqa: B008 — Typer requires function call as default for Argument
         ..., help="Campaign name or ID to reconnect."
     ),
-    new_path: Path = typer.Argument(  # noqa: B008
+    new_path: Path = typer.Argument(  # noqa: B008 — Typer requires function call as default for Argument
         ...,
         exists=True,
         file_okay=False,
@@ -338,7 +338,7 @@ def reconnect(
 
 @app.command()
 def upgrade(
-    campaign: str | None = typer.Argument(  # noqa: B008
+    campaign: str | None = typer.Argument(  # noqa: B008 — Typer requires function call as default for Argument
         None, help="Campaign name or ID to upgrade. If omitted, upgrades all."
     ),
 ) -> None:

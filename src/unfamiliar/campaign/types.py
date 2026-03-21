@@ -29,13 +29,6 @@ class CampaignExistsError(Exception):
         completed_count: int,
         total_count: int,
     ) -> None:
-        """Initialize the exception.
-
-        Args:
-            campaign_dir: Path to existing campaign directory.
-            completed_count: Number of completed missions.
-            total_count: Total missions in campaign.
-        """
         self.campaign_dir = campaign_dir
         self.completed_count = completed_count
         self.total_count = total_count

@@ -81,7 +81,14 @@ class MissionFileRefRepository:
         """
         rows = self._conn.execute(
             """
-            SELECT * FROM mission_file_ref WHERE mission_id = ?
+            SELECT id
+                , mission_id
+                , file_path
+                , line_start
+                , line_end
+                , description
+                , file_hash
+            FROM mission_file_ref WHERE mission_id = ?
             ORDER BY file_path, line_start
             """,
             (mission_id,),

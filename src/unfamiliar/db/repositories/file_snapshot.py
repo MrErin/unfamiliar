@@ -82,7 +82,10 @@ class FileSnapshotRepository:
             List of FileSnapshots (may be empty).
         """
         rows = self._conn.execute(
-            "SELECT * FROM file_snapshot WHERE campaign_id = ? ORDER BY file_path",
+            """
+            SELECT id, campaign_id, file_path, file_hash, last_analyzed
+            FROM file_snapshot WHERE campaign_id = ? ORDER BY file_path
+            """,
             (campaign_id,),
         ).fetchall()
         return [_row_to_snapshot(row) for row in rows]
@@ -98,7 +101,10 @@ class FileSnapshotRepository:
             The FileSnapshot or None if not found.
         """
         row = self._conn.execute(
-            "SELECT * FROM file_snapshot WHERE campaign_id = ? AND file_path = ?",
+            """
+            SELECT id, campaign_id, file_path, file_hash, last_analyzed
+            FROM file_snapshot WHERE campaign_id = ? AND file_path = ?
+            """,
             (campaign_id, file_path),
         ).fetchone()
         return _row_to_snapshot(row) if row else None
