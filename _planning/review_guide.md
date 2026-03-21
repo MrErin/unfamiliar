@@ -25,10 +25,10 @@
 
 ### Prerequisites
 
-- [ ] Python 3.11+ installed
-- [ ] Git installed
-- [ ] An LLM API key (Anthropic recommended, GLM/Zhipu also supported)
-- [ ] A git repository to investigate (any codebase — your own or open source)
+- [x] Python 3.11+ installed
+- [x] Git installed
+- [x] An LLM API key (Anthropic recommended, GLM/Zhipu also supported)
+- [x] A git repository to investigate (any codebase — your own or open source)
 
 ### Setup Steps
 
@@ -36,14 +36,14 @@
    ```bash
    pip install -e .
    ```
-   - [ ] Verify: `unfamiliar --version` → `unfamiliar 0.1.0`
+   - [x] Verify: `unfamiliar --version` → `unfamiliar 0.1.0`
 
 2. **Set your API key:**
    ```bash
    export ANTHROPIC_API_KEY="sk-ant-..."
    # Or for GLM: export GLM_API_KEY="your-key"
    ```
-   - [ ] Verify: `echo $ANTHROPIC_API_KEY` shows your key
+   - [x] Verify: `echo $ANTHROPIC_API_KEY` shows your key
 
 3. **Configure the provider** (optional — defaults to Anthropic):
    ```bash
@@ -56,18 +56,18 @@
    ```bash
    unfamiliar investigate /path/to/any/git/repo
    ```
-   - [ ] Expected output:
+   - [x] Expected output:
      - "Starting investigation for: /path/to/repo"
      - Progress messages: analyzing → briefing → missions
      - "Investigation ready: N available to start"
      - TUI launches with Film Noir themed interface
 
 5. **Inside the TUI**, type `investigate` (or `next`) to see available missions.
-   - [ ] You see a numbered list of investigation missions
-   - [ ] Type a number to start a mission
-   - [ ] Type `file report` (or `complete`) to mark it done
-   - [ ] Type `dossier` (or `status`) to see progress
-   - [ ] Type `quit` to exit
+   - [x] You see a numbered list of investigation missions
+   - [x] Type a number to start a mission
+   - [x] Type `file report` (or `complete`) to mark it done
+   - [x] Type `dossier` (or `status`) to see progress
+   - [x] Type `quit` to exit
 
 ### Troubleshooting
 
@@ -87,13 +87,13 @@
 **What it does:** Analyzes a git repo, generates an LLM briefing, creates missions across 7 investigation categories, and persists everything to SQLite.
 
 **Test steps:**
-- [ ] Run `unfamiliar investigate /path/to/repo` on a medium-sized repo (50-200 files)
-- [ ] Observe progress messages flowing in order: analyzing → briefing → missions → saving
-- [ ] Verify "Investigation ready" shows missions available
-- [ ] Run `unfamiliar campaigns` — your campaign appears as ACTIVE
-- [ ] Run `unfamiliar investigate /path/to/same/repo` again — should prompt "Overwrite and start fresh?"
-- [ ] Choose "No" — campaign is preserved
-- [ ] Verify: campaign data at `~/.unfamiliar/campaigns/<repo-name>-<hash>/`
+- [x] Run `unfamiliar investigate /path/to/repo` on a medium-sized repo (50-200 files)
+- [x] Observe progress messages flowing in order: analyzing → briefing → missions → saving
+- [x] Verify "Investigation ready" shows missions available
+- [x] Run `unfamiliar campaigns` — your campaign appears as ACTIVE
+- [x] Run `unfamiliar investigate /path/to/same/repo` again — should prompt "Overwrite and start fresh?"
+- [x] Choose "No" — campaign is preserved
+- [x] Verify: campaign data at `~/.unfamiliar/campaigns/<repo-name>-<hash>/`
 
 **Expected results:**
 - 30-60 missions generated across 7 categories (Architecture, Domain, Data Flow, Dependencies, Conventions, Testing, Technical Debt)
@@ -111,16 +111,16 @@
 **What it does:** Interactive Film Noir themed terminal for working through missions.
 
 **Test steps:**
-- [ ] Launch via `unfamiliar investigate <repo>` or `unfamiliar resume`
-- [ ] Verify layout: header (top), content (left), command reference (right), input (bottom)
-- [ ] Type `investigate` → see available missions listed with numbers
-- [ ] Type a number (e.g., `1`) → mission details shown (title, category, difficulty, instructions, file references)
-- [ ] Type `file report` → mission marked complete, unlocked missions announced
-- [ ] Type `dossier` → campaign progress shown per category
-- [ ] Type `the brief` → codebase briefing displayed
-- [ ] Type `help` → man-page style command reference shown
-- [ ] Type `?` key → same as help
-- [ ] Type `quit` or press `q` → quit confirmation modal appears
+- [x] Launch via `unfamiliar investigate <repo>` or `unfamiliar resume`
+- [x] Verify layout: header (top), content (left), command reference (right), input (bottom)
+- [x] Type `investigate` → see available missions listed with numbers
+- [x] Type a number (e.g., `1`) → mission details shown (title, category, difficulty, instructions, file references)
+- [x] Type `file report` → mission marked complete, unlocked missions announced
+- [x] Type `dossier` → campaign progress shown per category
+- [x] Type `the brief` → codebase briefing displayed
+- [x] Type `help` → man-page style command reference shown
+- [x] Type `?` key → same as help
+- [x] Type `quit` or press `q` → quit confirmation modal appears
 
 **Expected results:**
 - All commands resolve themed aliases (Film Noir vocabulary)
@@ -137,12 +137,12 @@
 **What it does:** Manages mission status transitions: LOCKED → AVAILABLE → IN_PROGRESS → COMPLETED.
 
 **Test steps:**
-- [ ] Start a mission by number → status changes to IN_PROGRESS
-- [ ] Exit and resume → in-progress mission detected, welcome message reflects it
-- [ ] Complete the mission with `file report` → status changes to COMPLETED
-- [ ] Check if dependent missions unlocked → new missions appear in `investigate` list
-- [ ] Try `break in <id>` on a locked mission → force-unlocked to AVAILABLE
-- [ ] Try completing a locked mission → error message shown
+- [x] Start a mission by number → status changes to IN_PROGRESS
+- [x] Exit and resume → in-progress mission detected, welcome message reflects it
+- [x] Complete the mission with `file report` → status changes to COMPLETED
+- [x] Check if dependent missions unlocked → new missions appear in `investigate` list
+- [x] Try `break in <id>` on a locked mission → force-unlocked to AVAILABLE
+- [x] Try completing a locked mission → error message shown
 
 **Expected results:**
 - AVAILABLE → IN_PROGRESS on selection
@@ -155,11 +155,11 @@
 **What it does:** Close a campaign ("case closed") and reopen it later.
 
 **Test steps:**
-- [ ] Type `end campaign` (or `close the case`) in TUI → confirmation modal
-- [ ] Confirm → campaign status changes to CLOSED
-- [ ] Run `unfamiliar campaigns` → campaign shows as CLOSED
-- [ ] Run `unfamiliar reopen /path/to/repo` → campaign reopened to ACTIVE
-- [ ] Run `unfamiliar resume` → can continue investigation
+- [x] Type `end campaign` (or `close the case`) in TUI → confirmation modal
+- [x] Confirm → campaign status changes to CLOSED
+- [x] Run `unfamiliar campaigns` → campaign shows as CLOSED
+- [x] Run `unfamiliar reopen /path/to/repo` → campaign reopened to ACTIVE
+- [x] Run `unfamiliar resume` → can continue investigation
 
 **Expected results:**
 - Campaign transitions: ACTIVE → CLOSED → ACTIVE
@@ -170,11 +170,11 @@
 **What it does:** Non-TUI command-line operations.
 
 **Test steps:**
-- [ ] `unfamiliar --version` → `unfamiliar 0.1.0`
-- [ ] `unfamiliar campaigns` → lists all campaigns with status, progress, date
-- [ ] `unfamiliar resume` → resumes most recent ACTIVE campaign
-- [ ] `unfamiliar reopen <repo>` → reopens a closed campaign
-- [ ] `unfamiliar investigate <non-git-dir>` → error "not a git repository"
+- [x] `unfamiliar --version` → `unfamiliar 0.1.0`
+- [x] `unfamiliar campaigns` → lists all campaigns with status, progress, date
+- [x] `unfamiliar resume` → resumes most recent ACTIVE campaign
+- [x] `unfamiliar reopen <repo>` → reopens a closed campaign
+- [x] `unfamiliar investigate <non-git-dir>` → error "not a git repository"
 
 **Expected results:**
 - Each command validates config before proceeding

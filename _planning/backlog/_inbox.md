@@ -3,6 +3,7 @@
 Dump ideas here. One bullet per thought — that's the only rule.
 
 If you're feeling organized, prefix with a type hint:
+
 - **B** — bug (something broken)
 - **F** — feature (something new)
 - **Q** — question (something uncertain)
