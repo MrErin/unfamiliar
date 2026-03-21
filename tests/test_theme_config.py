@@ -34,8 +34,9 @@ class TestNarrativeConfig:
         assert config.intro_style == "Test intro"
         assert config.outro_style == "Test outro"
 
+        # Intentionally assigning to frozen field to verify it raises
         with pytest.raises(FrozenInstanceError):
-            config.tone = "modified"
+            config.tone = "modified"  # noqa
 
     def test_film_noir_narrative_has_all_fields_populated(self):
         """Film Noir narrative config has tone, 5 title examples,
@@ -197,7 +198,7 @@ class TestThemeRegistry:
         assert result.display_name == "Film Noir"
         assert result.css_path.name == "noir.tcss"
         assert len(result.aliases) == 11
-        assert len(result.vocabulary) == 19
+        assert len(result.vocabulary) == 20
         assert len(result.colors) == 11
         assert result.aliases["next"] == "investigate"
         assert result.aliases["complete"] == "file report"

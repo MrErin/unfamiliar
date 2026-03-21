@@ -35,7 +35,6 @@ class TestLoadConfig:
         assert config.provider == "anthropic"
         assert config.token_budget == 50000
         assert config.theme == "film_noir"
-        assert config.api_keys == {}
         assert config_path.exists()
 
     def test_loads_from_toml_file(self, tmp_path: Path):
@@ -62,7 +61,6 @@ theme = "cyberpunk"
         config = load_config(config_path)
 
         assert config.provider == "anthropic"
-        assert config.api_keys == {}
 
     def test_whitespace_only_file_returns_defaults(self, tmp_path: Path):
         """Config file with only whitespace returns defaults."""
@@ -106,8 +104,7 @@ glm = "glm-test-key"
 
         config = load_config(config_path)
 
-        # api_keys should be empty - config file keys are ignored
-        assert config.api_keys == {}
+        # api_keys section is ignored - env vars only for API keys
         assert config.provider == "anthropic"
 
 
@@ -138,7 +135,7 @@ class TestResolveApiKey:
         """APIKeyError raised when no env vars are set (config file no longer used)."""
         monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
         monkeypatch.delenv("UNFAMILIAR_API_KEY", raising=False)
-        config = UnfamiliarConfig(api_keys={"anthropic": "config-key"})
+        config = UnfamiliarConfig()
 
         with pytest.raises(APIKeyError) as exc_info:
             resolve_api_key("anthropic", config)
@@ -150,7 +147,7 @@ class TestResolveApiKey:
         """APIKeyError raised when no key is available."""
         monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
         monkeypatch.delenv("UNFAMILIAR_API_KEY", raising=False)
-        config = UnfamiliarConfig(api_keys={})
+        config = UnfamiliarConfig()
 
         with pytest.raises(APIKeyError) as exc_info:
             resolve_api_key("anthropic", config)
@@ -161,7 +158,7 @@ class TestResolveApiKey:
     def test_handles_unknown_provider(self, monkeypatch):
         """Unknown provider checks generic env var and config."""
         monkeypatch.setenv("UNFAMILIAR_API_KEY", "generic-key")
-        config = UnfamiliarConfig(api_keys={})
+        config = UnfamiliarConfig()
 
         result = resolve_api_key("unknown_provider", config)
 

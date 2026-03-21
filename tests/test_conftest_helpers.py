@@ -271,9 +271,3 @@ class TestSampleConfig:
         result = sample_config()
 
         assert result.theme == "film_noir"
-
-    def test_api_keys_empty(self):
-        """api_keys is empty (env vars only for API keys)."""
-        result = sample_config()
-
-        assert result.api_keys == {}
