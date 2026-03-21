@@ -124,6 +124,7 @@ class ThemeConfig:
 
 
 # Registry of available themes
+# Intentionally mutable: themes register themselves on import via register_theme()
 _THEMES: dict[str, ThemeConfig] = {}
 
 

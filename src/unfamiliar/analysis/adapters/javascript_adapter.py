@@ -14,14 +14,16 @@ from typing import TYPE_CHECKING
 import tree_sitter_javascript as tsjs
 from tree_sitter import Language, Parser
 
-from unfamiliar.analysis.adapters import (
+from unfamiliar.analysis.adapters._treesitter_utils import (
     calculate_complexity,
-    extract_definitions,
-    extract_entry_points,
-    extract_es_imports,
-    extract_require_imports,
     get_node_text,
     traverse,
+)
+from unfamiliar.analysis.adapters._ts_definitions import extract_definitions
+from unfamiliar.analysis.adapters._ts_entry_points import extract_entry_points
+from unfamiliar.analysis.adapters._ts_imports import (
+    extract_es_imports,
+    extract_require_imports,
 )
 from unfamiliar.analysis.models import EntryPoint, ParsedFile
 from unfamiliar.constants import EntryType

@@ -926,3 +926,56 @@ class TestPersistPipelineData:
 
         # Should have linked to module at index 0 (the only module)
         assert linked_module_id == 10
+
+
+class TestParseDifficulty:
+    """Tests for _parse_difficulty helper function."""
+
+    def test_quick_returns_quick(self):
+        """'quick' returns MissionDifficulty.QUICK."""
+        from unfamiliar.campaign.persister import _parse_difficulty
+        from unfamiliar.constants import MissionDifficulty
+
+        result = _parse_difficulty("quick")
+        assert result == MissionDifficulty.QUICK
+
+    def test_medium_returns_medium(self):
+        """'medium' returns MissionDifficulty.MEDIUM."""
+        from unfamiliar.campaign.persister import _parse_difficulty
+        from unfamiliar.constants import MissionDifficulty
+
+        result = _parse_difficulty("medium")
+        assert result == MissionDifficulty.MEDIUM
+
+    def test_deep_dive_returns_deep_dive(self):
+        """'deep_dive' returns MissionDifficulty.DEEP_DIVE."""
+        from unfamiliar.campaign.persister import _parse_difficulty
+        from unfamiliar.constants import MissionDifficulty
+
+        result = _parse_difficulty("deep_dive")
+        assert result == MissionDifficulty.DEEP_DIVE
+
+    def test_unknown_value_defaults_to_medium(self):
+        """Unknown difficulty string defaults to MEDIUM with warning."""
+        from unfamiliar.campaign.persister import _parse_difficulty
+        from unfamiliar.constants import MissionDifficulty
+
+        result = _parse_difficulty("unknown_value")
+        assert result == MissionDifficulty.MEDIUM
+
+    def test_empty_string_defaults_to_medium(self):
+        """Empty string defaults to MEDIUM."""
+        from unfamiliar.campaign.persister import _parse_difficulty
+        from unfamiliar.constants import MissionDifficulty
+
+        result = _parse_difficulty("")
+        assert result == MissionDifficulty.MEDIUM
+
+    def test_case_sensitive(self):
+        """Difficulty parsing is case-sensitive."""
+        from unfamiliar.campaign.persister import _parse_difficulty
+        from unfamiliar.constants import MissionDifficulty
+
+        # 'QUICK' (uppercase) should not match 'quick'
+        result = _parse_difficulty("QUICK")
+        assert result == MissionDifficulty.MEDIUM  # Falls back to default

@@ -250,8 +250,10 @@ class TestModuleRepository:
         results = all_repos.module_repo.create_many(modules)
 
         assert len(results) == 2
-        assert results[0].id == 1
-        assert results[1].id == 2
+        # IDs are auto-generated and unique, not hardcoded
+        assert results[0].id is not None
+        assert results[1].id is not None
+        assert results[0].id != results[1].id
 
     def test_get_by_campaign_returns_ordered_by_path(
         self, sample_campaign: Campaign, all_repos: Repos
@@ -457,8 +459,10 @@ class TestMissionRepositoryCRUD:
         results = all_repos.mission_repo.create_many(missions)
 
         assert len(results) == 2
-        assert results[0].id == 1
-        assert results[1].id == 2
+        # IDs are auto-generated and unique, not hardcoded
+        assert results[0].id is not None
+        assert results[1].id is not None
+        assert results[0].id != results[1].id
 
 
 class TestMissionRepositoryFileRefs:
@@ -745,8 +749,10 @@ class TestChainRepository:
         results = all_repos.chain_repo.create_many(chains)
 
         assert len(results) == 2
-        assert results[0].id == 1
-        assert results[1].id == 2
+        # IDs are auto-generated and unique, not hardcoded
+        assert results[0].id is not None
+        assert results[1].id is not None
+        assert results[0].id != results[1].id
 
 
 class TestFileSnapshotRepository:

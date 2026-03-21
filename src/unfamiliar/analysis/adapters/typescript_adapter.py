@@ -12,12 +12,12 @@ from pathlib import Path
 import tree_sitter_typescript as tsts
 from tree_sitter import Language, Parser
 
-from unfamiliar.analysis.adapters import (
+from unfamiliar.analysis.adapters._treesitter_utils import (
     calculate_complexity,
-    extract_definitions,
-    extract_entry_points,
-    extract_es_imports,
 )
+from unfamiliar.analysis.adapters._ts_definitions import extract_definitions
+from unfamiliar.analysis.adapters._ts_entry_points import extract_entry_points
+from unfamiliar.analysis.adapters._ts_imports import extract_es_imports
 from unfamiliar.analysis.models import ParsedFile
 
 logger = logging.getLogger(__name__)

@@ -702,3 +702,135 @@ class TestCalculateDelayPropertyBased:
 
         assert delay >= expected_base
         assert delay < expected_base + 1.0
+
+
+class TestExtractResponseBody:
+    """Tests for _extract_response_body() private helper."""
+
+    def test_httpx_error_with_text(self):
+        """HTTPStatusError with .response.text returns body."""
+        from unfamiliar.llm.retry import _extract_response_body
+
+        response = MagicMock()
+        response.text = '{"error": "rate limit exceeded"}'
+        exc = Exception("Rate limited")
+        exc.response = response  # type: ignore[attr-defined]
+
+        body = _extract_response_body(exc)
+
+        assert body == '{"error": "rate limit exceeded"}'
+
+    def test_wrapped_exception_with_response_text(self):
+        """Wrapped exception with __cause__.response.text returns body."""
+        from unfamiliar.llm.retry import _extract_response_body
+
+        # Create original exception
+        response = MagicMock()
+        response.text = '{"error": "original error"}'
+        original = Exception("Original")
+        original.response = response  # type: ignore[attr-defined]
+
+        # Wrap it in another exception
+        wrapped = ValueError("Wrapped")
+        wrapped.__cause__ = original
+
+        body = _extract_response_body(wrapped)
+
+        assert body == '{"error": "original error"}'
+
+    def test_exception_without_response_returns_none(self):
+        """Exception without response attribute returns None."""
+        from unfamiliar.llm.retry import _extract_response_body
+
+        exc = ValueError("No response here")
+        body = _extract_response_body(exc)
+
+        assert body is None
+
+    def test_response_without_text_returns_none(self):
+        """Response object without text attribute returns None."""
+        from unfamiliar.llm.retry import _extract_response_body
+
+        exc = MagicMock()
+        exc.response = MagicMock(spec=[])  # No .text attribute
+
+        body = _extract_response_body(exc)
+
+        assert body is None
+
+    def test_truncates_long_body(self):
+        """Response body longer than 500 chars is truncated."""
+        from unfamiliar.llm.retry import _extract_response_body
+
+        response = MagicMock()
+        response.text = "x" * 600  # 600 characters
+        exc = Exception("Long body")
+        exc.response = response  # type: ignore[attr-defined]
+
+        body = _extract_response_body(exc)
+
+        assert len(body) == 500
+        assert body == "x" * 500
+
+
+class TestExtractRateLimitInfo:
+    """Tests for _extract_rate_limit_info() private helper."""
+
+    def test_retry_after_header(self):
+        """Retry-After header is extracted."""
+        from unfamiliar.llm.retry import _extract_rate_limit_info
+
+        response = MagicMock()
+        response.headers = {"Retry-After": "30"}
+        exc = Exception("Rate limited")
+        exc.response = response  # type: ignore[attr-defined]
+
+        info = _extract_rate_limit_info(exc)
+
+        assert info == "Retry-After: 30"
+
+    def test_multiple_headers(self):
+        """Multiple rate limit headers are extracted."""
+        from unfamiliar.llm.retry import _extract_rate_limit_info
+
+        response = MagicMock()
+        response.headers = {
+            "Retry-After": "60",
+            "X-RateLimit-Remaining": "0",
+        }
+        exc = Exception("Rate limited")
+        exc.response = response  # type: ignore[attr-defined]
+
+        info = _extract_rate_limit_info(exc)
+
+        assert "Retry-After: 60" in info
+        assert "X-RateLimit-Remaining: 0" in info
+
+    def test_no_headers_returns_none(self):
+        """Exception without rate limit headers returns None."""
+        from unfamiliar.llm.retry import _extract_rate_limit_info
+
+        response = MagicMock()
+        response.headers = {}
+        exc = Exception("No headers")
+        exc.response = response  # type: ignore[attr-defined]
+
+        info = _extract_rate_limit_info(exc)
+
+        assert info is None
+
+    def test_wrapped_exception_headers(self):
+        """Wrapped exception with __cause__ checks headers."""
+        from unfamiliar.llm.retry import _extract_rate_limit_info
+
+        response = MagicMock()
+        response.headers = {"X-RateLimit-Reset": "2024-01-01T00:00:00Z"}
+        original = Exception("Rate limited")
+        original.response = response  # type: ignore[attr-defined]
+
+        wrapped = ValueError("Wrapped")
+        wrapped.__cause__ = original
+
+        info = _extract_rate_limit_info(wrapped)
+
+        assert info == "X-RateLimit-Reset: 2024-01-01T00:00:00Z"

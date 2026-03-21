@@ -365,4 +365,4 @@ class TestAllCategories:
         result = get_campaign_progress(db, campaign_id=1)
 
         result_categories = [cp.category for cp in result.category_progress]
-        assert result_categories == ALL_CATEGORIES
+        assert result_categories == list(ALL_CATEGORIES)

@@ -15,8 +15,8 @@ from unfamiliar.db import CampaignDB
 
 logger = logging.getLogger(__name__)
 
-# All 7 investigation categories, in canonical order
-ALL_CATEGORIES = list(InvestigationCategory)
+# All 7 investigation categories, in canonical order (immutable)
+ALL_CATEGORIES = tuple(InvestigationCategory)
 
 
 def get_campaign_progress(

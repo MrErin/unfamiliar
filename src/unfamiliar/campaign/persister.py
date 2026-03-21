@@ -305,8 +305,8 @@ def _create_file_refs(
         try:
             if file_path.exists():
                 file_hash = hashlib.sha256(file_path.read_bytes()).hexdigest()[:16]
-        except OSError:
-            pass  # File hash is optional
+        except OSError as exc:
+            logger.debug("Could not hash file %s: %s", file_path, exc)
 
         refs.append(
             MissionFileRef(

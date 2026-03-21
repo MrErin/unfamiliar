@@ -313,3 +313,171 @@ class TestAllFieldsAsserted:
         assert isinstance(result.untested_files, set)
         assert result.tier in ("basic", "enhanced")
         assert isinstance(result.coverage_summary, dict)
+
+
+class TestIsConfigFile:
+    """Tests for _is_config_file helper function (GAP-008)."""
+
+    @pytest.mark.parametrize(
+        "path",
+        [
+            "setup.py",
+            "src/setup.py",
+            "setup.cfg",
+            "pyproject.toml",
+            "conftest.py",
+            "tests/conftest.py",
+            "__init__.py",
+            "src/__init__.py",
+            ".env",
+            ".env.local",
+            "config.yaml",
+            "config.json",
+            "src/config.py",
+        ],
+    )
+    def test_config_patterns_return_true(self, path: str):
+        """Known config file patterns return True."""
+        from unfamiliar.analysis.testing import _is_config_file
+
+        assert _is_config_file(path) is True
+
+    @pytest.mark.parametrize(
+        "path",
+        [
+            "src/main.py",
+            "app.py",
+            "utils.py",
+            "test_foo.py",
+            "README.md",
+            "requirements.txt",
+        ],
+    )
+    def test_non_config_patterns_return_false(self, path: str):
+        """Non-config files return False."""
+        from unfamiliar.analysis.testing import _is_config_file
+
+        assert _is_config_file(path) is False
+
+
+class TestResolveTestImport:
+    """Tests for _resolve_test_import helper function (GAP-009)."""
+
+    def test_level_1_relative_import(self):
+        """Single-dot import resolves to same directory."""
+        from unfamiliar.analysis.testing import _resolve_test_import
+
+        files = [
+            make_file_info("src/main.py"),
+            make_file_info("src/utils.py"),
+            make_file_info("tests/test_main.py"),
+        ]
+
+        result = _resolve_test_import("src/tests/test_foo.py", ".utils", files)
+        # Level 1 goes up one dir from src/tests, so base is src/
+        # Then .utils -> src/utils.py
+        assert result == "src/utils.py"
+
+    def test_level_2_relative_import(self):
+        """Double-dot import resolves two directories up."""
+        from unfamiliar.analysis.testing import _resolve_test_import
+
+        files = [
+            make_file_info("src/core/engine.py"),
+            make_file_info("src/utils.py"),
+        ]
+
+        result = _resolve_test_import("src/core/tests/test_engine.py", "..utils", files)
+        # Level 2 goes up from src/core/tests to src/
+        # Then ..utils -> src/utils.py
+        assert result == "src/utils.py"
+
+    def test_level_exceeds_path_depth_returns_none(self):
+        """Import level greater than path depth returns None."""
+        from unfamiliar.analysis.testing import _resolve_test_import
+
+        files = [make_file_info("src/main.py")]
+
+        # Path has only 2 parts (src, tests), but level=5
+        result = _resolve_test_import("src/tests/test_foo.py", ".....module", files)
+        assert result is None
+
+    def test_empty_module_part_returns_none(self):
+        """Import with only dots (no module) returns None."""
+        from unfamiliar.analysis.testing import _resolve_test_import
+
+        files = [make_file_info("src/main.py")]
+
+        result = _resolve_test_import("src/tests/test_foo.py", "..", files)
+        assert result is None
+
+    def test_candidate_not_in_files_returns_none(self):
+        """Import resolving to non-existent file returns None."""
+        from unfamiliar.analysis.testing import _resolve_test_import
+
+        files = [make_file_info("src/main.py")]
+
+        result = _resolve_test_import("tests/test_foo.py", ".nonexistent", files)
+        assert result is None
+
+
+class TestFindSourceForImport:
+    """Tests for _find_source_for_import helper function (GAP-010)."""
+
+    def test_module_resolves_to_py_file(self):
+        """Absolute import resolves to .py file."""
+        from unfamiliar.analysis.testing import _find_source_for_import
+
+        files = [
+            make_file_info("src/main.py"),
+            make_file_info("src/utils.py"),
+        ]
+
+        result = _find_source_for_import("src.main", files)
+        assert result == "src/main.py"
+
+    def test_module_resolves_to_init_py(self):
+        """Absolute import resolves to __init__.py for package."""
+        from unfamiliar.analysis.testing import _find_source_for_import
+
+        files = [
+            make_file_info("src/__init__.py"),
+            make_file_info("src/main.py"),
+        ]
+
+        result = _find_source_for_import("src", files)
+        assert result == "src/__init__.py"
+
+    def test_dotted_module_path_resolves(self):
+        """Multi-segment import resolves to nested path."""
+        from unfamiliar.analysis.testing import _find_source_for_import
+
+        files = [
+            make_file_info("unfamiliar/analysis/scoring.py"),
+            make_file_info("unfamiliar/analysis/__init__.py"),
+        ]
+
+        result = _find_source_for_import("unfamiliar.analysis.scoring", files)
+        assert result == "unfamiliar/analysis/scoring.py"
+
+    def test_no_match_returns_none(self):
+        """Import with no matching file returns None."""
+        from unfamiliar.analysis.testing import _find_source_for_import
+
+        files = [make_file_info("src/main.py")]
+
+        result = _find_source_for_import("nonexistent.module", files)
+        assert result is None
+
+    def test_prefers_py_over_init(self):
+        """When both exist, prefers module.py over module/__init__.py."""
+        from unfamiliar.analysis.testing import _find_source_for_import
+
+        files = [
+            make_file_info("src/utils.py"),
+            make_file_info("src/utils/__init__.py"),
+        ]
+
+        result = _find_source_for_import("src.utils", files)
+        # Candidates are tried in order: .py first, then /__init__.py
+        assert result == "src/utils.py"

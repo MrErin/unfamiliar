@@ -56,14 +56,14 @@ def open_database(db_path: Path) -> sqlite3.Connection:
     except sqlite3.Error as exc:
         raise DatabaseError(f"Cannot open database: {db_path}") from exc
 
-    # Enable WAL mode for concurrent reads
-    conn.execute("PRAGMA journal_mode=WAL")
-
-    # Enable foreign key constraints
-    conn.execute("PRAGMA foreign_keys=ON")
-
-    # Use Row factory for dict-like access
-    conn.row_factory = sqlite3.Row
+    # Configure connection with pragmas — close on failure
+    try:
+        conn.execute("PRAGMA journal_mode=WAL")
+        conn.execute("PRAGMA foreign_keys=ON")
+        conn.row_factory = sqlite3.Row
+    except sqlite3.Error as exc:
+        conn.close()
+        raise DatabaseError(f"Failed to configure database: {exc}") from exc
 
     return conn
 
@@ -131,5 +131,4 @@ def get_schema_version(conn: sqlite3.Connection) -> str | None:
             return None
         raise
     except sqlite3.Error as exc:
-        logger.error("Database error reading schema version: %s", exc)
         raise DatabaseError(f"Cannot read schema version: {exc}") from exc

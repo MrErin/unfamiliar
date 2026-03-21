@@ -87,8 +87,6 @@ def scan_for_secrets(
                     continue
     except (OSError, RuntimeError) as e:
         logger.warning("Secret scanning failed: %s", e)
-    except Exception:
-        raise
 
     # Convert results to SecretFinding objects
     try:

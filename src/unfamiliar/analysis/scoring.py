@@ -59,24 +59,24 @@ def score_files(
         # Entry point bonus
         if path in entry_points:
             score += FILE_PRIORITY_ENTRY_POINT
-            reasons.append("entry point")  # pragma: no mutate
+            reasons.append("entry point")
 
         # High centrality bonus
         in_degree = graph.in_degree.get(path, 0)
         if in_degree >= _HIGH_CENTRALITY_THRESHOLD:
             score += FILE_PRIORITY_HIGH_CENTRALITY
-            reasons.append(f"hub (imported by {in_degree} files)")  # pragma: no mutate
+            reasons.append(f"hub (imported by {in_degree} files)")
 
         # High complexity bonus
         parsed = parsed_files.get(path)
         if parsed and parsed.complexity >= _HIGH_COMPLEXITY_THRESHOLD:
             score += FILE_PRIORITY_HIGH_COMPLEXITY
-            reasons.append(f"complex (score: {parsed.complexity})")  # pragma: no mutate
+            reasons.append(f"complex (score: {parsed.complexity})")
 
         # Test file bonus
         if path in test_info.test_files:
             score += FILE_PRIORITY_TEST_FILE
-            reasons.append("test file")  # pragma: no mutate
+            reasons.append("test file")
 
         scored.append(ScoredFile(path=path, score=score, reasons=reasons))
 

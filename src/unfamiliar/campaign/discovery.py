@@ -7,6 +7,7 @@ and returns metadata for all found campaigns.
 
 import logging
 import sqlite3
+from datetime import datetime
 from pathlib import Path
 
 from unfamiliar.campaign.types import CampaignInfo
@@ -144,11 +145,6 @@ def _read_campaign_info(
 
         cursor.execute(
             "SELECT COUNT(*) as completed FROM mission WHERE status = ?",
-            (CampaignStatus.ACTIVE.value,)  # This is wrong — need COMPLETED status
-        )
-        # Actually we need MissionStatus.COMPLETED, not CampaignStatus
-        cursor.execute(
-            "SELECT COUNT(*) as completed FROM mission WHERE status = ?",
             ("completed",)
         )
         completed_count = cursor.fetchone()["completed"]
@@ -180,13 +176,11 @@ def _parse_campaign_status(value: str | None) -> CampaignStatus:
         return CampaignStatus.INITIALIZING
 
 
-def _parse_datetime(value: str | None) -> None:  # Returns datetime or None
+def _parse_datetime(value: str | None) -> datetime | None:
     """Parse an ISO 8601 datetime string.
 
     Returns None if the value is None or empty.
     """
-    from datetime import datetime
-
     if not value:
         return None
 
@@ -199,4 +193,4 @@ def _parse_datetime(value: str | None) -> None:  # Returns datetime or None
 
 
 # Sentinel for sorting — any datetime is greater than this
-_MIN_DATETIME = None
+_MIN_DATETIME = datetime.min

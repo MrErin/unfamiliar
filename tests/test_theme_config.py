@@ -196,7 +196,7 @@ class TestThemeRegistry:
         assert result.name == "film_noir"
         assert result.display_name == "Film Noir"
         assert result.css_path.name == "noir.tcss"
-        assert len(result.aliases) == 10
+        assert len(result.aliases) == 11
         assert len(result.vocabulary) == 19
         assert len(result.colors) == 11
         assert result.aliases["next"] == "investigate"

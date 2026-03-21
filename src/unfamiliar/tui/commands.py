@@ -34,7 +34,7 @@ class CommandDef:
 
 
 # Canonical command definitions
-COMMANDS: list[CommandDef] = [
+COMMANDS: tuple[CommandDef, ...] = (
     CommandDef(
         name="next",
         description="Show available missions or start one by number",
@@ -90,7 +90,7 @@ COMMANDS: list[CommandDef] = [
         description="Reopen a closed case",
         accepts_args=False,
     ),
-]
+)
 
 
 class CommandRouter:

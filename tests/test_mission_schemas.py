@@ -416,3 +416,119 @@ class TestMissionPromptConstants:
         assert "{theme_title_examples}" in MISSION_SYSTEM_PROMPT
         assert "{theme_intro_style}" in MISSION_SYSTEM_PROMPT
         assert "{theme_outro_style}" in MISSION_SYSTEM_PROMPT
+
+
+class TestMissionItemResponseNegativeValidation:
+    """Negative tests for MissionItemResponse validation (GAP-018)."""
+
+    def test_missing_title_raises_validation_error(self):
+        """MissionItemResponse without title raises ValidationError."""
+        from pydantic import ValidationError
+
+        with pytest.raises(ValidationError) as exc_info:
+            MissionItemResponse(
+                title_plain="Test",
+                description="Test",
+                difficulty="quick",
+                completion_condition="Done",
+                security_tag=False,
+                narrative_intro="Start",
+                narrative_outro="End",
+                file_refs=[],
+                module_index=0,
+                prerequisite_titles=[],
+            )
+        assert "title" in str(exc_info.value).lower()
+
+    def test_missing_title_plain_raises_validation_error(self):
+        """MissionItemResponse without title_plain raises ValidationError."""
+        from pydantic import ValidationError
+
+        with pytest.raises(ValidationError) as exc_info:
+            MissionItemResponse(
+                title="Test",
+                description="Test",
+                difficulty="quick",
+                completion_condition="Done",
+                security_tag=False,
+                narrative_intro="Start",
+                narrative_outro="End",
+                file_refs=[],
+                module_index=0,
+                prerequisite_titles=[],
+            )
+        assert "title_plain" in str(exc_info.value).lower()
+
+    def test_missing_description_raises_validation_error(self):
+        """MissionItemResponse without description raises ValidationError."""
+        from pydantic import ValidationError
+
+        with pytest.raises(ValidationError) as exc_info:
+            MissionItemResponse(
+                title="Test",
+                title_plain="Test",
+                difficulty="quick",
+                completion_condition="Done",
+                security_tag=False,
+                narrative_intro="Start",
+                narrative_outro="End",
+                file_refs=[],
+                module_index=0,
+                prerequisite_titles=[],
+            )
+        assert "description" in str(exc_info.value).lower()
+
+    def test_empty_title_is_accepted(self):
+        """MissionItemResponse with empty title is accepted by Pydantic
+        (no min_length validator).
+        """
+        mission = MissionItemResponse(
+            title="",
+            title_plain="Test",
+            description="Test",
+            difficulty="quick",
+            completion_condition="Done",
+            security_tag=False,
+            narrative_intro="Start",
+            narrative_outro="End",
+            file_refs=[],
+            module_index=0,
+            prerequisite_titles=[],
+        )
+        # Pydantic accepts empty strings by default
+        assert mission.title == ""
+
+
+class TestChainResponseNegativeValidation:
+    """Negative tests for ChainResponse validation (GAP-018)."""
+
+    def test_missing_mission_titles_raises_validation_error(self):
+        """ChainResponse without mission_titles raises ValidationError."""
+        from pydantic import ValidationError
+
+        with pytest.raises(ValidationError) as exc_info:
+            ChainResponse(
+                name="Test Chain",
+                name_plain="Test Chain",
+                description="A test chain.",
+            )
+        assert "mission_titles" in str(exc_info.value).lower()
+
+
+class TestCategoryMissionsResponseNegativeValidation:
+    """Negative tests for CategoryMissionsResponse validation (GAP-018)."""
+
+    def test_missing_missions_raises_validation_error(self):
+        """CategoryMissionsResponse without missions raises ValidationError."""
+        from pydantic import ValidationError
+
+        with pytest.raises(ValidationError) as exc_info:
+            CategoryMissionsResponse(chains=[])
+        assert "missions" in str(exc_info.value).lower()
+
+    def test_empty_missions_list_accepted(self):
+        """CategoryMissionsResponse with empty missions list is accepted."""
+        # Pydantic Field description says "3-8 missions" but no min_length
+        # validator - this test documents current behavior
+        response = CategoryMissionsResponse(missions=[], chains=[])
+        assert response.missions == []
