@@ -28,3 +28,17 @@ Add to README:
 - Which languages have adapters
 - Other known limitations
 - API key environment variable naming (once F-010 is resolved)
+
+---
+
+### D-003 — Document security scanning clearly for public release
+**Status:** open
+**Skill/Area:** Documentation
+**Source:** review_guide.md Section 5
+
+The app includes secret detection and CVE scanning as defensive analysis features. All analysis is local-only — no data leaves the user's machine. This should be documented clearly before public release to avoid "why is this tool scanning for secrets?" concerns.
+
+**Suggested locations:**
+- README section on privacy/security
+- First-run message or welcome screen
+- `--help` output for `investigate` command

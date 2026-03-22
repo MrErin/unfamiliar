@@ -87,7 +87,7 @@ COMMANDS: tuple[CommandDef, ...] = (
     ),
     CommandDef(
         name="reopen",
-        description="Reopen a closed case",
+        description="Reopen a closed campaign",
         accepts_args=False,
     ),
 )

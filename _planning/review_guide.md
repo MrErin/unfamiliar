@@ -372,8 +372,8 @@
 ```bash
 pytest tests/ -v
 ```
-- [ ] Expected: **1059 tests passing**, 0 failures
-- [ ] Run time: ~30-60 seconds
+- [x] Expected: **1059 tests passing**, 0 failures
+- [x] Run time: ~30-60 seconds
 
 **Run by area:**
 ```bash
@@ -400,7 +400,7 @@ pytest tests/test_phase20_functions.py -v
 ```bash
 pytest tests/ --cov=src/unfamiliar --cov-report=term-missing
 ```
-- [ ] Expected: ≥80% branch coverage across core modules
+- [x] Expected: ≥80% branch coverage across core modules
 
 **What the tests validate:**
 - Model serialization/deserialization round-trips

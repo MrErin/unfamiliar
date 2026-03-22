@@ -146,3 +146,31 @@ Different files search for different env var names (e.g., `GLM_API_KEY` vs `ZHIP
 - Pick one canonical name per provider
 - Use generic `LLM_API_KEY` and infer provider from other config
 - Document the expected variable name clearly
+
+---
+
+### F-011 — Add `--skip-security` flag to investigate command
+**Status:** open
+**Size:** small
+**Spec:** review_guide.md Section 6
+
+Add a `--skip-security` flag to the `investigate` command that skips the secrets.py and vulnerabilities.py analysis steps.
+
+**Impact:**
+- Addresses security perception concern (why is this tool scanning for secrets?)
+- Speeds up analysis for users who don't want security scanning
+- Files: `cli.py`, `analysis/orchestrator.py`
+
+---
+
+### F-012 — Directory-based fallback clustering for sparse repos
+**Status:** open
+**Size:** medium
+**Spec:** review_guide.md Section 6
+
+For repos with few internal imports, clustering produces many singleton modules. Add a fallback that groups files by directory when import graph is sparse.
+
+**Approach:**
+- Files with no import edges get grouped by parent directory
+- `backend/handlers/*.py` becomes one module even without imports between them
+- Files: `analysis/graph/clustering.py`
