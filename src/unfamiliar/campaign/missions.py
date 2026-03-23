@@ -24,7 +24,7 @@ def _mission_preflight_check(mission_id: int, db: CampaignDB) -> None:
     if mission is None:
         raise MissionStatusError(
             mission_id,
-            MissionStatus.LOCKED,  # Placeholder
+            None,
             f"Mission {mission_id} not found",
         )
 
@@ -46,7 +46,9 @@ def _mission_preflight_check(mission_id: int, db: CampaignDB) -> None:
 class MissionStatusError(Exception):
     """Raised when a mission status transition is invalid."""
 
-    def __init__(self, mission_id: int, current_status: MissionStatus, message: str):
+    def __init__(
+        self, mission_id: int, current_status: MissionStatus | None, message: str
+    ):
         super().__init__(message)
         self.mission_id = mission_id
         self.current_status = current_status
@@ -55,7 +57,9 @@ class MissionStatusError(Exception):
 class CampaignStatusError(Exception):
     """Raised when a campaign status transition is invalid."""
 
-    def __init__(self, campaign_id: int, current_status: CampaignStatus, message: str):
+    def __init__(
+        self, campaign_id: int, current_status: CampaignStatus | None, message: str
+    ):
         super().__init__(message)
         self.campaign_id = campaign_id
         self.current_status = current_status
@@ -119,7 +123,7 @@ def unlock_mission(db: CampaignDB, mission_id: int) -> None:
     if mission is None:
         raise MissionStatusError(
             mission_id,
-            MissionStatus.LOCKED,  # Placeholder
+            None,
             f"Mission {mission_id} not found",
         )
 
@@ -174,7 +178,7 @@ def reopen_campaign(db: CampaignDB, campaign_id: int) -> None:
     if campaign is None:
         raise CampaignStatusError(
             campaign_id,
-            CampaignStatus.CLOSED,  # Placeholder for not-found (no valid status exists)
+            None,
             f"Campaign {campaign_id} not found",
         )
 

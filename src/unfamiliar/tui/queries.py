@@ -210,7 +210,7 @@ def load_mission_detail(db: CampaignDB, mission_id: int) -> MissionDetail:
     for prereq_id in prereq_ids:
         prereq = db.mission_repo.get(prereq_id)
         if prereq:
-            prereq_titles.append(prereq.title_plain)
+            prereq_titles.append(prereq.title)
 
     return MissionDetail(
         id=mission.id,  # type: ignore[arg-type]

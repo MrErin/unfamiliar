@@ -21,20 +21,6 @@ On small terminals (e.g., 21 rows), toast notifications like "on the case" don't
 
 ---
 
-### B-002 — title_plain shown to user instead of themed title
-**Status:** open
-**Area:** TUI / Mission outro, Toast notifications
-
-When `file report` completes and shows the mission outro screen, newly unlocked mission titles are displayed using `title_plain` values instead of `title` (themed) values. Also appears in the break-in toast when missions unlock.
-
-**Known locations:**
-- Mission outro screen (unlocked mission list)
-- Break-in toast notification
-
-**Fix needed:** Audit the app to ensure `title_plain` is never displayed to the user. Themed `title` should always be used in user-facing text.
-
----
-
 ### B-003 — Quit confirmation modal not showing consistently; text truncated
 **Status:** open
 **Area:** TUI / Quit flow
@@ -90,3 +76,27 @@ Extra "repo-[hash]" directories are being created alongside legitimate campaign 
 **Investigation needed:**
 - Trace campaign directory creation logic
 - Check if close/reopen is creating duplicates instead of reusing
+
+---
+
+### B-007 — N+1 query patterns in mission unlock path
+**Status:** open
+**Area:** Campaign / TUI
+**Source:** audit DATA-001, QUALITY-007
+
+Two related N+1 patterns:
+1. `src/unfamiliar/campaign/missions.py:209-265` (`_unlock_eligible_dependents`) — fetches each prerequisite one-by-one inside a loop.
+2. `src/unfamiliar/tui/app.py:328` (`_handle_complete`) — fetches each unlocked mission title with a separate DB call.
+
+**Fix:** Add `get_by_ids(ids: list[int])` to `MissionRepository` and use it in both places.
+
+---
+
+### B-008 — Timestamp columns are nullable with no NOT NULL constraint
+**Status:** open
+**Area:** Database / schema
+**Source:** audit DATA-002
+
+All `created_at TEXT` and `updated_at TEXT` columns in `src/unfamiliar/db/schema.py` (lines 28, 39, 54, 76, 121) are nullable with no DEFAULT. The Python layer always supplies values, but the schema doesn't enforce this. A direct SQL insert or future migration could produce NULLs that crash `datetime.fromisoformat(None)` at read time.
+
+**Fix:** Add `NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))` to all timestamp columns. Requires a schema migration.

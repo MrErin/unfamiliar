@@ -151,7 +151,7 @@ class UnfamiliarApp(App):
             complete_alias = self.theme_config.alias("complete")
             self.query_one(ContentArea).show_text(
                 f"[bold]Welcome back, Detective.[/]\n\n"
-                f"You were investigating: [italic]{in_progress[0].title_plain}[/]\n\n"
+                f"You were investigating: [italic]{in_progress[0].title}[/]\n\n"
                 f"Type [bold]{mission_alias}[/] to review, "
                 f"or [bold]{complete_alias}[/] to close it."
             )
@@ -330,7 +330,7 @@ class UnfamiliarApp(App):
         unlocked_missions = self.db.mission_repo.get_by_ids(result.unlocked_ids)
         for mission in unlocked_missions:
             self.notify(
-                f"{self.theme_config.vocab('mission').title()} unlocked: {mission.title_plain}",
+                f"{self.theme_config.vocab('mission').title()} unlocked: {mission.title}",
                 title="New lead",
                 severity="information",
             )
@@ -466,7 +466,7 @@ class UnfamiliarApp(App):
             mission = self.db.mission_repo.get(mission_id)
             if mission:
                 self.notify(
-                    f"Unlocked: {mission.title_plain}",
+                    f"Unlocked: {mission.title}",
                     title="Lock picked",
                     severity="information",
                 )

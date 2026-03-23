@@ -174,3 +174,30 @@ For repos with few internal imports, clustering produces many singleton modules.
 - Files with no import edges get grouped by parent directory
 - `backend/handlers/*.py` becomes one module even without imports between them
 - Files: `analysis/graph/clustering.py`
+
+---
+
+### F-013 — Decouple campaign module from TUI (dependency inversion)
+**Status:** open
+**Size:** medium
+**Source:** audit ARCH-001
+
+`src/unfamiliar/campaign/orchestrator.py:25` imports `from unfamiliar.tui.themes import get_theme` — business logic depending on the presentation layer. Any change to the theme system can break campaign creation.
+
+**Fix:** Inject `ThemeConfig` as a parameter into `create_campaign()` and `resume_campaign()`. CLI/TUI callers resolve the theme and pass it in. Remove the import from `orchestrator.py`.
+
+**Done when:** `orchestrator.py` has zero imports from `unfamiliar.tui`
+
+
+---
+
+### F-014 — Test coverage: filters, CLI, seam tests
+**Status:** open
+**Size:** large
+**Source:** audit GAP-001, GAP-002, SEAM-001, SEAM-002, ACCESS-001
+
+Coverage and seam test gaps to address post-v0.1.0:
+
+1. **`cli.py`** (47%): Add `typer.testing.CliRunner` tests for `campaigns`, `resume`, and `reopen` command paths. Target: 70% branch coverage.
+2. **`complete_mission` contract** (SEAM-002): Verify `CompletionResult` contains all fields the TUI handler reads (`unlocked_ids`, `category_progress`).
+3. **Modal focus cycling** (ACCESS-001): `confirm.py:74` — test left/right arrow key focus cycling and the "neither button has focus" edge case.

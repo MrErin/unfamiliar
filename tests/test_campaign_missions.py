@@ -203,8 +203,7 @@ class TestCompleteMission:
 
         error = exc_info.value
         assert error.mission_id == 999
-        # Placeholder value for nonexistent missions
-        assert error.current_status == MissionStatus.LOCKED
+        assert error.current_status is None
         db.mission_repo.update_status.assert_not_called()
 
 
@@ -267,8 +266,7 @@ class TestUnlockMission:
 
         error = exc_info.value
         assert error.mission_id == 888
-        # Placeholder value for nonexistent missions
-        assert error.current_status == MissionStatus.LOCKED
+        assert error.current_status is None
         db.mission_repo.update_status.assert_not_called()
 
 
@@ -337,8 +335,7 @@ class TestStartMission:
 
         error = exc_info.value
         assert error.mission_id == 777
-        # Placeholder value for nonexistent missions
-        assert error.current_status == MissionStatus.LOCKED
+        assert error.current_status is None
         db.mission_repo.update_status.assert_not_called()
 
 
