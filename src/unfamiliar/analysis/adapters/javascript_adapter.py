@@ -8,7 +8,6 @@ Uses shared parsing utilities from _treesitter_utils.py.
 from __future__ import annotations
 
 import logging
-from pathlib import Path
 from typing import TYPE_CHECKING
 
 import tree_sitter_javascript as tsjs
@@ -17,6 +16,7 @@ from tree_sitter import Language, Parser
 from unfamiliar.analysis.adapters._treesitter_utils import (
     calculate_complexity,
     get_node_text,
+    resolve_js_ts_import,
     traverse,
 )
 from unfamiliar.analysis.adapters._ts_definitions import extract_definitions
@@ -29,6 +29,9 @@ from unfamiliar.analysis.models import EntryPoint, ParsedFile
 from unfamiliar.constants import EntryType
 
 if TYPE_CHECKING:
+    from collections.abc import Sequence
+    from pathlib import Path
+
     from tree_sitter import Node
 
 logger = logging.getLogger(__name__)
@@ -53,6 +56,18 @@ class JavaScriptAdapter:
     def supported_extensions(self) -> frozenset[str]:
         """Return supported file extensions."""
         return frozenset({".js", ".jsx"})
+
+    def resolution_extensions(self) -> Sequence[str]:
+        """Extensions to try when resolving imports, in preference order.
+
+        JS adapter prefers .js/.jsx over .ts/.tsx
+        """
+        return [
+            ".js",
+            ".jsx",
+            ".ts",
+            ".tsx",
+        ]
 
     def can_handle(self, path: str) -> bool:
         """Check if this adapter can parse the given file."""
@@ -181,50 +196,7 @@ class JavaScriptAdapter:
         Returns:
             Resolved file path relative to repo root, or None for external imports.
         """
-        # Bare imports are external packages
-        if not import_target.startswith("."):
-            return None
 
-        # Resolve relative path
-        importing_dir = str(Path(importing_file).parent)
-        if importing_dir == ".":
-            importing_dir = ""
-
-        # Normalize the import target
-        target = import_target.lstrip("./")
-
-        # Build candidate paths to try
-        candidates = self._build_candidates(importing_dir, target)
-
-        for candidate in candidates:
-            if candidate in repo_files:
-                return candidate
-
-            # Support src/ layout and other directory-prefixed layouts
-            suffix = "/" + candidate
-            for repo_file in repo_files:
-                if repo_file.endswith(suffix):
-                    return repo_file
-
-        return None
-
-    def _build_candidates(self, importing_dir: str, target: str) -> list[str]:
-        """Build list of candidate file paths to try for import resolution."""
-        candidates: list[str] = []
-
-        # Extension order for JavaScript: .js, .jsx, .ts, .tsx
-        # (JS extensions first since this is a JS adapter)
-        extensions = [".js", ".jsx", ".ts", ".tsx"]
-
-        # Build base path
-        base = f"{importing_dir}/{target}" if importing_dir else target
-
-        # Try direct file with each extension
-        for ext in extensions:
-            candidates.append(f"{base}{ext}")
-
-        # Try index files in subdirectory
-        for ext in extensions:
-            candidates.append(f"{base}/index{ext}")
-
-        return candidates
+        return resolve_js_ts_import(
+            importing_file, import_target, repo_files, self.resolution_extensions()
+        )

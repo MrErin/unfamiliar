@@ -10,6 +10,9 @@ import json
 import logging
 from pathlib import Path
 
+from detect_secrets import SecretsCollection
+from detect_secrets.settings import default_settings
+
 from unfamiliar.analysis.models import SecretFinding
 
 logger = logging.getLogger(__name__)
@@ -32,15 +35,6 @@ def scan_for_secrets(
         List of SecretFinding objects for detected secrets.
         Returns empty list on errors or if detect-secrets is unavailable.
     """
-    try:
-        from detect_secrets import SecretsCollection  # type: ignore[attr-defined]
-        from detect_secrets.settings import default_settings
-    except ImportError:
-        logger.warning(
-            "detect-secrets not installed, skipping secret scanning. "
-            "Install with: pip install detect-secrets"
-        )
-        return []
 
     findings: list[SecretFinding] = []
     secrets = SecretsCollection()
@@ -128,10 +122,5 @@ def scan_for_secrets(
                 )
     except json.JSONDecodeError as e:
         logger.warning("Failed to parse detect-secrets results: %s", e)
-    except ImportError as exc:
-        raise ImportError(
-            "detect-secrets is required for secret scanning. "
-            "Install with: pip install detect-secrets"
-        ) from exc
 
     return findings

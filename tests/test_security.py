@@ -57,20 +57,6 @@ class TestScanForSecrets:
         result = scan_for_secrets([], tmp_path)
         assert result == []
 
-    def test_detect_secrets_not_available_returns_empty_list(
-        self, tmp_path: Path
-    ) -> None:
-        """detect-secrets ImportError returns [], no exception raised."""
-        with patch.dict(
-            "sys.modules",
-            {
-                "detect_secrets": None,
-                "detect_secrets.settings": None,
-            },
-        ):
-            result = scan_for_secrets(["src/main.py"], tmp_path)
-            assert result == []
-
     def test_file_over_1mb_is_skipped(self, tmp_path: Path) -> None:
         """File over 1MB is skipped, not scanned."""
         # Create a large file (over 1MB)
@@ -89,11 +75,11 @@ class TestScanForSecrets:
 
         with (
             patch(
-                "detect_secrets.SecretsCollection",
+                "unfamiliar.analysis.security.secrets.SecretsCollection",
                 return_value=mock_secrets,
             ),
             patch(
-                "detect_secrets.settings.default_settings",
+                "unfamiliar.analysis.security.secrets.default_settings",
                 return_value=mock_settings,
             ),
         ):
@@ -110,11 +96,11 @@ class TestScanForSecrets:
 
         with (
             patch(
-                "detect_secrets.SecretsCollection",
+                "unfamiliar.analysis.security.secrets.SecretsCollection",
                 return_value=mock_secrets,
             ),
             patch(
-                "detect_secrets.settings.default_settings",
+                "unfamiliar.analysis.security.secrets.default_settings",
                 return_value=mock_settings,
             ),
         ):
@@ -143,11 +129,11 @@ class TestScanForSecrets:
 
         with (
             patch(
-                "detect_secrets.SecretsCollection",
+                "unfamiliar.analysis.security.secrets.SecretsCollection",
                 return_value=mock_secrets_collection,
             ),
             patch(
-                "detect_secrets.settings.default_settings",
+                "unfamiliar.analysis.security.secrets.default_settings",
                 return_value=mock_default_settings,
             ),
         ):
@@ -168,11 +154,11 @@ class TestScanForSecrets:
 
         with (
             patch(
-                "detect_secrets.SecretsCollection",
+                "unfamiliar.analysis.security.secrets.SecretsCollection",
                 return_value=mock_secrets_collection,
             ),
             patch(
-                "detect_secrets.settings.default_settings",
+                "unfamiliar.analysis.security.secrets.default_settings",
                 return_value=mock_default_settings,
             ),
         ):
@@ -216,11 +202,11 @@ class TestScanForSecrets:
 
         with (
             patch(
-                "detect_secrets.SecretsCollection",
+                "unfamiliar.analysis.security.secrets.SecretsCollection",
                 return_value=mock_secrets_collection,
             ),
             patch(
-                "detect_secrets.settings.default_settings",
+                "unfamiliar.analysis.security.secrets.default_settings",
                 return_value=mock_default_settings,
             ),
         ):
@@ -264,11 +250,11 @@ class TestScanForSecrets:
 
         with (
             patch(
-                "detect_secrets.SecretsCollection",
+                "unfamiliar.analysis.security.secrets.SecretsCollection",
                 return_value=mock_secrets_collection,
             ),
             patch(
-                "detect_secrets.settings.default_settings",
+                "unfamiliar.analysis.security.secrets.default_settings",
                 return_value=mock_default_settings,
             ),
         ):

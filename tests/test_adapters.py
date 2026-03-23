@@ -164,6 +164,17 @@ export default Component;
         # 2 newlines means 3 lines
         assert result.line_count == 3
 
+    def test_parse_file_empty_content(self):
+        """parse_file handles empty content gracefully."""
+        adapter = TypeScriptAdapter()
+        result = adapter.parse_file(Path("empty.ts"), b"")
+
+        assert isinstance(result, ParsedFile)
+        assert result.path == "empty.ts"
+        assert result.line_count == 0
+        assert result.imports == []
+        assert result.definitions == []
+
 
 class TestTypeScriptAdapterResolveImport:
     """Test TypeScriptAdapter.resolve_import() for various import patterns."""
@@ -211,6 +222,33 @@ class TestTypeScriptAdapterResolveImport:
         result = adapter.resolve_import("src/app.ts", "./mod", repo_files)
         assert result == "src/mod.ts"
 
+    def test_resolve_import_falls_back_to_js(self):
+        """resolve_import falls back to .js if .ts not found."""
+        adapter = TypeScriptAdapter()
+        repo_files = {"src/mod.js"}
+        result = adapter.resolve_import("src/app.ts", "./mod", repo_files)
+        assert result == "src/mod.js"
+
+    def test_resolve_import_circular_reference(self):
+        """resolve_import handles potential circular import scenarios."""
+        adapter = TypeScriptAdapter()
+        repo_files = {"a.ts", "b.ts"}
+        # a imports b, b imports a - should resolve both
+        result_a = adapter.resolve_import("a.ts", "./b", repo_files)
+        result_b = adapter.resolve_import("b.ts", "./a", repo_files)
+
+        assert result_a == "b.ts"
+        assert result_b == "a.ts"
+
+    def test_resolve_import_with_special_characters(self):
+        """resolve_import handles paths with special characters."""
+        adapter = TypeScriptAdapter()
+        repo_files = {"src/@types/foo.d.ts", "src/app.ts"}
+        # This is an external import starting with @
+        result = adapter.resolve_import("src/app.ts", "@types/foo", repo_files)
+        # Bare import starting with @ should return None (external)
+        assert result is None
+
 
 class TestJavaScriptAdapterCanHandle:
     """Test JavaScriptAdapter.can_handle() extension detection."""
@@ -234,6 +272,11 @@ class TestJavaScriptAdapterCanHandle:
         """can_handle returns False for .tsx files (not JavaScript)."""
         adapter = JavaScriptAdapter()
         assert adapter.can_handle("foo.tsx") is False
+
+    def test_can_handle_py_file_returns_false(self):
+        """can_handle returns False for .py files."""
+        adapter = JavaScriptAdapter()
+        assert adapter.can_handle("foo.py") is False
 
 
 class TestJavaScriptAdapterSupportedExtensions:
@@ -332,6 +375,27 @@ const bar = require('./commonjs-module');
         # 1 newline means 2 lines
         assert result.line_count == 2
 
+    def test_parse_file_very_long_line(self):
+        """parse_file handles very long lines without crashing."""
+        adapter = JavaScriptAdapter()
+        content = b"const x = '" + b"x" * 10000 + b"';\n"
+        result = adapter.parse_file(Path("long.js"), content)
+
+        assert isinstance(result, ParsedFile)
+        # One newline means 2 lines
+        assert result.line_count == 2
+
+    def test_parse_file_mixed_line_endings(self):
+        """parse_file handles mixed line endings (CRLF/LF)."""
+        adapter = JavaScriptAdapter()
+        content = b"const a = 1;\r\nconst b = 2;\nconst c = 3;\r\n"
+        result = adapter.parse_file(Path("mixed.js"), content)
+
+        assert isinstance(result, ParsedFile)
+        # Line count may vary based on how line endings are counted
+        # But should be at least 3 lines
+        assert result.line_count == 4
+
 
 class TestJavaScriptAdapterResolveImport:
     """Test JavaScriptAdapter.resolve_import() extension order."""
@@ -357,6 +421,35 @@ class TestJavaScriptAdapterResolveImport:
         result = adapter.resolve_import("src/app.js", "express", repo_files)
         assert result is None
 
+    def test_resolve_import_relative_returns_correct_path(self):
+        """resolve_import for relative import returns correct resolved path."""
+        adapter = JavaScriptAdapter()
+        repo_files = {"src/utils.js", "src/utils.ts", "src/app.js"}
+        result = adapter.resolve_import("src/app.js", "./utils", repo_files)
+        # JavaScript adapter tries .js first
+        assert result == "src/utils.js"
+
+    def test_resolve_import_index_file(self):
+        """resolve_import resolves to index file when appropriate."""
+        adapter = JavaScriptAdapter()
+        repo_files = {"src/utils/index.js", "src/app.js"}
+        result = adapter.resolve_import("src/app.js", "./utils", repo_files)
+        assert result == "src/utils/index.js"
+
+    def test_resolve_import_not_in_repo_returns_none(self):
+        """resolve_import returns None when resolved path not in repo_files."""
+        adapter = JavaScriptAdapter()
+        repo_files = {"src/app.js"}
+        result = adapter.resolve_import("src/app.js", "./nonexistent", repo_files)
+        assert result is None
+
+    def test_resolve_import_path_alias_returns_none(self):
+        """resolve_import for path alias returns None (known limitation)."""
+        adapter = JavaScriptAdapter()
+        repo_files = {"src/components/Foo.js"}
+        result = adapter.resolve_import("src/app.js", "@/components/Foo", repo_files)
+        assert result is None
+
 
 class TestPythonAdapterCanHandle:
     """Test PythonAdapter.can_handle() extension detection."""
@@ -375,6 +468,11 @@ class TestPythonAdapterCanHandle:
         """can_handle returns False for .js files."""
         adapter = PythonAdapter()
         assert adapter.can_handle("foo.js") is False
+
+    def test_can_handle_jsx_file_returns_false(self):
+        """can_handle returns False for .jsx files."""
+        adapter = PythonAdapter()
+        assert adapter.can_handle("foo.jsx") is False
 
 
 class TestPythonAdapterSupportedExtensions:
@@ -509,6 +607,18 @@ class MyClass:
         assert ep.entry_type == EntryType.MAIN
         assert ep.line == 4
         assert "__name__" in ep.description or "main" in ep.description
+
+    def test_parse_file_unicode_content(self):
+        """parse_file handles Unicode content correctly."""
+        adapter = PythonAdapter()
+        # Unicode string in Python source - 2 newlines means 3 lines
+        content = b"# -*- coding: utf-8 -*-\nmsg = 'Hello, World'\n"
+        result = adapter.parse_file(Path("unicode.py"), content)
+
+        assert isinstance(result, ParsedFile)
+        assert result.language == "python"
+        # 2 newlines means 3 lines
+        assert result.line_count == 3
 
 
 class TestPythonAdapterResolveImport:
@@ -749,74 +859,6 @@ class TestPropertyBased:
                 assert result in repo_files, (
                     f"Resolved {import_target} to {result} but not in repo_files"
                 )
-
-
-class TestAdapterEdgeCases:
-    """Edge case tests for adapters."""
-
-    def test_parse_file_empty_content(self):
-        """parse_file handles empty file content gracefully."""
-        adapter = TypeScriptAdapter()
-        result = adapter.parse_file(Path("empty.ts"), b"")
-
-        assert isinstance(result, ParsedFile)
-        assert result.path == "empty.ts"
-        assert result.line_count == 0
-        assert result.imports == []
-        assert result.definitions == []
-
-    def test_parse_file_very_long_line(self):
-        """parse_file handles very long lines without crashing."""
-        adapter = JavaScriptAdapter()
-        content = b"const x = '" + b"x" * 10000 + b"';\n"
-        result = adapter.parse_file(Path("long.js"), content)
-
-        assert isinstance(result, ParsedFile)
-        # One newline means 2 lines
-        assert result.line_count == 2
-
-    def test_resolve_import_circular_reference(self):
-        """resolve_import handles potential circular import scenarios."""
-        adapter = TypeScriptAdapter()
-        repo_files = {"a.ts", "b.ts"}
-        # a imports b, b imports a - should resolve both
-        result_a = adapter.resolve_import("a.ts", "./b", repo_files)
-        result_b = adapter.resolve_import("b.ts", "./a", repo_files)
-
-        assert result_a == "b.ts"
-        assert result_b == "a.ts"
-
-    def test_resolve_import_with_special_characters(self):
-        """resolve_import handles paths with special characters."""
-        adapter = TypeScriptAdapter()
-        repo_files = {"src/@types/foo.d.ts", "src/app.ts"}
-        # This is an external import starting with @
-        result = adapter.resolve_import("src/app.ts", "@types/foo", repo_files)
-        # Bare import starting with @ should return None (external)
-        assert result is None
-
-    def test_parse_file_unicode_content(self):
-        """parse_file handles Unicode content correctly."""
-        adapter = PythonAdapter()
-        # Unicode string in Python source - 2 newlines means 3 lines
-        content = b"# -*- coding: utf-8 -*-\nmsg = 'Hello, World'\n"
-        result = adapter.parse_file(Path("unicode.py"), content)
-
-        assert isinstance(result, ParsedFile)
-        assert result.language == "python"
-        # 2 newlines means 3 lines
-        assert result.line_count == 3
-
-    def test_parse_file_mixed_line_endings(self):
-        """parse_file handles mixed line endings (CRLF/LF)."""
-        adapter = JavaScriptAdapter()
-        content = b"const a = 1;\r\nconst b = 2;\nconst c = 3;\r\n"
-        result = adapter.parse_file(Path("mixed.js"), content)
-
-        assert isinstance(result, ParsedFile)
-        # Line count may vary based on how line endings are counted
-        # But should be at least 3 lines
-        assert result.line_count == 4
 
 
 class TestPythonAdapterDetectAppType:

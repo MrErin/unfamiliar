@@ -10,6 +10,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Protocol
 
 if TYPE_CHECKING:
+    from collections.abc import Sequence
     from pathlib import Path
 
     from unfamiliar.analysis.models import ParsedFile
@@ -37,6 +38,14 @@ class LanguageAdapter(Protocol):
             Set of extensions including the leading dot (e.g., {".py"}).
         """
         ...
+
+    def resolution_extensions(self) -> Sequence[str]:
+        """Extensions to try when resolving imports, in preference order.
+
+        Default implementation returns supported_extensions() as a list.
+        Subclasses may override to specify a different order.
+        """
+        return list(self.supported_extensions())
 
     def can_handle(self, path: str) -> bool:
         """Check if this adapter can parse the given file.

@@ -7,7 +7,6 @@ Uses a simple label propagation algorithm with directory-based weighting.
 from __future__ import annotations
 
 import logging
-import random
 from typing import TYPE_CHECKING
 
 from unfamiliar.analysis.models import DetectedModule
@@ -88,8 +87,7 @@ def detect_modules(
     # Label propagation loop
     for iteration in range(_MAX_ITERATIONS):
         changed = False
-        paths = list(graph.files.keys())
-        random.shuffle(paths)
+        paths = sorted(graph.files.keys())
 
         for path in paths:
             path_neighbors = neighbors[path]
@@ -187,30 +185,43 @@ def _merge_small_clusters(
         else:
             result[label] = set(files)
 
+    # Build reverse index: file_path -> cluster_label
+    file_to_cluster: dict[str, str] = {}
+    for label, files in result.items():
+        for f in files:
+            file_to_cluster[f] = label
+
     for _label, files in small_clusters:
-        # Find the most-connected larger cluster
-        best_target: str | None = None
-        best_connections = 0
+        # Count connections to each candidate cluster
+        cluster_connections: dict[str, int] = {}
 
         for file_path in files:
             for neighbor in neighbors.get(file_path, set()):
-                # Find which cluster the neighbor belongs to
-                for target_label, target_files in result.items():
-                    if neighbor in target_files:
-                        if len(target_files) >= min_size:
-                            connections = len(files & target_files) + 1
-                            if connections > best_connections:
-                                best_connections = connections
-                                best_target = target_label
-                        break
+                target_label = file_to_cluster.get(neighbor)
+                if target_label is not None:
+                    cluster_connections[target_label] = (
+                        cluster_connections.get(target_label, 0) + 1
+                    )
+
+        # Find the cluster with the most connections (that's large enough)
+        best_target: str | None = None
+        best_connections = 0
+        for target_label, conn_count in cluster_connections.items():
+            if len(result[target_label]) >= min_size and conn_count > best_connections:
+                best_connections = conn_count
+                best_target = target_label
 
         if best_target:
+            # Update reverse index for merged files
+            for f in files:
+                file_to_cluster[f] = best_target
             result[best_target].update(files)
         else:
             # No suitable merge target - keep as small cluster
-            # Use first file path as new label
             new_label = min(files)
             result[new_label] = set(files)
+            for f in files:
+                file_to_cluster[f] = new_label
 
     return result
 

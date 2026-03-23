@@ -8,10 +8,11 @@ Entry point detection is in _ts_entry_points.py.
 
 from __future__ import annotations
 
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from collections.abc import Generator
+    from collections.abc import Generator, Sequence
 
     from tree_sitter import Node
 
@@ -95,3 +96,77 @@ def calculate_complexity(root: Node) -> int:
                     complexity += 1
 
     return complexity
+
+
+def resolve_js_ts_import(
+    importing_file: str,
+    import_target: str,
+    repo_files: set[str],
+    extensions: Sequence[str],
+) -> str | None:
+    """Resolve a JS/TS import to a file path in the repo
+
+    Handles:
+    - Relative imports (.foo, ../bar)
+    - Extension-less imports (tries extensions in order)
+    - Index files (tries index.ext for each extension)
+
+    Bare imports (no . prefix) are treated as external packages.
+
+    Args:
+        importing_file: Path of the file containing the import.
+        import_target: The raw import string (e.g., "./utils", "../helpers").
+        repo_files: Set of file paths in the repository.
+        extensions: Sequence of file extensions to try in preference order.
+
+    Returns:
+        Resolved file path relative to repo root or None for external imports.
+    """
+
+    # Bare imports are external packages
+    if not import_target.startswith("."):
+        return None
+
+    # Resolve relative path
+    importing_dir = str(Path(importing_file).parent)
+    if importing_dir == ".":
+        importing_dir = ""
+
+    # Normalize the import target
+    target = import_target.lstrip("./")
+
+    # Build candidate paths to try
+    candidates = _build_js_ts_candidates(importing_dir, target, extensions)
+
+    for candidate in candidates:
+        if candidate in repo_files:
+            return candidate
+
+        # Support src/ layout and other directory-prefixed layouts
+        suffix = "/" + candidate
+        for repo_file in repo_files:
+            if repo_file.endswith(suffix):
+                return repo_file
+
+    return None
+
+
+def _build_js_ts_candidates(
+    importing_dir: str, target: str, extensions: Sequence[str]
+) -> list[str]:
+    """Build list of candidate file paths to try for JS/TS import resolution."""
+
+    candidates: list[str] = []
+
+    # Build base path
+    base = f"{importing_dir}/{target}" if importing_dir else target
+
+    # Try direct file with each extension
+    for ext in extensions:
+        candidates.append(f"{base}{ext}")
+
+    # Try index files in subdirectory
+    for ext in extensions:
+        candidates.append(f"{base}/index{ext}")
+
+    return candidates
