@@ -17,6 +17,8 @@ from unfamiliar.campaign import (
 )
 from unfamiliar.config import ConfigError, get_campaign_dir, load_config
 from unfamiliar.db import open_campaign_db
+from unfamiliar.tui.themes.film_noir.theme import FILM_NOIR_THEME
+from unfamiliar.tui.themes.registry import ThemeRegistry
 
 app = typer.Typer(
     name="unfamiliar",
@@ -69,6 +71,10 @@ def investigate(
         typer.secho(f"Configuration error: {exc}", fg=typer.colors.RED, err=True)
         raise typer.Exit(1) from exc
 
+    registry = ThemeRegistry()
+    registry.register(FILM_NOIR_THEME)
+    theme = registry.get(config.theme)
+
     def progress_callback(message: str) -> None:
         """Print progress updates to stderr."""
         typer.secho(f"  {message}", fg=typer.colors.CYAN, err=True)
@@ -80,6 +86,7 @@ def investigate(
             repo_path=repo_path,
             config=config,
             progress_callback=progress_callback,
+            theme=theme,
         )
     except CampaignExistsError as exc:
         # Prompt user to confirm overwrite
@@ -95,6 +102,7 @@ def investigate(
                 config=config,
                 progress_callback=progress_callback,
                 force=True,
+                theme=theme,
             )
         else:
             typer.secho("Cancelled.", fg=typer.colors.YELLOW)
@@ -181,9 +189,7 @@ def campaigns() -> None:
 
         # Format timestamp
         updated_str = (
-            info.updated_at.strftime("%Y-%m-%d %H:%M")
-            if info.updated_at
-            else "unknown"
+            info.updated_at.strftime("%Y-%m-%d %H:%M") if info.updated_at else "unknown"
         )
 
         typer.echo(f"  {repo_name}")

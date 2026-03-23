@@ -7,14 +7,14 @@ All fields asserted on returned objects. Minimum 1 error test per 2 happy path.
 from __future__ import annotations
 
 from dataclasses import FrozenInstanceError
+from typing import TYPE_CHECKING
 
 import pytest
 
-from unfamiliar.tui.themes import (
-    NarrativeConfig,
-    get_theme,
-    list_themes,
-)
+from unfamiliar.tui.themes.base import NarrativeConfig
+
+if TYPE_CHECKING:
+    from unfamiliar.tui.themes.registry import ThemeRegistry
 
 
 class TestNarrativeConfig:
@@ -34,15 +34,17 @@ class TestNarrativeConfig:
         assert config.intro_style == "Test intro"
         assert config.outro_style == "Test outro"
 
-        # Intentionally assigning to frozen field to verify it raises
         with pytest.raises(FrozenInstanceError):
+            # Intentionally assigning to frozen field to verify it raises
             config.tone = "modified"  # noqa
 
-    def test_film_noir_narrative_has_all_fields_populated(self):
+    def test_film_noir_narrative_has_all_fields_populated(
+        self, theme_registry: ThemeRegistry
+    ):
         """Film Noir narrative config has tone, 5 title examples,
         intro and outro styles.
         """
-        theme = get_theme("film_noir")
+        theme = theme_registry.get("film_noir")
         narrative = theme.narrative
 
         assert narrative.tone == (
@@ -69,73 +71,87 @@ class TestNarrativeConfig:
 class TestThemeConfig:
     """Tests for ThemeConfig vocab and alias methods."""
 
-    def test_vocab_returns_themed_term_for_known_key(self):
+    def test_vocab_returns_themed_term_for_known_key(
+        self, theme_registry: ThemeRegistry
+    ):
         """vocab returns themed term when key exists in vocabulary mapping."""
-        theme = get_theme("film_noir")
+        theme = theme_registry.get("film_noir")
 
         result = theme.vocab("mission")
 
         assert result == "lead"
 
-    def test_vocab_returns_key_unchanged_for_unknown_key(self):
+    def test_vocab_returns_key_unchanged_for_unknown_key(
+        self, theme_registry: ThemeRegistry
+    ):
         """vocab returns the key itself when key not in vocabulary mapping."""
-        theme = get_theme("film_noir")
+        theme = theme_registry.get("film_noir")
 
         result = theme.vocab("unknown_term")
 
         assert result == "unknown_term"
 
-    def test_alias_returns_themed_alias_for_known_command(self):
+    def test_alias_returns_themed_alias_for_known_command(
+        self, theme_registry: ThemeRegistry
+    ):
         """alias returns themed command when key exists in aliases mapping."""
-        theme = get_theme("film_noir")
+        theme = theme_registry.get("film_noir")
 
         result = theme.alias("next")
 
         assert result == "investigate"
 
-    def test_alias_returns_key_unchanged_for_unknown_command(self):
+    def test_alias_returns_key_unchanged_for_unknown_command(
+        self, theme_registry: ThemeRegistry
+    ):
         """alias returns the key itself when key not in aliases mapping."""
-        theme = get_theme("film_noir")
+        theme = theme_registry.get("film_noir")
 
         result = theme.alias("unknown_cmd")
 
         assert result == "unknown_cmd"
 
-    def test_vocab_with_empty_string_returns_empty_string(self):
+    def test_vocab_with_empty_string_returns_empty_string(
+        self, theme_registry: ThemeRegistry
+    ):
         """vocab returns empty string unchanged when passed empty string."""
-        theme = get_theme("film_noir")
+        theme = theme_registry.get("film_noir")
 
         result = theme.vocab("")
 
         assert result == ""
 
-    def test_color_returns_hex_for_known_key(self):
+    def test_color_returns_hex_for_known_key(self, theme_registry: ThemeRegistry):
         """color returns hex code when key exists in colors mapping."""
-        theme = get_theme("film_noir")
+        theme = theme_registry.get("film_noir")
 
         result = theme.color("accent")
 
         assert result == "#c9a227"
 
-    def test_color_returns_key_unchanged_for_unknown_key(self):
+    def test_color_returns_key_unchanged_for_unknown_key(
+        self, theme_registry: ThemeRegistry
+    ):
         """color returns the key itself when key not in colors mapping."""
-        theme = get_theme("film_noir")
+        theme = theme_registry.get("film_noir")
 
         result = theme.color("unknown_color")
 
         assert result == "unknown_color"
 
-    def test_color_with_empty_string_returns_empty_string(self):
+    def test_color_with_empty_string_returns_empty_string(
+        self, theme_registry: ThemeRegistry
+    ):
         """color returns empty string unchanged when passed empty string."""
-        theme = get_theme("film_noir")
+        theme = theme_registry.get("film_noir")
 
         result = theme.color("")
 
         assert result == ""
 
-    def test_color_all_film_noir_keys_present(self):
+    def test_color_all_film_noir_keys_present(self, theme_registry: ThemeRegistry):
         """All expected color keys are present in Film Noir theme."""
-        theme = get_theme("film_noir")
+        theme = theme_registry.get("film_noir")
 
         expected_keys = [
             "accent",
@@ -155,25 +171,29 @@ class TestThemeConfig:
             assert key in theme.colors, f"Missing color key: {key}"
             assert theme.colors[key].startswith("#"), f"Color {key} is not a hex code"
 
-    def test_decoration_returns_string_for_known_key(self):
+    def test_decoration_returns_string_for_known_key(
+        self, theme_registry: ThemeRegistry
+    ):
         """decoration returns decoration string when key exists."""
-        theme = get_theme("film_noir")
+        theme = theme_registry.get("film_noir")
 
         result = theme.decoration("divider")
 
         assert result == "━━━✦━━━"
 
-    def test_decoration_returns_key_unchanged_for_unknown_key(self):
+    def test_decoration_returns_key_unchanged_for_unknown_key(
+        self, theme_registry: ThemeRegistry
+    ):
         """decoration returns the key itself when key not in decorations."""
-        theme = get_theme("film_noir")
+        theme = theme_registry.get("film_noir")
 
         result = theme.decoration("unknown_decoration")
 
         assert result == "unknown_decoration"
 
-    def test_decoration_all_film_noir_keys_present(self):
+    def test_decoration_all_film_noir_keys_present(self, theme_registry: ThemeRegistry):
         """All expected decoration keys are present in Film Noir theme."""
-        theme = get_theme("film_noir")
+        theme = theme_registry.get("film_noir")
 
         expected_keys = [
             "divider",
@@ -190,9 +210,9 @@ class TestThemeConfig:
 class TestThemeRegistry:
     """Tests for theme registry functions: get_theme, list_themes."""
 
-    def test_get_theme_returns_film_noir(self):
+    def test_get_theme_returns_film_noir(self, theme_registry: ThemeRegistry):
         """get_theme returns fully populated ThemeConfig for film_noir."""
-        result = get_theme("film_noir")
+        result = theme_registry.get("film_noir")
 
         assert result.name == "film_noir"
         assert result.display_name == "Film Noir"
@@ -208,21 +228,28 @@ class TestThemeRegistry:
         assert result.vocabulary["chain"] == "case thread"
         assert result.colors["accent"] == "#c9a227"
         assert result.colors["text"] == "#e8e4d9"
+        assert result.narrative.tone == (
+            "Film Noir detective investigation. Moody, atmospheric, hardboiled. "
+            "The developer is a detective investigating an unfamiliar codebase."
+        )
+        assert len(result.narrative.title_examples) == 5
+        assert result.decorations["divider"] == "━━━✦━━━"
+        assert result.icons["available"] == "○"
 
-    def test_get_theme_unknown_raises_value_error(self):
+    def test_get_theme_unknown_raises_value_error(self, theme_registry: ThemeRegistry):
         """get_theme raises ValueError for unknown theme with available
         themes in message.
         """
         with pytest.raises(ValueError) as exc_info:
-            get_theme("cyberpunk")
+            theme_registry.get("cyberpunk")
 
         error_message = str(exc_info.value)
         assert "Unknown theme: 'cyberpunk'" in error_message
         assert "film_noir" in error_message
 
-    def test_list_themes_includes_film_noir(self):
+    def test_list_themes_includes_film_noir(self, theme_registry: ThemeRegistry):
         """list_themes returns sorted list containing film_noir."""
-        result = list_themes()
+        result = theme_registry.list()
 
         assert result == ["film_noir"]
 
@@ -230,24 +257,24 @@ class TestThemeRegistry:
 class TestThemeConfigIcons:
     """Tests for ThemeConfig.icon() method."""
 
-    def test_known_icon_returns_value(self):
+    def test_known_icon_returns_value(self, theme_registry: ThemeRegistry):
         """Known icon key returns configured value."""
-        theme = get_theme("film_noir")
+        theme = theme_registry.get("film_noir")
 
         assert theme.icon("available") == "○"
         assert theme.icon("completed") == "●"
         assert theme.icon("locked") == "🔒"
         assert theme.icon("in_progress") == "◈"
 
-    def test_unknown_icon_returns_key(self):
+    def test_unknown_icon_returns_key(self, theme_registry: ThemeRegistry):
         """Unknown icon key returns the key itself as fallback."""
-        theme = get_theme("film_noir")
+        theme = theme_registry.get("film_noir")
 
         assert theme.icon("nonexistent") == "nonexistent"
 
-    def test_all_film_noir_icons_present(self):
+    def test_all_film_noir_icons_present(self, theme_registry: ThemeRegistry):
         """All expected icon keys are present in Film Noir theme."""
-        theme = get_theme("film_noir")
+        theme = theme_registry.get("film_noir")
 
         expected_keys = [
             "available",

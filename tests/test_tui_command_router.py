@@ -12,14 +12,15 @@ from hypothesis import given
 from hypothesis import strategies as st
 
 from unfamiliar.tui.commands import COMMANDS, CommandDef, CommandRouter
-from unfamiliar.tui.themes import get_theme
+from unfamiliar.tui.themes.film_noir.theme import FILM_NOIR_THEME
+from unfamiliar.tui.themes.registry import ThemeRegistry
 from unfamiliar.tui.views import CommandInfo
 
 
 @pytest.fixture
-def router() -> CommandRouter:
+def router(theme_registry: ThemeRegistry) -> CommandRouter:
     """Create a CommandRouter with Film Noir theme loaded."""
-    theme = get_theme("film_noir")
+    theme = theme_registry.get("film_noir")
     return CommandRouter(theme)
 
 
@@ -299,7 +300,9 @@ class TestCommandRouterParseProperty:
     @given(text=st.text(max_size=100))
     def test_parse_always_returns_two_tuple(self, text: str):
         """parse always returns a 2-tuple of (str, list) for any input."""
-        theme = get_theme("film_noir")
+        registry = ThemeRegistry()
+        registry.register(FILM_NOIR_THEME)
+        theme = registry.get("film_noir")
         router = CommandRouter(theme)
         result = router.parse(text)
 
@@ -311,7 +314,9 @@ class TestCommandRouterParseProperty:
     @given(text=st.text(max_size=100))
     def test_parse_first_element_never_empty_for_non_empty_input(self, text: str):
         """For non-empty input after strip, first element is never empty string."""
-        theme = get_theme("film_noir")
+        registry = ThemeRegistry()
+        registry.register(FILM_NOIR_THEME)
+        theme = registry.get("film_noir")
         router = CommandRouter(theme)
         result = router.parse(text)
 
@@ -322,7 +327,9 @@ class TestCommandRouterParseProperty:
     @given(text=st.text(max_size=100))
     def test_parse_args_always_contains_strings(self, text: str):
         """All elements in the args list are strings."""
-        theme = get_theme("film_noir")
+        registry = ThemeRegistry()
+        registry.register(FILM_NOIR_THEME)
+        theme = registry.get("film_noir")
         router = CommandRouter(theme)
         result = router.parse(text)
 

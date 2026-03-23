@@ -9,7 +9,7 @@ The default (and only) theme for v1. Features:
 
 from pathlib import Path
 
-from unfamiliar.tui.themes import NarrativeConfig, ThemeConfig
+from unfamiliar.tui.themes.base import NarrativeConfig, ThemeConfig
 
 # Path to the TCSS stylesheet (same directory as this file)
 _THEME_DIR = Path(__file__).parent

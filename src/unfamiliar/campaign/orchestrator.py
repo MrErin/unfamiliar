@@ -22,7 +22,7 @@ from unfamiliar.db import CampaignDB, open_campaign_db
 from unfamiliar.llm import create_chat_model, generate_briefing
 from unfamiliar.llm.missions.pipeline import run_mission_pipeline
 from unfamiliar.models.campaign import Campaign
-from unfamiliar.tui.themes import get_theme
+from unfamiliar.tui.themes.base import ThemeConfig
 
 logger = logging.getLogger(__name__)
 
@@ -37,6 +37,7 @@ def create_campaign(
     progress_callback: Callable[[str], None] | None = None,
     *,
     force: bool = False,
+    theme: ThemeConfig,
 ) -> Campaign:
     """Orchestrate full campaign creation: analyze → briefing → missions → persist.
 
@@ -68,6 +69,7 @@ def create_campaign(
         force: If True, overwrite existing campaign without prompting.
             If False and ACTIVE campaign exists with completed missions,
             raises CampaignExistsError.
+        theme: Theme configuration for campaign briefing and missions.
 
     Returns:
         Campaign record with status=ACTIVE.
@@ -138,6 +140,7 @@ def create_campaign(
             config=config,
             campaign_dir=campaign_dir,
             progress_callback=progress_callback,
+            theme=theme,
         )
 
 
@@ -148,6 +151,7 @@ def _run_initialization(
     config: UnfamiliarConfig,
     campaign_dir: Path,
     progress_callback: Callable[[str], None] | None,
+    theme: ThemeConfig,
 ) -> Campaign:
     """Run the full initialization pipeline for a new campaign."""
     # Step 1: Analyze repository
@@ -188,9 +192,6 @@ def _run_initialization(
     # Step 5: Run mission pipeline
     _notify(progress_callback, "Generating investigation missions...")
 
-    # Load theme for narrative style
-    theme_config = get_theme(config.theme)
-
     pipeline_result = run_mission_pipeline(
         analysis=analysis,
         briefing_result=briefing_result,
@@ -198,7 +199,7 @@ def _run_initialization(
         campaign_dir=campaign_dir,
         token_budget=config.token_budget,
         provider_name=config.provider,
-        theme_config=theme_config,
+        theme_config=theme,
     )
     logger.info(
         "Mission pipeline complete: %d categories, %d missions",
@@ -239,7 +240,6 @@ def _run_initialization(
     )
 
     return campaign
-
 
 
 def resume_campaign(

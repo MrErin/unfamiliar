@@ -37,7 +37,8 @@ from unfamiliar.tui.queries import (
     load_status_data,
 )
 from unfamiliar.tui.screens import ConfirmModal
-from unfamiliar.tui.themes import get_theme
+from unfamiliar.tui.themes.film_noir.theme import FILM_NOIR_THEME
+from unfamiliar.tui.themes.registry import ThemeRegistry
 from unfamiliar.tui.views import CompletionData, MissionSummary
 from unfamiliar.tui.widgets import (
     CommandInput,
@@ -72,8 +73,6 @@ class UnfamiliarApp(App):
         _mission_list_cache: Cache of last displayed mission list for selection.
     """
 
-    CSS_PATH = None  # Will be set dynamically from theme
-
     BINDINGS = [
         Binding("q", "quit", "Quit", priority=True),
         Binding("?", "help", "Help", priority=True),
@@ -86,6 +85,7 @@ class UnfamiliarApp(App):
         campaign_dir: Path,
         campaign_id: int,
         *,
+        theme_registry: ThemeRegistry,
         theme_name: str = "film_noir",
     ) -> None:
         """Initialize the TUI application.
@@ -96,7 +96,7 @@ class UnfamiliarApp(App):
             theme_name: Name of the theme to use (default: film_noir).
         """
         # Load theme BEFORE super().__init__() so CSS_PATH is set before compose()
-        self.theme_config = get_theme(theme_name)
+        self.theme_config = theme_registry.get(theme_name)
         self.CSS_PATH = self.theme_config.css_path
         self.router = CommandRouter(self.theme_config)
 
@@ -654,6 +654,12 @@ class UnfamiliarApp(App):
         return True
 
 
+def _create_theme_registry() -> ThemeRegistry:
+    registry = ThemeRegistry()
+    registry.register(FILM_NOIR_THEME)
+    return registry
+
+
 def run_tui(campaign_dir: Path, campaign_id: int) -> None:
     """Launch the TUI application.
 
@@ -661,7 +667,10 @@ def run_tui(campaign_dir: Path, campaign_id: int) -> None:
         campaign_dir: Path to the campaign directory.
         campaign_id: ID of the campaign to load.
     """
-    app = UnfamiliarApp(campaign_dir=campaign_dir, campaign_id=campaign_id)
+    registry = _create_theme_registry()
+    app = UnfamiliarApp(
+        campaign_dir=campaign_dir, campaign_id=campaign_id, theme_registry=registry
+    )
     app.run()
 
 

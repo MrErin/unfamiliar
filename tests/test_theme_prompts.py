@@ -7,18 +7,24 @@ All fields asserted on returned dicts. Minimum 1 error test per 2 happy path.
 from __future__ import annotations
 
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from unfamiliar.llm.missions.prompts import build_theme_prompt_vars
-from unfamiliar.tui.themes import NarrativeConfig, ThemeConfig, get_theme
+from unfamiliar.tui.themes.base import NarrativeConfig, ThemeConfig
 from unfamiliar.tui.views import get_category_display_name
+
+if TYPE_CHECKING:
+    from unfamiliar.tui.themes.registry import ThemeRegistry
 
 
 class TestBuildThemePromptVars:
     """Tests for build_theme_prompt_vars function."""
 
-    def test_with_film_noir_theme_returns_themed_vars(self):
+    def test_with_film_noir_theme_returns_themed_vars(
+        self, theme_registry: ThemeRegistry
+    ):
         """Film Noir ThemeConfig returns dict with Film Noir themed values."""
-        theme = get_theme("film_noir")
+        theme = theme_registry.get("film_noir")
 
         result = build_theme_prompt_vars(theme)
 
@@ -53,9 +59,9 @@ class TestBuildThemePromptVars:
             "Summarize what was learned and connect it to the bigger picture"
         )
 
-    def test_always_returns_four_keys(self):
+    def test_always_returns_four_keys(self, theme_registry: ThemeRegistry):
         """Both themed and fallback dicts have exactly the four required keys."""
-        theme = get_theme("film_noir")
+        theme = theme_registry.get("film_noir")
 
         themed_result = build_theme_prompt_vars(theme)
         fallback_result = build_theme_prompt_vars(None)

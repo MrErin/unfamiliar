@@ -60,8 +60,10 @@ class TestValidateGitRepo:
             repo_path=str(git_dir.resolve()),
             status=CampaignStatus.ACTIVE,
         )
+        # Create a mock config with theme attribute
+        mock_config = type("MockConfig", (), {"theme": "film_noir"})()
         with (
-            patch("unfamiliar.cli.load_config"),
+            patch("unfamiliar.cli.load_config", return_value=mock_config),
             patch(
                 "unfamiliar.cli.create_campaign",
                 return_value=mock_campaign,

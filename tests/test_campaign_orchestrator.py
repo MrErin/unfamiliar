@@ -24,6 +24,7 @@ from unfamiliar.campaign.types import CampaignInfo
 from unfamiliar.config import UnfamiliarConfig
 from unfamiliar.constants import CampaignStatus
 from unfamiliar.models.campaign import Campaign
+from unfamiliar.tui.themes.film_noir.theme import FILM_NOIR_THEME
 
 
 class TestCreateCampaign:
@@ -108,7 +109,6 @@ class TestCreateCampaign:
             patch(
                 "unfamiliar.campaign.orchestrator.create_chat_model"
             ) as mock_create_model,
-            patch("unfamiliar.campaign.orchestrator.get_theme") as mock_get_theme,
             patch("unfamiliar.campaign.orchestrator.get_campaign_dir") as mock_get_dir,
             patch(
                 "unfamiliar.campaign.orchestrator.persist_briefing_data"
@@ -122,12 +122,11 @@ class TestCreateCampaign:
             mock_pipeline.return_value = mock_pipeline_result
             mock_open_db.return_value = mock_db
             mock_create_model.return_value = MagicMock()
-            mock_get_theme.return_value = MagicMock()
             mock_get_dir.return_value = campaign_dir
             mock_persist_briefing.return_value = []
             mock_persist_pipeline.return_value = mock_persist_result
 
-            result = create_campaign(repo_path, config)
+            result = create_campaign(repo_path, config, theme=FILM_NOIR_THEME)
 
         # Assert all fields on returned campaign
         assert result.id == 42
@@ -220,7 +219,6 @@ class TestCreateCampaign:
             patch(
                 "unfamiliar.campaign.orchestrator.create_chat_model"
             ) as mock_create_model,
-            patch("unfamiliar.campaign.orchestrator.get_theme") as mock_get_theme,
             patch("unfamiliar.campaign.orchestrator.get_campaign_dir") as mock_get_dir,
             patch(
                 "unfamiliar.campaign.orchestrator.persist_briefing_data"
@@ -234,12 +232,16 @@ class TestCreateCampaign:
             mock_pipeline.return_value = mock_pipeline_result
             mock_open_db.return_value = mock_db
             mock_create_model.return_value = MagicMock()
-            mock_get_theme.return_value = MagicMock()
             mock_get_dir.return_value = campaign_dir
             mock_persist_briefing.return_value = []
             mock_persist_pipeline.return_value = mock_persist_result
 
-            create_campaign(repo_path, config, progress_callback=progress_callback)
+            create_campaign(
+                repo_path,
+                config,
+                progress_callback=progress_callback,
+                theme=FILM_NOIR_THEME,
+            )
 
         # Verify callback received expected messages in order
         assert len(callback_messages) == 9
@@ -269,7 +271,7 @@ class TestCreateCampaign:
         )
 
         with pytest.raises(CampaignOrchestrationError) as exc_info:
-            create_campaign(repo_path, config)
+            create_campaign(repo_path, config, theme=FILM_NOIR_THEME)
 
         error_message = str(exc_info.value)
         assert "not a git repository" in error_message.lower()
@@ -353,7 +355,6 @@ class TestCreateCampaign:
             patch(
                 "unfamiliar.campaign.orchestrator.create_chat_model"
             ) as mock_create_model,
-            patch("unfamiliar.campaign.orchestrator.get_theme") as mock_get_theme,
             patch("unfamiliar.campaign.orchestrator.get_campaign_dir") as mock_get_dir,
             patch(
                 "unfamiliar.campaign.orchestrator.persist_briefing_data"
@@ -367,12 +368,11 @@ class TestCreateCampaign:
             mock_pipeline.return_value = mock_pipeline_result
             mock_open_db.return_value = mock_db
             mock_create_model.return_value = MagicMock()
-            mock_get_theme.return_value = MagicMock()
             mock_get_dir.return_value = campaign_dir
             mock_persist_briefing.return_value = []
             mock_persist_pipeline.return_value = mock_persist_result
 
-            result = create_campaign(repo_path, config)
+            result = create_campaign(repo_path, config, theme=FILM_NOIR_THEME)
 
         # Verify delete was called with existing campaign ID
         mock_db.campaign_repo.delete.assert_called_once_with(99)

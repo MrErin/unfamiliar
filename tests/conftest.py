@@ -35,6 +35,8 @@ from unfamiliar.db.repositories import (
     ModuleRepository,
 )
 from unfamiliar.models import Campaign
+from unfamiliar.tui.themes.film_noir.theme import FILM_NOIR_THEME
+from unfamiliar.tui.themes.registry import ThemeRegistry
 
 if TYPE_CHECKING:
     from tree_sitter import Node
@@ -66,6 +68,14 @@ Repos = namedtuple(
 
 
 @pytest.fixture
+def theme_registry() -> ThemeRegistry:
+    """Theme registry with Film Noir theme registered."""
+    registry = ThemeRegistry()
+    registry.register(FILM_NOIR_THEME)
+    return registry
+
+
+@pytest.fixture
 def db_conn():
     """Create an in-memory SQLite database with schema initialized.
 
@@ -80,11 +90,14 @@ def db_conn():
     yield conn
     conn.close()
 
+
 @pytest.fixture
 def mock_checkpointer():
     """Fixture that patches _checkpoint_context and yields the checkpointer mock"""
 
-    with patch("unfamiliar.llm.missions.pipeline._checkpoint_context") as mock_checkpointer:
+    with patch(
+        "unfamiliar.llm.missions.pipeline._checkpoint_context"
+    ) as mock_checkpointer:
         mock_checkpointer.return_value.__enter__.return_value = MagicMock()
         mock_checkpointer.return_value.__exit__.return_value = False
         yield mock_checkpointer.return_value.__enter__.return_value
