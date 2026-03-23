@@ -127,16 +127,21 @@ def resolve_js_ts_import(
     if not import_target.startswith("."):
         return None
 
-    # Resolve relative path
-    importing_dir = str(Path(importing_file).parent)
-    if importing_dir == ".":
-        importing_dir = ""
-
-    # Normalize the import target
-    target = import_target.lstrip("./")
+    # Resolve relative path, correctly handling both ./ and ../ segments.
+    # Path's / operator handles ./ stripping; we normalize .. manually to
+    # avoid os.path.normpath (which is the only stdlib option but adds a dep).
+    raw = Path(importing_file).parent / import_target
+    parts: list[str] = []
+    for part in raw.parts:
+        if part == "..":
+            if parts:
+                parts.pop()
+        elif part != ".":
+            parts.append(part)
+    resolved = "/".join(parts) if parts else ""
 
     # Build candidate paths to try
-    candidates = _build_js_ts_candidates(importing_dir, target, extensions)
+    candidates = _build_js_ts_candidates("", resolved, extensions)
 
     for candidate in candidates:
         if candidate in repo_files:

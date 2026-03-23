@@ -221,7 +221,7 @@ class ModuleRepository:
         category_json = _serialize_categories(module.category_relevance)
 
         try:
-            self._conn.execute(
+            cursor = self._conn.execute(
                 """
                 UPDATE module SET
                     name = ?, path = ?, description = ?, file_count = ?,
@@ -240,6 +240,8 @@ class ModuleRepository:
                 ),
             )
             self._conn.commit()
+            if cursor.rowcount == 0:
+                raise DatabaseError(f"No module found with id: {module.id}")
         except sqlite3.Error as exc:
             raise DatabaseError("Failed to update module") from exc
 

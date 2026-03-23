@@ -141,7 +141,7 @@ class CampaignRepository:
         """
         now = datetime.now(UTC).isoformat()
         try:
-            self._conn.execute(
+            cursor = self._conn.execute(
                 """
                 UPDATE campaign SET status = ?, updated_at = ?
                 WHERE id = ?
@@ -149,6 +149,8 @@ class CampaignRepository:
                 (str(status), now, campaign_id),
             )
             self._conn.commit()
+            if cursor.rowcount == 0:
+                raise DatabaseError(f"No campaign found with id: {campaign_id}")
         except sqlite3.Error as exc:
             raise DatabaseError("Failed to update campaign status") from exc
 
@@ -166,7 +168,7 @@ class CampaignRepository:
 
         now = datetime.now(UTC).isoformat()
         try:
-            self._conn.execute(
+            cursor = self._conn.execute(
                 """
                 UPDATE campaign SET
                     repo_path = ?, schema_version = ?, mode = ?,
@@ -185,6 +187,8 @@ class CampaignRepository:
                 ),
             )
             self._conn.commit()
+            if cursor.rowcount == 0:
+                raise DatabaseError(f"No campaign found with id: {campaign.id}")
         except sqlite3.Error as exc:
             raise DatabaseError("Failed to update campaign") from exc
 
@@ -201,11 +205,13 @@ class CampaignRepository:
             DatabaseError: If deletion fails.
         """
         try:
-            self._conn.execute(
+            cursor = self._conn.execute(
                 "DELETE FROM campaign WHERE id = ?",
                 (campaign_id,),
             )
             self._conn.commit()
+            if cursor.rowcount == 0:
+                raise DatabaseError(f"No campaign found with id: {campaign_id}")
         except sqlite3.Error as exc:
             raise DatabaseError("Failed to delete campaign") from exc
 

@@ -306,43 +306,6 @@ def reopen(
             raise typer.Exit(1) from exc
 
 
-@app.command()
-def reconnect(
-    campaign: str = typer.Argument(  # noqa: B008 — Typer requires function call as default for Argument
-        ..., help="Campaign name or ID to reconnect."
-    ),
-    new_path: Path = typer.Argument(  # noqa: B008 — Typer requires function call as default for Argument
-        ...,
-        exists=True,
-        file_okay=False,
-        dir_okay=True,
-        resolve_path=True,
-        help="New repository path for the campaign.",
-    ),
-) -> None:
-    """Re-link an orphaned campaign to a new repository path.
-
-    Use when a campaign's original repository has moved or renamed.
-    """
-    _validate_git_repo(new_path)
-
-    try:
-        load_config()
-    except ConfigError as exc:
-        typer.secho(f"Configuration error: {exc}", fg=typer.colors.RED, err=True)
-        raise typer.Exit(1) from exc
-
-    # For now, this is a placeholder - the full reconnect logic needs
-    # the campaign ID lookup which isn't implemented yet
-    typer.secho(
-        f"[placeholder] Would reconnect campaign '{campaign}' to: {new_path}",
-        fg=typer.colors.YELLOW,
-    )
-    typer.secho(
-        "Reconnect will be fully implemented after the TUI phase.",
-        fg=typer.colors.CYAN,
-    )
-
 
 @app.command()
 def upgrade(

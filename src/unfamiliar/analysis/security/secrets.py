@@ -33,7 +33,7 @@ def scan_for_secrets(
 
     Returns:
         List of SecretFinding objects for detected secrets.
-        Returns empty list on errors or if detect-secrets is unavailable.
+        Returns empty list if no secrets are found or on scan errors.
     """
 
     findings: list[SecretFinding] = []

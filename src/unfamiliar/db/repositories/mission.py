@@ -298,7 +298,7 @@ class MissionRepository:
         """
         now = datetime.now(UTC).isoformat()
         try:
-            self._conn.execute(
+            cursor = self._conn.execute(
                 """
                 UPDATE mission SET status = ?, completion_method = ?, updated_at = ?
                 WHERE id = ?
@@ -311,6 +311,8 @@ class MissionRepository:
                 ),
             )
             self._conn.commit()
+            if cursor.rowcount == 0:
+                raise DatabaseError(f"No mission found with id: {mission_id}")
         except sqlite3.Error as exc:
             raise DatabaseError("Failed to update mission status") from exc
 
