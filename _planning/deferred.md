@@ -31,3 +31,16 @@ Items flagged for a future phase. Check at the start of each planning phase. Rem
 - **Command reference header styling** *(noted 2026-03-19, Phase 18 UA, defer to polish)*: "Commands" header in the right panel should be larger or otherwise differentiated from the rest of the commands.
 
 - **Re-open closed case functionality** *(noted 2026-03-19, Phase 18 UA, defer to polish)*: Need a means of re-opening a closed case. `unfamiliar resume` is for picking up the last case, but there's no way to reopen a case that's been closed.
+
+- **Hardcoded TUI strings for theme isolation** *(noted 2026-03-23, defer to theme work)*:
+  The following strings should move to `ThemeConfig` for full theme configurability:
+
+  **app.py:**
+  - `on_mount` welcome messages (L150-173) — "Welcome back, Detective." and three prompt variants
+  - `_close_campaign` summary (L556-563) — "The investigation has concluded." / "Thank you for your service, Detective."
+  - `_handle_notebook` placeholder (L437) — "Notebook (v1.1 feature):"
+  - `_handle_unlock` error messages (L447-457) — usage examples with command syntax
+
+  **content.py:** Already uses `self.theme.vocab()` and `self.theme.alias()` — no changes needed.
+
+  **Action**: Add `welcome_*`, `close_*`, and `error_*` message templates to `ThemeConfig` or a nested `MessageConfig` class. Pass themed messages from `on_mount` instead of hardcoding.

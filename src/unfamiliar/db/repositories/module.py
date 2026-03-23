@@ -86,8 +86,8 @@ class ModuleRepository:
     def create_many(self, modules: list[Module]) -> list[Module]:
         """Bulk insert modules and return them with ids populated.
 
-        More efficient than individual inserts for analysis results
-        that produce many modules at once.
+        Inserts multiple records in a single transaction (N round-trips,
+        not batch insert due to SQLite RETURNING limitations)
 
         Args:
             modules: List of Modules without ids.

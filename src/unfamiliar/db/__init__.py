@@ -46,6 +46,10 @@ class CampaignDB:
     Provides named access to the connection and all repositories
     Supports context manager protocol for automatic connection cleanup
 
+    NOTE: Long-lived consumers (e.g., Textual apps) may intentionally
+    bypass the context manager and call close() manually. This is expected
+    for async widget lifecycles that don't support `with` blocks.
+
     Usage:
         with open_campaign_db(campaign_dir) as db:
             campaign = db.campaigns.create(Campaign(...))

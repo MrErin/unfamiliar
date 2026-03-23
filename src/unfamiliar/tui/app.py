@@ -125,6 +125,8 @@ class UnfamiliarApp(App):
         """Initialize the application on mount."""
         # Open database
         self.db = open_campaign_db(self.campaign_dir)
+        # Long-lived DB connection — managed manually, not via context manager
+        # (Textual widget lifecycle doesn't support `with` blocks)
 
         # Load campaign
         self.campaign = self.db.campaign_repo.get(self.campaign_id)
@@ -325,10 +327,13 @@ class UnfamiliarApp(App):
 
         # Get unlocked mission titles
         unlocked_titles = []
-        for unlocked_id in result.unlocked_ids:
-            unlocked = self.db.mission_repo.get(unlocked_id)
-            if unlocked:
-                unlocked_titles.append(unlocked.title_plain)
+        unlocked_missions = self.db.mission_repo.get_by_ids(result.unlocked_ids)
+        for mission in unlocked_missions:
+            self.notify(
+                f"{self.theme_config.vocab('mission').title()} unlocked: {mission.title_plain}",
+                title="New lead",
+                severity="information",
+            )
 
         # Get progress
         progress = load_header_data(self.db, self.campaign)

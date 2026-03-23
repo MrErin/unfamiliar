@@ -402,7 +402,7 @@ class TestReopenCampaign:
         """Nonexistent campaign ID raises error."""
         db = open_campaign_db(tmp_path)
 
-        with pytest.raises(MissionStatusError) as exc_info:
+        with pytest.raises(CampaignStatusError) as exc_info:
             reopen_campaign(db, 99999)
 
         assert "not found" in str(exc_info.value)

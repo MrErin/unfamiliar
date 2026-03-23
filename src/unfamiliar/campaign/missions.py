@@ -172,9 +172,9 @@ def reopen_campaign(db: CampaignDB, campaign_id: int) -> None:
     """
     campaign = db.campaign_repo.get(campaign_id)
     if campaign is None:
-        raise MissionStatusError(
+        raise CampaignStatusError(
             campaign_id,
-            MissionStatus.LOCKED,  # Using LOCKED as placeholder status
+            CampaignStatus.CLOSED,  # Placeholder for not-found (no valid status exists)
             f"Campaign {campaign_id} not found",
         )
 

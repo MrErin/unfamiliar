@@ -16,7 +16,9 @@ from unfamiliar.campaign import (
     resume_campaign,
 )
 from unfamiliar.config import ConfigError, get_campaign_dir, load_config
+from unfamiliar.constants import CampaignStatus
 from unfamiliar.db import open_campaign_db
+from unfamiliar.tui import run_tui
 from unfamiliar.tui.themes.film_noir.theme import FILM_NOIR_THEME
 from unfamiliar.tui.themes.registry import ThemeRegistry
 
@@ -170,9 +172,9 @@ def campaigns() -> None:
         # Format status with color
         if info.is_orphaned:
             status_str = typer.style("ORPHANED", fg=typer.colors.RED)
-        elif info.status.value == "active":
+        elif info.status.value == CampaignStatus.ACTIVE:
             status_str = typer.style("ACTIVE", fg=typer.colors.GREEN)
-        elif info.status.value == "initializing":
+        elif info.status.value == CampaignStatus.INITIALIZING:
             status_str = typer.style("INITIALIZING", fg=typer.colors.YELLOW)
         else:
             status_str = typer.style(info.status.value.upper(), fg=typer.colors.WHITE)
@@ -384,6 +386,5 @@ def _launch_tui(campaign_dir: Path, campaign_id: int) -> None:
         campaign_dir: Path to the campaign directory.
         campaign_id: ID of the campaign to load.
     """
-    from unfamiliar.tui import run_tui
 
     run_tui(campaign_dir, campaign_id)

@@ -243,6 +243,17 @@ class MissionRepository:
         ).fetchall()
         return [_row_to_mission(row) for row in rows]
 
+    def get_by_ids(self, ids: list[int]) -> list[Mission]:
+        """Fetch multiple missions by ID in a single query."""
+        if not ids:
+            return []
+        placeholders = ",".join("?" * len(ids))
+        cursor = self.conn.execute(
+            f"SELECT * FROM missions WHERE id IN ({placeholders})",
+            ids,
+        )
+        return [self._row_to_mission(row) for row in cursor.fetchall()]
+
     def get_by_category(
         self, campaign_id: int, category: InvestigationCategory
     ) -> list[Mission]:
