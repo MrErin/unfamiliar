@@ -15,7 +15,6 @@ from unfamiliar.llm.exceptions import (
     MissionGenerationError,
     ProviderError,
     RetryableError,
-    TokenBudgetExceededError,
 )
 
 
@@ -63,20 +62,6 @@ class TestAuthenticationError:
         error = AuthenticationError("invalid API key")
 
         assert str(error) == "invalid API key"
-
-
-class TestTokenBudgetExceededError:
-    """Tests for TokenBudgetExceededError exception."""
-
-    def test_inherits_from_llm_error(self):
-        """TokenBudgetExceededError is a subclass of LLMError."""
-        assert issubclass(TokenBudgetExceededError, LLMError)
-
-    def test_accepts_message_argument(self):
-        """TokenBudgetExceededError accepts and stores a message string."""
-        error = TokenBudgetExceededError("budget of 50000 exceeded")
-
-        assert str(error) == "budget of 50000 exceeded"
 
 
 class TestBriefingGenerationError:
@@ -206,14 +191,6 @@ class TestPolymorphicCatch:
         assert exc_info.value.category == "refactor"
         assert exc_info.value.attempts == 3
 
-    def test_token_budget_exceeded_catchable_as_llm_error(self):
-        """TokenBudgetExceededError can be caught via 'except LLMError'."""
-        with pytest.raises(LLMError) as exc_info:
-            raise TokenBudgetExceededError("budget exceeded")
-
-        assert isinstance(exc_info.value, TokenBudgetExceededError)
-        assert str(exc_info.value) == "budget exceeded"
-
     def test_all_exceptions_catchable_as_exception(self):
         """All LLM exceptions can be caught via 'except Exception'."""
         exceptions_to_test = [
@@ -221,7 +198,6 @@ class TestPolymorphicCatch:
             AuthenticationError("a"),
             BriefingGenerationError("b"),
             MissionGenerationError("m"),
-            TokenBudgetExceededError("t"),
         ]
 
         for exc in exceptions_to_test:

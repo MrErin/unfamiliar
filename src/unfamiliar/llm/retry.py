@@ -236,19 +236,23 @@ def _extract_rate_limit_info(exc: Exception) -> str | None:
 def _extract_status_code(exc: Exception) -> int | None:
     """Extract HTTP status code from various exception types."""
     # LangChain/LangGraph exceptions may have status_code attribute
-    if hasattr(exc, "status_code"):
-        return exc.status_code  # type: ignore[no-any-return]
+    status_code = getattr(exc, "status_code", None)
+    if isinstance(status_code, int):
+        return status_code
 
     # HTTPx/httpcore exceptions
-    if hasattr(exc, "response") and hasattr(exc.response, "status_code"):
-        return exc.response.status_code  # type: ignore[no-any-return]
+    response = getattr(exc, "response", None)
+    if response is not None:
+        status_code = getattr(response, "status_code", None)
+        if isinstance(status_code, int):
+            return status_code
 
     # Some exceptions store it in .code
-    if hasattr(exc, "code"):
+    code = getattr(exc, "code", None)
+    if code is not None:
         try:
-            return int(exc.code)  # type: ignore[arg-type]
+            return int(code)
         except (TypeError, ValueError):
-            # Code exists but isn't an int-convertible value
             pass
 
     return None

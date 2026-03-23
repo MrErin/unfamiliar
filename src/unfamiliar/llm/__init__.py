@@ -20,7 +20,6 @@ Public API:
         AuthenticationError,
         BriefingGenerationError,
         MissionGenerationError,
-        TokenBudgetExceededError,
     )
 """
 
@@ -32,7 +31,6 @@ from unfamiliar.llm.exceptions import (
     LLMError,
     MissionGenerationError,
     ProviderError,
-    TokenBudgetExceededError,
 )
 from unfamiliar.llm.missions import (
     CATEGORY_ORDER,
@@ -58,5 +56,4 @@ __all__ = [
     "AuthenticationError",
     "BriefingGenerationError",
     "MissionGenerationError",
-    "TokenBudgetExceededError",
 ]

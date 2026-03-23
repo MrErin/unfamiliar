@@ -14,6 +14,7 @@ import multiprocessing
 import sqlite3
 from collections import namedtuple
 from typing import TYPE_CHECKING
+from unittest.mock import MagicMock, patch
 
 import pytest
 from hypothesis import HealthCheck, settings
@@ -78,6 +79,15 @@ def db_conn():
     init_database(conn)
     yield conn
     conn.close()
+
+@pytest.fixture
+def mock_checkpointer():
+    """Fixture that patches _checkpoint_context and yields the checkpointer mock"""
+
+    with patch("unfamiliar.llm.missions.pipeline._checkpoint_context") as mock_checkpointer:
+        mock_checkpointer.return_value.__enter__.return_value = MagicMock()
+        mock_checkpointer.return_value.__exit__.return_value = False
+        yield mock_checkpointer.return_value.__enter__.return_value
 
 
 @pytest.fixture

@@ -199,3 +199,4 @@ class CategoryMissionsResponse(BaseModel):
             "Each mission can appear in at most one chain."
         ),
     )
+    warnings: list[str] = []

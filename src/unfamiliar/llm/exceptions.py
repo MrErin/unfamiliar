@@ -14,9 +14,6 @@ class LLMError(Exception):
 class RetryableError(LLMError):
     """Raised when an LLM call fails due to transient issues."""
 
-    attempts: int = 1
-    category: str = ""
-
 
 class ProviderError(LLMError):
     """Raised when a provider cannot be initialized or is unknown.
@@ -62,14 +59,3 @@ class MissionGenerationError(RetryableError):
         self.attempts = attempts
         detail = f"category '{category}'" if category else "mission generation"
         super().__init__(f"{message} ({detail}, after {attempts} attempt(s))")
-
-
-class TokenBudgetExceededError(LLMError):
-    """Raised when the context exceeds the configured token budget.
-
-    This is a future-proofing exception for when we add strict
-    budget enforcement. Currently, the context builder truncates
-    gracefully instead.
-    """
-
-    pass

@@ -69,14 +69,10 @@ class TestTruncationResult:
         result = TruncationResult(
             recovered_data=response,
             is_truncated=False,
-            last_complete_index=None,
-            resume_hint=None,
         )
 
         assert result.recovered_data is response
         assert result.is_truncated is False
-        assert result.last_complete_index is None
-        assert result.resume_hint is None
 
     def test_recovered_partial_state_all_fields_set_correctly(self):
         """Recovered partial state: valid model, is_truncated=True,
@@ -99,42 +95,30 @@ class TestTruncationResult:
         result = TruncationResult(
             recovered_data=response,
             is_truncated=True,
-            last_complete_index=0,
-            resume_hint="Continue after 'Partial'.",
         )
 
         assert result.recovered_data is response
         assert result.is_truncated is True
-        assert result.last_complete_index == 0
-        assert result.resume_hint == "Continue after 'Partial'."
 
     def test_nothing_recovered_state_all_fields_set_correctly(self):
         """Nothing recovered state: None, is_truncated=True, index None, hint set."""
         result = TruncationResult(
             recovered_data=None,
             is_truncated=True,
-            last_complete_index=None,
-            resume_hint="No JSON object found in response",
         )
 
         assert result.recovered_data is None
         assert result.is_truncated is True
-        assert result.last_complete_index is None
-        assert result.resume_hint == "No JSON object found in response"
 
     def test_empty_input_state_all_fields_set_correctly(self):
         """Empty input state: None, is_truncated=False, all others None."""
         result = TruncationResult(
             recovered_data=None,
             is_truncated=False,
-            last_complete_index=None,
-            resume_hint=None,
         )
 
         assert result.recovered_data is None
         assert result.is_truncated is False
-        assert result.last_complete_index is None
-        assert result.resume_hint is None
 
 
 class TestDetectTruncationCompleteResponse:
@@ -153,8 +137,6 @@ class TestDetectTruncationCompleteResponse:
         assert isinstance(result.recovered_data, CategoryMissionsResponse)
         assert len(result.recovered_data.missions) == 1
         assert result.recovered_data.missions[0].title_plain == "First Mission"
-        assert result.last_complete_index is None
-        assert result.resume_hint is None
 
     def test_json_in_markdown_fence_extracted_and_parsed(self):
         """JSON wrapped in markdown code fence is extracted and parsed."""
@@ -168,8 +150,6 @@ class TestDetectTruncationCompleteResponse:
         assert result.recovered_data is not None
         assert len(result.recovered_data.missions) == 1
         assert result.recovered_data.missions[0].title_plain == "Fenced Mission"
-        assert result.last_complete_index is None
-        assert result.resume_hint is None
 
     def test_complete_json_with_multiple_missions_all_recovered(self):
         """Complete JSON with multiple missions returns all with is_truncated=False."""
@@ -186,8 +166,6 @@ class TestDetectTruncationCompleteResponse:
         assert result.recovered_data.missions[0].title_plain == "Mission One"
         assert result.recovered_data.missions[1].title_plain == "Mission Two"
         assert result.recovered_data.missions[2].title_plain == "Mission Three"
-        assert result.last_complete_index is None
-        assert result.resume_hint is None
 
     def test_complete_json_with_chains_field_parsed(self):
         """Complete JSON with chains field is parsed correctly."""
@@ -211,8 +189,6 @@ class TestDetectTruncationCompleteResponse:
         assert result.recovered_data is not None
         assert len(result.recovered_data.chains) == 1
         assert result.recovered_data.chains[0].name_plain == "Test Chain"
-        assert result.last_complete_index is None
-        assert result.resume_hint is None
 
 
 class TestDetectTruncationEmptyInput:
@@ -224,8 +200,6 @@ class TestDetectTruncationEmptyInput:
 
         assert result.recovered_data is None
         assert result.is_truncated is False
-        assert result.last_complete_index is None
-        assert result.resume_hint is None
 
     def test_whitespace_only_returns_not_truncated_none_data(self):
         """Whitespace-only string returns (None, False, None, None) per contract."""
@@ -233,8 +207,6 @@ class TestDetectTruncationEmptyInput:
 
         assert result.recovered_data is None
         assert result.is_truncated is False
-        assert result.last_complete_index is None
-        assert result.resume_hint is None
 
 
 class TestDetectTruncationTruncatedResponse:
@@ -272,8 +244,6 @@ class TestDetectTruncationTruncatedResponse:
 
         assert result.is_truncated is True
         assert result.recovered_data is None
-        assert result.last_complete_index is None
-        assert result.resume_hint is not None
 
     def test_truncated_response_with_two_complete_missions_recovers_both(self):
         """Truncated after two complete missions: repair extracts both.
@@ -300,34 +270,6 @@ class TestDetectTruncationTruncatedResponse:
         assert result.recovered_data.missions[0].title_plain == "First Complete"
         assert result.recovered_data.missions[1].title_plain == "Second Complete"
 
-    def test_resume_hint_contains_last_complete_mission_title(self):
-        """Resume hint includes the title_plain of the last recovered mission.
-
-        Note: The implementation repairs truncated JSON in _extract_json before
-        reaching _recover_truncated_json_with_info, so repaired JSON parses
-        as complete (is_truncated=False). This test verifies recovery works.
-        """
-        mission1 = _make_minimal_mission_dict("First Mission")
-        mission2 = _make_minimal_mission_dict("Second Mission")
-        mission3_partial = '{"title": "Third Incomplete"'
-
-        json_text = (
-            '{"missions": ['
-            + json.dumps(mission1)
-            + ", "
-            + json.dumps(mission2)
-            + ", "
-            + mission3_partial
-        )
-
-        result = detect_truncation(json_text, CategoryMissionsResponse)
-
-        assert result.recovered_data is not None
-        assert len(result.recovered_data.missions) == 2
-        # The repaired JSON parses as complete since recovery happens in _extract_json
-        assert result.recovered_data.missions[0].title_plain == "First Mission"
-        assert result.recovered_data.missions[1].title_plain == "Second Mission"
-
     def test_truncated_mid_key_recovers_previous_missions(self):
         """Truncated in the middle of a key name recovers previous complete missions."""
         mission1 = _make_minimal_mission_dict("Complete Mission")
@@ -349,14 +291,6 @@ class TestDetectTruncationTruncatedResponse:
         assert result.recovered_data is not None
         assert len(result.recovered_data.missions) == 1
 
-    def test_single_character_input_returns_no_json_hint(self):
-        """Single character input returns appropriate error hint."""
-        result = detect_truncation("{", CategoryMissionsResponse)
-
-        assert result.recovered_data is None
-        assert result.is_truncated is True
-        assert result.resume_hint is not None
-
     def test_truncated_immediately_after_array_start_no_missions(self):
         """Truncated right after 'missions': [ with no objects."""
         json_text = '{"missions": ['
@@ -365,7 +299,6 @@ class TestDetectTruncationTruncatedResponse:
 
         assert result.is_truncated is True
         assert result.recovered_data is None
-        assert result.last_complete_index is None
 
 
 class TestDetectTruncationInvalidInput:
@@ -379,8 +312,6 @@ class TestDetectTruncationInvalidInput:
 
         assert result.recovered_data is None
         assert result.is_truncated is True
-        assert result.last_complete_index is None
-        assert result.resume_hint == "No JSON object found in response"
 
     def test_invalid_json_syntax_returns_recovery_failure(self):
         """Malformed JSON that cannot be parsed returns recovery failure."""
@@ -390,8 +321,6 @@ class TestDetectTruncationInvalidInput:
 
         assert result.recovered_data is None
         assert result.is_truncated is True
-        assert result.last_complete_index is None
-        assert result.resume_hint is not None
 
     def test_json_without_missions_field_cannot_recover(self):
         """JSON with wrong structure (no missions field) cannot recover."""
@@ -401,8 +330,6 @@ class TestDetectTruncationInvalidInput:
 
         assert result.recovered_data is None
         assert result.is_truncated is True
-        assert result.last_complete_index is None
-        assert result.resume_hint is not None
 
     def test_unclosed_markdown_fence_with_truncated_json_recovers(self):
         """Unclosed markdown fence with truncated JSON: repair extracts mission.

@@ -12,6 +12,7 @@ from unfamiliar.analysis.models import (
     DetectedModule,
     EntryPoint,
     FileTestInfo,
+    FunctionDef,
     ImportGraph,
     ParsedFile,
     ParsedImport,
@@ -313,6 +314,336 @@ class TestBuildMissionContextDependenciesCategory:
         assert "requests" in result
 
 
+class TestBuildMissionContextDataFlowCategory:
+    """Tests for build_mission_context() with DATA_FLOW category."""
+
+    def test_data_flow_category_includes_import_relationships(self):
+        """DATA_FLOW category includes import relationship information."""
+        import_graph = ImportGraph(
+            edges={
+                "src/a.py": {"src/b.py"},
+                "src/b.py": {"src/c.py"},
+            },
+            in_degree={"src/a.py": 0, "src/b.py": 1, "src/c.py": 1},
+        )
+        analysis = make_analysis_result(import_graph=import_graph)
+        briefing = make_briefing_result()
+
+        result = build_mission_context(
+            analysis=analysis,
+            briefing_result=briefing,
+            category=InvestigationCategory.DATA_FLOW,
+            previous_missions=[],
+        )
+
+        assert "## Data Flow Context" in result
+        assert "### Import Relationships" in result
+
+    def test_data_flow_category_shows_data_processing_files(self):
+        """DATA_FLOW category shows files with data transformation keywords."""
+        scored_files = [
+            ScoredFile(path="src/transform/user_transform.py", score=50, reasons=[]),
+            ScoredFile(path="src/validators/data_validator.py", score=40, reasons=[]),
+        ]
+        analysis = make_analysis_result(scored_files=scored_files)
+        briefing = make_briefing_result()
+
+        result = build_mission_context(
+            analysis=analysis,
+            briefing_result=briefing,
+            category=InvestigationCategory.DATA_FLOW,
+            previous_missions=[],
+        )
+
+        assert "### Data Processing Files" in result
+
+
+class TestBuildMissionContextConventionsCategory:
+    """Tests for build_mission_context() with CONVENTIONS category."""
+
+    def test_conventions_category_includes_conventions_context(self):
+        """CONVENTIONS category output includes conventions-relevant sections."""
+        languages = {"python": 15, "typescript": 3}
+        analysis = make_analysis_result(languages=languages)
+        briefing = make_briefing_result()
+
+        result = build_mission_context(
+            analysis=analysis,
+            briefing_result=briefing,
+            category=InvestigationCategory.CONVENTIONS,
+            previous_missions=[],
+        )
+
+        assert "## Conventions Context" in result
+        assert "### Language Distribution" in result
+
+    def test_conventions_category_shows_import_style(self):
+        """CONVENTIONS category shows relative vs absolute import counts."""
+        parsed_files = {
+            "src/a.py": ParsedFile(
+                path="src/a.py",
+                language="python",
+                imports=[
+                    ParsedImport(
+                        source_path="src/a.py", target=".utils", is_relative=True
+                    ),
+                    ParsedImport(
+                        source_path="src/a.py",
+                        target="unfamiliar.core",
+                        is_relative=False,
+                    ),
+                ],
+            ),
+        }
+        analysis = make_analysis_result(parsed_files=parsed_files)
+        briefing = make_briefing_result()
+
+        result = build_mission_context(
+            analysis=analysis,
+            briefing_result=briefing,
+            category=InvestigationCategory.CONVENTIONS,
+            previous_missions=[],
+        )
+
+        assert "### Import Style" in result
+        assert "Relative imports:" in result
+
+    def test_conventions_category_shows_function_prefixes(self):
+        """CONVENTIONS category shows common function naming patterns."""
+
+        parsed_files = {
+            "src/handlers.py": ParsedFile(
+                path="src/handlers.py",
+                language="python",
+                definitions=[
+                    FunctionDef(
+                        name="handle_request",
+                        line_start=1,
+                        line_end=10,
+                        is_async=False,
+                        kind="function",
+                    ),
+                    FunctionDef(
+                        name="handle_response",
+                        line_start=12,
+                        line_end=20,
+                        is_async=False,
+                        kind="function",
+                    ),
+                    FunctionDef(
+                        name="get_user",
+                        line_start=22,
+                        line_end=30,
+                        is_async=False,
+                        kind="function",
+                    ),
+                ],
+            ),
+        }
+        analysis = make_analysis_result(parsed_files=parsed_files)
+        briefing = make_briefing_result()
+
+        result = build_mission_context(
+            analysis=analysis,
+            briefing_result=briefing,
+            category=InvestigationCategory.CONVENTIONS,
+            previous_missions=[],
+        )
+
+        assert "### Common Function Prefixes" in result
+        assert "handle_" in result
+
+    def test_conventions_category_shows_test_naming_patterns(self):
+        """CONVENTIONS category shows test file naming conventions."""
+        test_info = FileTestInfo(
+            test_files={
+                "tests/test_main.py",
+                "tests/test_utils.py",
+                "tests/api.spec.ts",
+            },
+            tier="basic",
+        )
+        analysis = make_analysis_result(test_info=test_info)
+        briefing = make_briefing_result()
+
+        result = build_mission_context(
+            analysis=analysis,
+            briefing_result=briefing,
+            category=InvestigationCategory.CONVENTIONS,
+            previous_missions=[],
+        )
+
+        assert "### Test File Naming" in result
+        assert "test_*" in result
+
+    def test_conventions_category_shows_top_level_organization(self):
+        """CONVENTIONS category shows directory organization."""
+        scored_files = [
+            ScoredFile(path="src/core.py", score=50, reasons=[]),
+            ScoredFile(path="src/utils.py", score=40, reasons=[]),
+            ScoredFile(path="tests/test_core.py", score=30, reasons=[]),
+        ]
+        analysis = make_analysis_result(scored_files=scored_files)
+        briefing = make_briefing_result()
+
+        result = build_mission_context(
+            analysis=analysis,
+            briefing_result=briefing,
+            category=InvestigationCategory.CONVENTIONS,
+            previous_missions=[],
+        )
+
+        assert "### Top-Level Organization" in result
+        assert "src/" in result
+
+
+class TestBuildMissionContextDomainBusinessLogicCategory:
+    """Tests for build_mission_context() with DOMAIN_BUSINESS_LOGIC category."""
+
+    def test_domain_business_logic_includes_context_section(self):
+        """DOMAIN_BUSINESS_LOGIC category output includes domain context section."""
+        analysis = make_analysis_result()
+        briefing = make_briefing_result()
+
+        result = build_mission_context(
+            analysis=analysis,
+            briefing_result=briefing,
+            category=InvestigationCategory.DOMAIN_BUSINESS_LOGIC,
+            previous_missions=[],
+        )
+
+        assert "## Domain Business Logic Context" in result
+
+    def test_domain_business_logic_shows_domain_files(self):
+        """DOMAIN_BUSINESS_LOGIC shows files in domain-like directories."""
+        scored_files = [
+            ScoredFile(path="src/models/user.py", score=50, reasons=[]),
+            ScoredFile(path="src/services/auth.py", score=40, reasons=[]),
+            ScoredFile(path="src/core/engine.py", score=30, reasons=[]),
+        ]
+        analysis = make_analysis_result(scored_files=scored_files)
+        briefing = make_briefing_result()
+
+        result = build_mission_context(
+            analysis=analysis,
+            briefing_result=briefing,
+            category=InvestigationCategory.DOMAIN_BUSINESS_LOGIC,
+            previous_missions=[],
+        )
+
+        assert "### Domain Business Logic Files" in result
+        assert "src/models/user.py" in result
+        assert "src/services/auth.py" in result
+
+    def test_domain_business_logic_shows_rich_classes(self):
+        """DOMAIN_BUSINESS_LOGIC shows classes with multiple methods."""
+        from unfamiliar.analysis.models import FunctionDef
+
+        parsed_files = {
+            "src/user.py": ParsedFile(
+                path="src/user.py",
+                language="python",
+                definitions=[
+                    FunctionDef(
+                        name="User",
+                        line_start=1,
+                        line_end=50,
+                        is_async=False,
+                        kind="class",
+                    ),
+                    FunctionDef(
+                        name="__init__",
+                        line_start=2,
+                        line_end=10,
+                        is_async=False,
+                        kind="function",
+                    ),
+                    FunctionDef(
+                        name="get_name",
+                        line_start=12,
+                        line_end=20,
+                        is_async=False,
+                        kind="function",
+                    ),
+                    FunctionDef(
+                        name="set_name",
+                        line_start=22,
+                        line_end=30,
+                        is_async=False,
+                        kind="function",
+                    ),
+                    FunctionDef(
+                        name="validate",
+                        line_start=32,
+                        line_end=40,
+                        is_async=False,
+                        kind="function",
+                    ),
+                ],
+            ),
+        }
+        analysis = make_analysis_result(parsed_files=parsed_files)
+        briefing = make_briefing_result()
+
+        result = build_mission_context(
+            analysis=analysis,
+            briefing_result=briefing,
+            category=InvestigationCategory.DOMAIN_BUSINESS_LOGIC,
+            previous_missions=[],
+        )
+
+        assert "### Rich Domain Classes" in result
+        assert "src/user.py.User" in result
+        assert "methods" in result
+
+    def test_domain_business_logic_shows_entry_points(self):
+        """DOMAIN_BUSINESS_LOGIC shows entry points as business workflows."""
+        entry_points = [
+            EntryPoint(
+                file_path="src/api.py",
+                entry_type=EntryType.API_ROUTE,
+                description="User registration endpoint",
+                line=42,
+            ),
+        ]
+        analysis = make_analysis_result(entry_points=entry_points)
+        briefing = make_briefing_result()
+
+        result = build_mission_context(
+            analysis=analysis,
+            briefing_result=briefing,
+            category=InvestigationCategory.DOMAIN_BUSINESS_LOGIC,
+            previous_missions=[],
+        )
+
+        assert "### Entry Points (Business Workflows)" in result
+        assert "User registration endpoint" in result
+
+    def test_domain_business_logic_shows_domain_modules(self):
+        """DOMAIN_BUSINESS_LOGIC shows modules with domain hints."""
+        modules = [
+            DetectedModule(
+                files=["src/domain/order.py"],
+                primary_path="src/domain/order.py",
+                file_count=1,
+                confidence=0.9,
+                category_hints=[InvestigationCategory.DOMAIN_BUSINESS_LOGIC],
+            ),
+        ]
+        analysis = make_analysis_result(modules=modules)
+        briefing = make_briefing_result()
+
+        result = build_mission_context(
+            analysis=analysis,
+            briefing_result=briefing,
+            category=InvestigationCategory.DOMAIN_BUSINESS_LOGIC,
+            previous_missions=[],
+        )
+
+        assert "### Domain Modules (Business Logic)" in result
+        assert "src/domain/order.py" in result
+
+
 class TestBuildMissionContextPreviousMissions:
     """Tests for previous_missions parameter in build_mission_context()."""
 
@@ -605,58 +936,3 @@ class TestBuildMissionContextIntegration:
         # Files with 'test' keyword should be listed
         assert "src/test_helper.py" in result
         assert "src/conftest.py" in result
-
-    def test_data_flow_category_includes_import_relationships(self):
-        """DATA_FLOW category includes import relationship information."""
-        import_graph = ImportGraph(
-            edges={
-                "src/a.py": {"src/b.py"},
-                "src/b.py": {"src/c.py"},
-            },
-            in_degree={"src/a.py": 0, "src/b.py": 1, "src/c.py": 1},
-        )
-        analysis = make_analysis_result(import_graph=import_graph)
-        briefing = make_briefing_result()
-
-        result = build_mission_context(
-            analysis=analysis,
-            briefing_result=briefing,
-            category=InvestigationCategory.DATA_FLOW,
-            previous_missions=[],
-        )
-
-        assert "## Data Flow Context" in result
-        assert "### Import Relationships" in result
-
-    def test_conventions_category_has_no_special_context(self):
-        """CONVENTIONS category produces valid output without special
-        context section.
-        """
-        analysis = make_analysis_result()
-        briefing = make_briefing_result()
-
-        result = build_mission_context(
-            analysis=analysis,
-            briefing_result=briefing,
-            category=InvestigationCategory.CONVENTIONS,
-            previous_missions=[],
-        )
-
-        # Should still have files and modules sections
-        assert "## Files Relevant to Conventions" in result
-        assert "## Relevant Modules" in result
-
-    def test_domain_business_logic_category(self):
-        """DOMAIN_BUSINESS_LOGIC category produces valid output."""
-        analysis = make_analysis_result()
-        briefing = make_briefing_result()
-
-        result = build_mission_context(
-            analysis=analysis,
-            briefing_result=briefing,
-            category=InvestigationCategory.DOMAIN_BUSINESS_LOGIC,
-            previous_missions=[],
-        )
-
-        assert "## Files Relevant to Domain Business Logic" in result
-        assert "## Relevant Modules" in result

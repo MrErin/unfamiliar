@@ -160,7 +160,7 @@ def validate_file_refs(
             continue
 
         # Validate and clamp line ranges
-        line_count = content.count("\n") + 1
+        line_count = len(content.splitlines())
         line_start = ref.line_start
         line_end = ref.line_end
 
@@ -549,7 +549,7 @@ def _deduplicate_titles(
         dup_missions = [m for m in missions if m.title == dup_title]
         for i in range(1, len(dup_missions)):
             mission = dup_missions[i]
-            suffix = roman_numerals[i] if i < len(roman_numerals) else f" ({i+1})"
+            suffix = roman_numerals[i] if i < len(roman_numerals) else f" ({i + 1})"
             new_title = f"{mission.title} {suffix}"
             logger.warning(
                 "Deduplicating mission title '%s' -> '%s'",

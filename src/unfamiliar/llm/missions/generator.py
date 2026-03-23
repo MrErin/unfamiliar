@@ -242,15 +242,15 @@ def generate_category_missions_multi(
 
     all_missions: list[MissionItemResponse] = []
     all_chains: list[ChainResponse] = []
+    all_warnings: list[str] = []
     call_count = 0
-    continue_hint: str | None = None
     seen_titles: set[str] = set()  # Track titles to avoid duplicates
 
     try:
         while call_count < max_calls:
             call_count += 1
 
-            # Prepare input with continuation hint if resuming
+            # Prepare input if resuming
             input_data = {
                 "category": category.value.replace("_", " ").title(),
                 "briefing_summary": briefing_summary,
@@ -264,10 +264,6 @@ def generate_category_missions_multi(
             }
             # Add theme variables (with fallback to generic investigation style)
             input_data.update(build_theme_prompt_vars(theme_config))
-
-            # Add continuation hint if this is a resume call
-            if continue_hint:
-                input_data["continue_from"] = continue_hint
 
             invoke_chain = functools.partial(chain.invoke, input_data)
 
@@ -303,6 +299,7 @@ def generate_category_missions_multi(
                         len(all_missions),
                         exc,
                     )
+                    all_warnings.append(str(exc))
                     break
                 raise MissionGenerationError(
                     f"Failed to generate missions: {exc}",
@@ -347,29 +344,9 @@ def generate_category_missions_multi(
                 )
                 break
 
-            # Prepare continuation hint for next call
-            if truncation.resume_hint:
-                continue_hint = truncation.resume_hint
-            elif (
-                truncation.last_complete_index is not None
-                and truncation.last_complete_index < len(response.missions)
-            ):
-                last_mission = response.missions[truncation.last_complete_index]
-                continue_hint = (
-                    f"Continue generating missions after "
-                    f"'{last_mission.title_plain}'. "
-                    f"Generate additional missions for this category."
-                )
-            else:
-                continue_hint = (
-                    f"Continue generating missions for {category.value}. "
-                    f"{len(all_missions)} missions already generated."
-                )
-
             logger.info(
-                "Response truncated, preparing continuation call %d with hint: %s",
+                "Response truncated, preparing continuation call %d with same prompt.",
                 call_count + 1,
-                continue_hint[:100],
             )
 
     except AuthenticationError:
@@ -377,12 +354,17 @@ def generate_category_missions_multi(
     except Exception as exc:
         # Unexpected error - return partial results if we have any
         if all_missions:
-            logger.warning(
+            logger.error(
                 "Unexpected error in multi-call generation for %s, "
                 "returning %d partial missions: %s",
                 category.value,
                 len(all_missions),
                 exc,
+            )
+            return CategoryMissionsResponse(
+                missions=all_missions,
+                chains=all_chains,
+                warnings=[str(exc)],
             )
         else:
             raise MissionGenerationError(
@@ -413,4 +395,6 @@ def generate_category_missions_multi(
         call_count,
     )
 
-    return CategoryMissionsResponse(missions=all_missions, chains=all_chains)
+    return CategoryMissionsResponse(
+        missions=all_missions, chains=all_chains, warnings=all_warnings
+    )

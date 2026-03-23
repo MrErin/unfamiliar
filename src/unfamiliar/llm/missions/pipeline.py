@@ -10,6 +10,7 @@ import hashlib
 import logging
 import sqlite3
 import time
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, TypedDict
@@ -77,6 +78,18 @@ class PipelineResult:
     errors: list[str] = field(default_factory=list)
 
 
+@contextmanager
+def _checkpoint_context(campaign_dir: Path):
+    """Context manager for checkpointing pipeline state."""
+    campaign_dir.mkdir(parents=True, exist_ok=True)
+    db_path = campaign_dir / "mission_checkpoint.db"
+    conn = sqlite3.connect(str(db_path), check_same_thread=False)
+    try:
+        yield SqliteSaver(conn)
+    finally:
+        conn.close()
+
+
 def run_mission_pipeline(
     analysis: AnalysisResult,
     briefing_result: BriefingResult,
@@ -129,140 +142,112 @@ def run_mission_pipeline(
     # Initialize result
     result = PipelineResult()
 
-    # Try to set up SQLite checkpointing, fall back to memory
-    checkpointer = _create_checkpointer(campaign_dir)
-    thread_id = _derive_thread_id(campaign_dir)
+    with _checkpoint_context(campaign_dir) as checkpointer:
+        thread_id = _derive_thread_id(campaign_dir)
 
-    # Track state across categories
-    all_mission_titles: list[str] = []
+        # Track state across categories
+        all_mission_titles: list[str] = []
 
-    # Process categories in order
-    for cat_idx, category in enumerate(run_categories):
-        category_name = category.value
-        logger.info("Processing category: %s", category_name)
+        # Process categories in order
+        for cat_idx, category in enumerate(run_categories):
+            category_name = category.value
+            logger.info("Processing category: %s", category_name)
 
-        # Apply cooldown between categories (skip before first category)
-        if cat_idx > 0 and category_cooldown > 0:
-            logger.debug("Cooldown %.1fs before %s", category_cooldown, category_name)
-            time.sleep(category_cooldown)
-
-        try:
-            # Generate missions for this category (multi-call with truncation resume)
-            response = generate_category_missions_multi(
-                analysis=analysis,
-                briefing_result=briefing_result,
-                category=category,
-                model=model,
-                previous_missions=all_mission_titles.copy(),
-                token_budget=token_budget,
-                provider_name=provider_name,
-                theme_config=theme_config,
-            )
-
-            # Validate the generated missions
-            validation = validate_category_missions(
-                missions_response=response.missions,
-                repo_path=Path(analysis.repo_path),
-                category=category,
-                chains=response.chains,
-            )
-
-            # Replace response data with validated versions before storing
-            # This ensures persist_pipeline_data receives cleaned data
-            response.missions = validation.missions
-            response.chains = validation.chains
-
-            # Store results
-            result.category_missions[category_name] = response
-            result.category_validations[category_name] = validation
-            result.completed_categories.append(category_name)
-
-            # Collect mission titles for subsequent categories
-            for mission in validation.missions:
-                all_mission_titles.append(mission.title_plain)
-
-            # Log validation warnings (separate auto-corrected from real issues)
-            # "Clamped" and "Fixed line_" are trivial LLM number format errors
-            autocorrected_warnings = [
-                w
-                for w in validation.warnings
-                if w.startswith("Clamped") or w.startswith("Fixed line_")
-            ]
-            real_warnings = [
-                w for w in validation.warnings if w not in autocorrected_warnings
-            ]
-
-            # Auto-corrections are logged at debug level (not user-facing)
-            if autocorrected_warnings:
+            # Apply cooldown between categories (skip before first category)
+            if cat_idx > 0 and category_cooldown > 0:
                 logger.debug(
-                    "Auto-fixed %d line range issues in %s",
-                    len(autocorrected_warnings),
-                    category_name,
+                    "Cooldown %.1fs before %s", category_cooldown, category_name
+                )
+                time.sleep(category_cooldown)
+
+            try:
+                # Generate missions for this category (multi-call with truncation resume)
+                response = generate_category_missions_multi(
+                    analysis=analysis,
+                    briefing_result=briefing_result,
+                    category=category,
+                    model=model,
+                    previous_missions=all_mission_titles.copy(),
+                    token_budget=token_budget,
+                    provider_name=provider_name,
+                    theme_config=theme_config,
                 )
 
-            # Real issues (missing files, broken chains) need attention
-            if real_warnings:
-                logger.warning(
-                    "Validation issues for %s: %s",
-                    category_name,
-                    real_warnings[:3],  # First 3 only
+                # Validate the generated missions
+                validation = validate_category_missions(
+                    missions_response=response.missions,
+                    repo_path=Path(analysis.repo_path),
+                    category=category,
+                    chains=response.chains,
                 )
 
-            # Checkpoint after each successful category
-            _save_checkpoint(checkpointer, thread_id, result)
+                # Replace response data with validated versions before storing
+                # This ensures persist_pipeline_data receives cleaned data
+                response.missions = validation.missions
+                response.chains = validation.chains
 
-        except AuthenticationError:
-            error_msg = f"{category_name}: authentication failed"
-            result.errors.append(error_msg)
-            logger.error("Authentication error - stopping pipeline")
-            break
+                # Store results
+                result.category_missions[category_name] = response
+                result.category_validations[category_name] = validation
+                result.completed_categories.append(category_name)
 
-        except MissionGenerationError as exc:
-            error_msg = f"{category_name}: {exc}"
-            result.errors.append(error_msg)
-            logger.error("Category %s failed: %s", category_name, exc)
+                # Collect mission titles for subsequent categories
+                for mission in validation.missions:
+                    all_mission_titles.append(mission.title_plain)
 
-        except TimeoutError as exc:
-            error_msg = f"{category_name}: {exc}"
-            result.errors.append(error_msg)
-            logger.error("Category %s timed out: %s", category_name, exc)
+                # Log validation warnings (separate auto-corrected from real issues)
+                # "Clamped" and "Fixed line_" are trivial LLM number format errors
+                autocorrected_warnings = [
+                    w
+                    for w in validation.warnings
+                    if w.startswith("Clamped") or w.startswith("Fixed line_")
+                ]
+                real_warnings = [
+                    w for w in validation.warnings if w not in autocorrected_warnings
+                ]
 
-    logger.info(
-        "Pipeline complete: %d categories, %d errors",
-        len(result.completed_categories),
-        len(result.errors),
-    )
+                # Auto-corrections are logged at debug level (not user-facing)
+                if autocorrected_warnings:
+                    logger.debug(
+                        "Auto-fixed %d line range issues in %s",
+                        len(autocorrected_warnings),
+                        category_name,
+                    )
+
+                # Real issues (missing files, broken chains) need attention
+                if real_warnings:
+                    logger.warning(
+                        "Validation issues for %s: %s",
+                        category_name,
+                        real_warnings[:3],  # First 3 only
+                    )
+
+                # Checkpoint after each successful category
+                _save_checkpoint(checkpointer, thread_id, result)
+
+            except AuthenticationError:
+                error_msg = f"{category_name}: authentication failed"
+                result.errors.append(error_msg)
+                logger.error("Authentication error - stopping pipeline")
+                break
+
+            except MissionGenerationError as exc:
+                error_msg = f"{category_name}: {exc}"
+                result.errors.append(error_msg)
+                logger.error("Category %s failed: %s", category_name, exc)
+
+            except TimeoutError as exc:
+                error_msg = f"{category_name}: {exc}"
+                result.errors.append(error_msg)
+                logger.error("Category %s timed out: %s", category_name, exc)
+
+        logger.info(
+            "Pipeline complete: %d categories, %d errors",
+            len(result.completed_categories),
+            len(result.errors),
+        )
 
     return result
-
-
-def _create_checkpointer(campaign_dir: Path) -> SqliteSaver:
-    """Create a Sqlite checkpointer for pipeline state persistence.
-
-    Args:
-        campaign_dir: Directory to store checkpoint database.
-
-    Returns:
-        A checkpointer instance (SqliteSaver).
-    """
-    campaign_dir.mkdir(parents=True, exist_ok=True)
-
-    db_path = campaign_dir / "mission_checkpoint.db"
-    conn = _create_sqlite_connection(db_path)
-    logger.info("Using SQLite checkpoint at %s", db_path)
-    return SqliteSaver(conn)
-
-
-def _create_sqlite_connection(db_path: Path) -> sqlite3.Connection:
-    """Create a SQLite connection for checkpointing.
-
-    Args:
-        db_path: Path to the checkpoint database file.
-
-    Returns:
-        SQLite connection object.
-    """
-    return sqlite3.connect(str(db_path), check_same_thread=False)
 
 
 def _derive_thread_id(campaign_dir: Path) -> str:

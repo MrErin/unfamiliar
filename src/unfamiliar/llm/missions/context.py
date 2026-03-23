@@ -13,6 +13,8 @@ from unfamiliar.constants import DEFAULT_TOKEN_BUDGET, InvestigationCategory
 from unfamiliar.llm.context import CHARS_PER_TOKEN
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     from unfamiliar.analysis.models import AnalysisResult
     from unfamiliar.llm.briefing.generator import BriefingResult
 
@@ -42,18 +44,14 @@ def build_mission_context(
         A structured text context focused on the specified category.
     """
     per_category_budget = token_budget // _CATEGORIES_COUNT
-    sections: list[str] = []
-
-    # Section 0: Valid file paths (CRITICAL - LLM must only use these)
-    sections.append(_build_valid_file_paths_section(analysis))
-
-    # Section 1: Category-specific file analysis
-    sections.append(_build_category_files_section(analysis, category))
-
-    # Section 2: Relevant module details
-    sections.append(
-        _build_relevant_modules_section(analysis, briefing_result, category)
-    )
+    sections: list[str] = [
+        # Section 0: Valid file paths (CRITICAL - LLM must only use these)
+        _build_valid_file_paths_section(analysis),
+        # Section 1: Category-specific file analysis
+        _build_category_files_section(analysis, category),
+        # Section 2: Relevant module details
+        _build_relevant_modules_section(analysis, briefing_result, category),
+    ]
 
     # Section 3: Category-specific context
     category_context = _build_category_specific_context(
@@ -95,12 +93,12 @@ def _build_valid_file_paths_section(analysis: AnalysisResult) -> str:
     This is critical for preventing LLM hallucination of file paths.
     The LLM should ONLY use paths from this list in file_refs.
     """
-    lines: list[str] = ["## VALID FILE PATHS (Use ONLY These Paths)"]
-    lines.append(
+    lines: list[str] = [
+        "## VALID FILE PATHS (Use ONLY These Paths)",
         "\nThe following file paths exist in this repository. "
         "When creating file_refs, use ONLY paths from this list. "
-        "Do NOT invent or guess file paths."
-    )
+        "Do NOT invent or guess file paths.",
+    ]
 
     # Collect all unique file paths from analysis
     all_paths: set[str] = set()
@@ -217,32 +215,40 @@ def _build_category_specific_context(
     lines: list[str] = []
     tokens_used = 0
 
-    if category == InvestigationCategory.TESTING:
-        section = _build_testing_context(analysis)
-        lines.append(section)
-        tokens_used += len(section) // CHARS_PER_TOKEN
-    elif category == InvestigationCategory.DEPENDENCIES:
-        section = _build_dependencies_context(analysis)
-        lines.append(section)
-        tokens_used += len(section) // CHARS_PER_TOKEN
-    elif category == InvestigationCategory.TECHNICAL_DEBT:
-        section = _build_debt_context(analysis)
-        lines.append(section)
-        tokens_used += len(section) // CHARS_PER_TOKEN
-    elif category == InvestigationCategory.ARCHITECTURE:
-        section = _build_architecture_context(analysis)
-        lines.append(section)
-        tokens_used += len(section) // CHARS_PER_TOKEN
-    elif category == InvestigationCategory.DATA_FLOW:
-        section = _build_data_flow_context(analysis)
-        lines.append(section)
-        tokens_used += len(section) // CHARS_PER_TOKEN
+    # Map categories to their builder functions
+    builders: dict[InvestigationCategory, Callable[[AnalysisResult], str]] = {
+        InvestigationCategory.TESTING: _build_testing_context,
+        InvestigationCategory.DEPENDENCIES: _build_dependencies_context,
+        InvestigationCategory.TECHNICAL_DEBT: _build_debt_context,
+        InvestigationCategory.ARCHITECTURE: _build_architecture_context,
+        InvestigationCategory.DATA_FLOW: _build_data_flow_context,
+        InvestigationCategory.DOMAIN_BUSINESS_LOGIC: (
+            _build_domain_business_logic_context
+        ),
+        InvestigationCategory.CONVENTIONS: _build_conventions_context,
+    }
+
+    # Build main category section with budget check
+    builder = builders.get(category)
+    if builder:
+        section = builder(analysis)
+        section_tokens = len(section) // CHARS_PER_TOKEN
+        if tokens_used + section_tokens <= token_budget:
+            lines.append(section)
+            tokens_used += section_tokens
+        else:
+            logger.warning(
+                "Category %s context (%d tokens) exceeds budget (%d tokens); skipping",
+                category.value,
+                section_tokens,
+                token_budget,
+            )
 
     # Add security context if relevant findings exist
     if analysis.security.secrets or analysis.security.vulnerabilities:
         security_section = _build_security_findings_context(analysis)
         security_tokens = len(security_section) // CHARS_PER_TOKEN
-        if tokens_used + security_tokens < token_budget:
+        if tokens_used + security_tokens <= token_budget:
             lines.append(security_section)
 
     return "\n\n".join(lines) if lines else ""
@@ -435,6 +441,181 @@ def _build_data_flow_context(analysis: AnalysisResult) -> str:
     return "\n".join(lines)
 
 
+def _build_domain_business_logic_context(analysis: AnalysisResult) -> str:
+    """Build context for DOMAIN_BUSINESS_LOGIC category.
+
+    Identifies files and structures that contain business rules, domain models, and core
+    workflows. These represent "what the app does and why."
+    """
+    lines: list[str] = ["## Domain Business Logic Context"]
+
+    # Directories that typically contain domain logic
+    domain_dirs = [
+        "models",
+        "domain",
+        "entities",
+        "services",
+        "workflows",
+        "schemas",
+        "core",
+    ]
+    domain_files: list[str] = []
+    for sf in analysis.scored_files[:50]:
+        path_parts = sf.path.lower().split("/")
+        if any(d in path_parts for d in domain_dirs):
+            domain_files.append(sf.path)
+
+    if domain_files:
+        lines.append("\n### Domain Business Logic Files")
+        for path in domain_files[:15]:
+            lines.append(f"- {path}")
+
+    # Classes with many methods (likely domain entities or services)
+    rich_classes = []
+    for pf in analysis.parsed_files.values():
+        class_defs = [d for d in pf.definitions if d.kind == "class"]
+        for cls in class_defs:
+            # Count methods by looking for definitions within class scope
+            # Note: this is approximate based on line proximity
+            method_count = sum(
+                1
+                for d in pf.definitions
+                if d.kind == "function"
+                and cls.line_start < d.line_start < (cls.line_end or 10_000)
+            )
+            if method_count >= 3:
+                rich_classes.append((pf.path, cls.name, method_count))
+
+    if rich_classes:
+        lines.append("\n### Rich Domain Classes (3+ methods)")
+        for path, name, count in sorted(rich_classes, key=lambda x: x[2], reverse=True)[
+            :10
+        ]:
+            lines.append(f"- {path}.{name}: {count} methods")
+
+    # Entry points (show business workflows)
+    if analysis.entry_points:
+        lines.append("\n### Entry Points (Business Workflows)")
+        for ep in analysis.entry_points[:8]:
+            lines.append(f"- {ep.file_path}:{ep.line} ({ep.description})")
+
+    # Modules with domain hints
+    domain_modules = [
+        m
+        for m in analysis.modules
+        if InvestigationCategory.DOMAIN_BUSINESS_LOGIC in m.category_hints
+    ]
+    if domain_modules:
+        lines.append("\n### Domain Modules (Business Logic)")
+        for mod in domain_modules[:5]:
+            lines.append(f"- {mod.primary_path} ({mod.file_count} files)")
+
+    return "\n".join(lines)
+
+
+def _build_conventions_context(analysis: AnalysisResult) -> str:
+    """Build context for CONVENTIONS category.
+
+    Identifies patterns, idioms, naming conventions, and organizational style.
+    These represent "how things work around here."
+    """
+    lines: list[str] = ["## Conventions Context"]
+
+    # Language distribution (affects conventions)
+    if analysis.languages:
+        lines.append("\n### Language Distribution")
+        for lang, count in sorted(
+            analysis.languages.items(), key=lambda x: x[1], reverse=True
+        )[:5]:
+            lines.append(f"- {lang}: {count} files")
+
+    # Import style: relative vs absolute
+    relative_imports = 0
+    absolute_imports = 0
+    for pf in analysis.parsed_files.values():
+        for imp in pf.imports:
+            if imp.is_relative:
+                relative_imports += 1
+            elif imp.target and not imp.target.startswith(("unfamiliar", "tests")):
+                # External absolute import
+                continue
+            elif imp.target:
+                absolute_imports += 1
+
+    if relative_imports or absolute_imports:
+        lines.append("\n### Import Style")
+        total = relative_imports + absolute_imports
+        if total > 0:
+            rel_pct = (relative_imports / total) * 100
+            lines.append(f"- Relative imports: {relative_imports} ({rel_pct:.0f}%)")
+            lines.append(f"- Absolute imports: {absolute_imports}")
+
+    # Naming patterns in function definitions
+    func_prefixes: dict[str, int] = {}
+    for pf in analysis.parsed_files.values():
+        for d in pf.definitions:
+            if d.kind == "function":
+                # Extract common prefixes
+                name = d.name
+                for prefix in [
+                    "get_",
+                    "set_",
+                    "handle_",
+                    "process_",
+                    "validate_",
+                    "build_",
+                    "create_",
+                    "update_",
+                    "delete_",
+                    "_",
+                ]:
+                    if name.startswith(prefix):
+                        func_prefixes[prefix] = func_prefixes.get(prefix, 0) + 1
+                        break
+
+    if func_prefixes:
+        lines.append("\n### Common Function Prefixes")
+        for prefix, count in sorted(
+            func_prefixes.items(), key=lambda x: x[1], reverse=True
+        )[:8]:
+            display = prefix if prefix != "_" else "_ (private)"
+            lines.append(f"- {display}: {count}")
+
+    # Test naming patterns (if testing detected)
+    test_patterns: dict[str, int] = {}
+    for tf in analysis.test_info.test_files:
+        if "test_" in tf:
+            test_patterns["test_*"] = test_patterns.get("test_*", 0) + 1
+        elif "_test" in tf:
+            test_patterns["*_test"] = test_patterns.get("*_test", 0) + 1
+        elif ".spec." in tf:
+            test_patterns["*.spec.*"] = test_patterns.get("*.spec.*", 0) + 1
+
+    if test_patterns:
+        lines.append("\n### Test File Naming")
+        for pattern, count in sorted(
+            test_patterns.items(), key=lambda x: x[1], reverse=True
+        ):
+            lines.append(f"- {pattern}: {count} files")
+
+    # File organization patterns
+    top_dirs: dict[str, int] = {}
+    for sf in analysis.scored_files:
+        parts = sf.path.split("/")
+        if len(parts) > 1:
+            top_dir = parts[0]
+            top_dirs[top_dir] = top_dirs.get(top_dir, 0) + 1
+
+    if top_dirs:
+        lines.append("\n### Top-Level Organization")
+        for dir_name, count in sorted(
+            top_dirs.items(), key=lambda x: x[1], reverse=True
+        )[:6]:
+            lines.append(f"- {dir_name}/: {count} files")
+
+    return "\n".join(lines)
+
+
 def _build_security_findings_context(analysis: AnalysisResult) -> str:
     """Build context for security findings."""
     lines: list[str] = ["## Security Findings"]
@@ -460,12 +641,11 @@ def _build_security_findings_context(analysis: AnalysisResult) -> str:
 
 def _build_previous_missions_section(previous_missions: list[str]) -> str:
     """Build section listing previous mission titles."""
-    lines: list[str] = ["## Previously Generated Missions"]
-
-    lines.append(
+    lines: list[str] = [
+        "## Previously Generated Missions",
         "\nThese missions were generated for earlier categories. "
-        "Reference for awareness only - do NOT add as prerequisites."
-    )
+        "Reference for awareness only - do NOT add as prerequisites.",
+    ]
 
     for title in previous_missions:
         lines.append(f"- {title}")

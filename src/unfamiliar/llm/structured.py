@@ -13,11 +13,15 @@ import re
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Generic, TypeVar
 
+from langchain_core.prompts import ChatPromptTemplate
+from langchain_core.prompts.chat import HumanMessagePromptTemplate
+from langchain_core.runnables import RunnableLambda
 from pydantic import BaseModel, ValidationError
+
+from unfamiliar.llm.providers.factory import provider_supports_tool_calling
 
 if TYPE_CHECKING:
     from langchain_core.language_models.chat_models import BaseChatModel
-    from langchain_core.prompts import ChatPromptTemplate
     from langchain_core.runnables import Runnable
 
 logger = logging.getLogger(__name__)
@@ -38,14 +42,10 @@ class TruncationResult(Generic[T]):
     Attributes:
         recovered_data: Parsed model if any complete data recovered, else None.
         is_truncated: True if response was incomplete/truncated.
-        last_complete_index: Index of last complete item in array (0-based), or None.
-        resume_hint: Human-readable description for continuation prompt, or None.
     """
 
     recovered_data: T | None
     is_truncated: bool
-    last_complete_index: int | None
-    resume_hint: str | None
 
 
 def detect_truncation(
@@ -67,8 +67,6 @@ def detect_truncation(
         return TruncationResult(
             recovered_data=None,
             is_truncated=False,
-            last_complete_index=None,
-            resume_hint=None,
         )
 
     # Try to extract JSON
@@ -80,8 +78,6 @@ def detect_truncation(
             return TruncationResult(
                 recovered_data=data,
                 is_truncated=False,
-                last_complete_index=None,
-                resume_hint=None,
             )
         except ValidationError as exc:
             logger.debug("Schema validation failed, attempting recovery: %s", exc)
@@ -95,8 +91,6 @@ def detect_truncation(
         return TruncationResult(
             recovered_data=None,
             is_truncated=True,
-            last_complete_index=None,
-            resume_hint="No JSON object found in response",
         )
 
     # Try to recover and get metadata
@@ -107,8 +101,6 @@ def detect_truncation(
     return TruncationResult(
         recovered_data=None,
         is_truncated=True,
-        last_complete_index=None,
-        resume_hint="Could not recover any complete data from truncated response",
     )
 
 
@@ -119,6 +111,9 @@ def _recover_truncated_json_with_info(
 ) -> TruncationResult:
     """Attempt to recover usable data from truncated JSON with metadata.
 
+    Delegates structural recovery to _recover_truncated_json. and adds
+    schema validation plus TruncationResult wrapping.
+
     Args:
         text: Full response text.
         start_pos: Position of opening brace.
@@ -127,153 +122,29 @@ def _recover_truncated_json_with_info(
     Returns:
         TruncationResult with recovered data and resume info.
     """
-    json_text = text[start_pos:]
+    # Delegate structural recovery
+    recovered = _recover_truncated_json(text, start_pos)
 
-    # Check if this looks like a missions response
-    if '"missions"' not in json_text:
+    if recovered is None:
         return TruncationResult(
             recovered_data=None,
             is_truncated=True,
-            last_complete_index=None,
-            resume_hint=None,
         )
 
-    logger.warning(
-        "Attempting JSON recovery from truncated response (%d chars)",
-        len(json_text),
-    )
-
-    # Find the missions array start
-    missions_match = re.search(r'"missions"\s*:\s*\[', json_text)
-    if not missions_match:
-        return TruncationResult(
-            recovered_data=None,
-            is_truncated=True,
-            last_complete_index=None,
-            resume_hint=None,
-        )
-
-    array_start = missions_match.end()
-
-    # Find all complete mission objects and track their positions
-    # Stop at array close to avoid scanning into chains section
-    depth = 0
-    in_string = False
-    escape_next = False
-    last_complete_end = None
-    last_object_start = None
-    object_start = None
-    complete_count = 0
-
-    for i in range(array_start, len(json_text)):
-        char = json_text[i]
-
-        if escape_next:
-            escape_next = False
-            continue
-        if char == "\\":
-            escape_next = True
-            continue
-        if char == '"':
-            in_string = not in_string
-            continue
-        if in_string:
-            continue
-
-        if char == "{":
-            if depth == 0:
-                object_start = i
-            depth += 1
-        elif char == "}":
-            depth -= 1
-            if depth == 0 and object_start is not None:
-                # Found a complete object
-                last_complete_end = i + 1
-                last_object_start = object_start
-                complete_count += 1
-        elif char == "]" and depth == 0:
-            # End of the array - stop scanning
-            break
-
-    if last_complete_end is None:
-        logger.warning("JSON recovery failed: no complete mission objects found")
-        return TruncationResult(
-            recovered_data=None,
-            is_truncated=True,
-            last_complete_index=None,
-            resume_hint="No complete mission objects found in truncated response",
-        )
-
-    # Extract title from last complete mission for resume hint
-    last_complete_title: str | None = None
-    if last_object_start is not None:
-        obj_text = json_text[last_object_start:last_complete_end]
-        title_match = re.search(r'"title_plain"\s*:\s*"([^"]+)"', obj_text)
-        if title_match:
-            last_complete_title = title_match.group(1)
-
-    # Build recovered JSON: truncate to last complete object and close missions array
-    recovered = json_text[:last_complete_end] + "]"
-
-    # Try to recover chains
-    recovered_chains, chains_lost = _recover_chains_from_text(
-        json_text, last_complete_end
-    )
-
-    if recovered_chains:
-        recovered += ', "chains": [' + recovered_chains + "]}"
-    else:
-        recovered += ', "chains": []}'
-
-    # Validate it's parseable
+    # Validate against schema
     try:
-        json.loads(recovered)
-        logger.warning(
-            "JSON recovery successful: recovered %d complete missions "
-            "from truncated response",
-            complete_count,
-        )
-
-        # Try to parse with schema
-        try:
-            data = schema.model_validate_json(recovered)
-            # Build resume hint
-            if last_complete_title:
-                resume_hint = (
-                    f"Continue generating missions after '{last_complete_title}'. "
-                    f"Generate additional missions for this category."
-                )
-            else:
-                resume_hint = (
-                    f"Continue generating missions. "
-                    f"{complete_count} missions were already generated."
-                )
-
-            return TruncationResult(
-                recovered_data=data,
-                is_truncated=True,
-                last_complete_index=complete_count - 1,  # 0-based index
-                resume_hint=resume_hint,
-            )
-        except ValidationError as e:
-            logger.warning("Recovered JSON failed schema validation: %s", e)
-            return TruncationResult(
-                recovered_data=None,
-                is_truncated=True,
-                last_complete_index=complete_count - 1,
-                resume_hint=(
-                    f"Recovered {complete_count} missions but schema validation failed"
-                ),
-            )
-
-    except json.JSONDecodeError as e:
-        logger.warning("JSON recovery failed validation: %s", e)
+        data = schema.model_validate_json(recovered)
+    except ValidationError as e:
+        logger.warning("Recovered JSON failed schema validation: %s", e)
         return TruncationResult(
             recovered_data=None,
             is_truncated=True,
-            last_complete_index=None,
-            resume_hint=None,
         )
+
+    return TruncationResult(
+        recovered_data=data,
+        is_truncated=True,
+    )
 
 
 def create_structured_chain(
@@ -303,9 +174,6 @@ def create_structured_chain(
         structured_model = model.with_structured_output(schema)
         return prompt | structured_model
 
-    # JSON fallback: augment prompt and parse text response
-    from langchain_core.runnables import RunnableLambda
-
     augmented_prompt = _augment_prompt_with_json_instructions(prompt, schema)
     parser = _JsonOutputParser(schema)
     return augmented_prompt | model | RunnableLambda(parser.invoke)
@@ -320,11 +188,8 @@ def _should_use_structured_output(
     Checks provider-level config first (explicit flag), then falls back
     to class-name denylist for backwards compatibility.
     """
-    if provider_name is not None:
-        from unfamiliar.llm.providers.factory import provider_supports_tool_calling
-
-        if not provider_supports_tool_calling(provider_name):
-            return False
+    if provider_name is not None and not provider_supports_tool_calling(provider_name):
+        return False
     return _supports_tool_calling(model)
 
 
@@ -342,8 +207,6 @@ def _augment_prompt_with_json_instructions(
 
     Appends JSON format instructions to the human message.
     """
-    from langchain_core.prompts import ChatPromptTemplate
-    from langchain_core.prompts.chat import HumanMessagePromptTemplate
 
     example = _build_example_structure(schema)
     example_text = json.dumps(example, indent=2)
@@ -718,7 +581,7 @@ def _recover_truncated_json(text: str, start_pos: int) -> str | None:
         return None
 
     # Build recovered JSON: truncate to last complete object and close missions array
-    recovered = json_text[:last_complete_end] + ']'
+    recovered = json_text[:last_complete_end] + "]"
 
     # Now try to recover chains
     recovered_chains, chains_lost = _recover_chains_from_text(
@@ -726,7 +589,7 @@ def _recover_truncated_json(text: str, start_pos: int) -> str | None:
     )
 
     if recovered_chains:
-        recovered += ', "chains": [' + recovered_chains + ']}'
+        recovered += ', "chains": [' + recovered_chains + "]}"
         logger.warning(
             "JSON recovery: recovered %d missions and chains from truncated",
             recovered.count('"title_plain"'),
@@ -750,4 +613,3 @@ def _recover_truncated_json(text: str, start_pos: int) -> str | None:
     except json.JSONDecodeError as e:
         logger.warning("JSON recovery failed validation: %s", e)
         return None
-
