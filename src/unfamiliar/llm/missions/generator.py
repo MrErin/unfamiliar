@@ -351,8 +351,9 @@ def generate_category_missions_multi(
 
     except AuthenticationError:
         raise
-    except Exception as exc:
-        # Unexpected error - return partial results if we have any
+    except (MissionGenerationError, TimeoutError, OSError) as exc:
+        # External errors - return partial results if we have any
+        # Programming errors (NameError, TypeError, etc.) propagate
         if all_missions:
             logger.error(
                 "Unexpected error in multi-call generation for %s, "

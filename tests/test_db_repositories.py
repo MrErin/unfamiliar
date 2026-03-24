@@ -1236,3 +1236,96 @@ class TestMissionCountMethods:
                 db.mission_repo.update_status(mission.id, MissionStatus.COMPLETED)
 
         assert db.mission_repo.count_completed(campaign.id) == 3
+
+
+class TestMissionRepositoryGetByIds:
+    """Tests for MissionRepository.get_by_ids() — GAP-001.
+
+    These tests would have caught the triple bug in get_by_ids:
+    - self.conn (AttributeError) → should be self._conn
+    - FROM missions (OperationalError) → should be FROM mission
+    - self._row_to_mission (AttributeError) → should be _row_to_mission
+    """
+
+    def test_empty_list_returns_empty_list(
+        self, sample_campaign: Campaign, all_repos: Repos
+    ):
+        """get_by_ids with empty list returns empty list."""
+        result = all_repos.mission_repo.get_by_ids([])
+        assert result == []
+
+    def test_single_id_returns_single_mission(
+        self, sample_campaign: Campaign, all_repos: Repos
+    ):
+        """get_by_ids with single valid ID returns that mission."""
+        mission = Mission(
+            campaign_id=sample_campaign.id,
+            title="Test Mission",
+            title_plain="Test Mission",
+            description="Description",
+            category=InvestigationCategory.ARCHITECTURE,
+            difficulty=MissionDifficulty.QUICK,
+            time_estimate_minutes=15,
+            completion_condition="Done",
+        )
+        created = all_repos.mission_repo.create(mission)
+
+        result = all_repos.mission_repo.get_by_ids([created.id])
+
+        assert len(result) == 1
+        assert result[0].id == created.id
+        assert result[0].title == "Test Mission"
+
+    def test_multiple_ids_returns_all_matching(
+        self, sample_campaign: Campaign, all_repos: Repos
+    ):
+        """get_by_ids with multiple valid IDs returns all matching missions."""
+        missions = [
+            Mission(
+                campaign_id=sample_campaign.id,
+                title=f"Mission {i}",
+                title_plain=f"Mission {i}",
+                description="Description",
+                category=InvestigationCategory.ARCHITECTURE,
+                difficulty=MissionDifficulty.QUICK,
+                time_estimate_minutes=15,
+                completion_condition="Done",
+            )
+            for i in range(3)
+        ]
+        created = all_repos.mission_repo.create_many(missions)
+        ids = [m.id for m in created]
+
+        result = all_repos.mission_repo.get_by_ids(ids)
+
+        assert len(result) == 3
+        result_ids = {m.id for m in result}
+        assert result_ids == set(ids)
+
+    def test_nonexistent_ids_return_empty_list(
+        self, sample_campaign: Campaign, all_repos: Repos
+    ):
+        """get_by_ids with only nonexistent IDs returns empty list."""
+        result = all_repos.mission_repo.get_by_ids([99999, 88888])
+        assert result == []
+
+    def test_mixed_valid_and_invalid_returns_only_valid(
+        self, sample_campaign: Campaign, all_repos: Repos
+    ):
+        """get_by_ids with mixed IDs returns only valid missions."""
+        mission = Mission(
+            campaign_id=sample_campaign.id,
+            title="Valid Mission",
+            title_plain="Valid Mission",
+            description="Description",
+            category=InvestigationCategory.ARCHITECTURE,
+            difficulty=MissionDifficulty.QUICK,
+            time_estimate_minutes=15,
+            completion_condition="Done",
+        )
+        created = all_repos.mission_repo.create(mission)
+
+        result = all_repos.mission_repo.get_by_ids([created.id, 99999])
+
+        assert len(result) == 1
+        assert result[0].id == created.id

@@ -700,3 +700,116 @@ class TestPipelinePersisterIntegration:
         # DB should be empty but valid
         missions = db.mission_repo.get_by_campaign(campaign.id)
         assert len(missions) == 0
+
+    def test_complete_mission_unlocks_dependents_via_get_by_ids(
+        self, campaign_db, mock_checkpointer
+    ):
+        """Full path: persist → complete → unlock → get_by_ids.
+
+        This is SEAM-001: tests the end-to-end flow from mission completion
+        through the unlock mechanism to the TUI's query layer.
+
+        Exercises:
+        1. Pipeline persists missions with prerequisite relationships
+        2. Root mission is AVAILABLE, dependent is LOCKED
+        3. complete_mission() transitions root to COMPLETED
+        4. Dependent transitions from LOCKED to AVAILABLE
+        5. get_by_ids() loads the unlocked mission correctly
+        """
+        from unfamiliar.campaign.missions import complete_mission
+        from unfamiliar.tui.queries import load_mission_detail
+
+        db, campaign, campaign_dir = campaign_db
+
+        analysis, briefing_result, persisted_modules = self._setup_campaign_with_module(
+            db, campaign, "src/"
+        )
+
+        # Root mission (no prerequisites) -> will be AVAILABLE
+        root_mission = make_mission_item(
+            title="Root Mission",
+            title_plain="Root Mission",
+            module_index=0,
+            prerequisite_titles=[],
+        )
+
+        # Dependent mission (has prerequisite) -> will be LOCKED
+        dependent_mission = make_mission_item(
+            title="Dependent Mission",
+            title_plain="Dependent Mission",
+            module_index=0,
+            prerequisite_titles=["Root Mission"],
+        )
+
+        mock_response = make_category_response(
+            missions=[root_mission, dependent_mission],
+            chains=[],
+        )
+
+        with (
+            patch(
+                "unfamiliar.llm.missions.pipeline.generate_category_missions_multi"
+            ) as mock_gen,
+            patch(
+                "unfamiliar.llm.missions.pipeline.validate_category_missions"
+            ) as mock_val,
+        ):
+            mock_gen.return_value = mock_response
+            mock_val.return_value = ValidationResult(
+                missions=[root_mission, dependent_mission],
+                chains=[],
+                warnings=[],
+                fixes_applied=[],
+                valid=True,
+            )
+
+            pipeline_result = run_mission_pipeline(
+                analysis=analysis,
+                briefing_result=briefing_result,
+                model=MagicMock(),
+                campaign_dir=campaign_dir,
+                categories=[InvestigationCategory.ARCHITECTURE],
+            )
+
+        persist_pipeline_data(
+            db=db,
+            campaign_id=campaign.id,
+            pipeline_result=pipeline_result,
+            modules=persisted_modules,
+            repo_path=Path("/tmp/test-repo"),
+        )
+
+        # Verify initial state: root AVAILABLE, dependent LOCKED
+        missions = db.mission_repo.get_by_campaign(campaign.id)
+        assert len(missions) == 2
+
+        by_title = {m.title_plain: m for m in missions}
+        assert by_title["Root Mission"].status == MissionStatus.AVAILABLE
+        assert by_title["Dependent Mission"].status == MissionStatus.LOCKED
+
+        root_id = by_title["Root Mission"].id
+        dependent_id = by_title["Dependent Mission"].id
+        assert root_id is not None
+        assert dependent_id is not None
+
+        # Complete the root mission
+        result = complete_mission(db, root_id)
+        assert result.mission_id == root_id
+        assert dependent_id in result.unlocked_ids
+
+        # Verify state after completion: root COMPLETED, dependent AVAILABLE
+        root_after = db.mission_repo.get(root_id)
+        dependent_after = db.mission_repo.get(dependent_id)
+        assert root_after is not None
+        assert dependent_after is not None
+        assert root_after.status == MissionStatus.COMPLETED
+        assert dependent_after.status == MissionStatus.AVAILABLE
+
+        # THE KEY TEST: load_mission_detail uses get_by_ids internally
+        # and should load the unlocked mission without error
+        detail = load_mission_detail(db, mission_id=dependent_id)
+        assert detail.id == dependent_id
+        assert detail.title == "Dependent Mission"
+        assert detail.status == "available"
+        assert detail.prerequisites == ["Root Mission"]
+

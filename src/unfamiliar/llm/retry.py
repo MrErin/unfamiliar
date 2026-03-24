@@ -231,6 +231,7 @@ def _extract_rate_limit_info(exc: Exception) -> str | None:
         current = getattr(current, "__cause__", None) or getattr(
             current, "__context__", None
         )
+    return None
 
 
 def _extract_status_code(exc: Exception) -> int | None:

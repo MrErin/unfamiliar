@@ -153,6 +153,25 @@ def make_file_ref(
 class TestLoadHeaderData:
     """Tests for load_header_data function."""
 
+    def test_unpersisted_campaign_raises_assertion_error(self):
+        """Campaign with id=None raises AssertionError.
+
+        This verifies the contract: campaign must be persisted before
+        querying. The assertion catches programming errors early.
+        """
+        # Create campaign without an ID (not persisted)
+        campaign = Campaign(
+            id=None,  # Explicitly None to test the guard
+            repo_path="/repos/test-project",
+        )
+
+        db = MagicMock()
+
+        with pytest.raises(AssertionError) as exc_info:
+            load_header_data(db, campaign)
+
+        assert "Campaign must be persisted" in str(exc_info.value)
+
     def test_returns_header_with_all_fields_populated(self):
         """Campaign with missions returns HeaderData with all 7 fields."""
         campaign = make_campaign(campaign_id=1, repo_path="/repos/my-project")

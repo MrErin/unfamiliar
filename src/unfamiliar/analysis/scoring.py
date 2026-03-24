@@ -98,6 +98,10 @@ def select_key_files(
 ) -> list[ScoredFile]:
     """Select highest-priority files that fit within the token budget.
 
+    NOTE: Reserved for future API use. Currently unused in production
+    (orchestrator calls score_files only). Maintained for tests and
+    potential future token-budget-aware selection.
+
     Walks scored files in priority order and adds files until the
     token budget is exhausted. At least one file is always selected
     if any exist, even if it exceeds the budget.

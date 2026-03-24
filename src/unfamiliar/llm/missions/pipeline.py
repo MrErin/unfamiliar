@@ -1,7 +1,7 @@
-"""LangGraph pipeline for mission generation with checkpointing.
+"""Mission generation pipeline with checkpointing.
 
-Implements a StateGraph that processes all 7 investigation categories
-sequentially with SQLite checkpointing for fault-tolerant, resumable execution.
+Processes all 7 investigation categories sequentially with SQLite
+checkpointing for fault-tolerant, resumable execution.
 """
 
 from __future__ import annotations
@@ -13,7 +13,7 @@ import time
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import TYPE_CHECKING, TypedDict
+from typing import TYPE_CHECKING
 
 from langgraph.checkpoint.sqlite import SqliteSaver
 
@@ -45,20 +45,6 @@ CATEGORY_ORDER: list[InvestigationCategory] = [
     InvestigationCategory.TESTING,
     InvestigationCategory.TECHNICAL_DEBT,
 ]
-
-
-class MissionPipelineState(TypedDict, total=False):
-    """State schema for the mission generation pipeline.
-
-    All fields are optional because state updates are additive.
-    """
-
-    completed_categories: list[str]
-    category_missions: dict[str, CategoryMissionsResponse]
-    category_validations: dict[str, ValidationResult]
-    errors: list[str]
-    current_category: str
-    all_mission_titles: list[str]
 
 
 @dataclass
@@ -161,7 +147,7 @@ def run_mission_pipeline(
                 time.sleep(category_cooldown)
 
             try:
-                # Generate missions for this category (multi-call with truncation resume)
+                # Generate missions (multi-call with truncation resume)
                 response = generate_category_missions_multi(
                     analysis=analysis,
                     briefing_result=briefing_result,

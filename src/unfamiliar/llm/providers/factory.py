@@ -53,7 +53,7 @@ class ProviderConfig:
 _BUILTIN_PROVIDERS: dict[str, ProviderConfig] = {
     "anthropic": ProviderConfig(
         langchain_provider="anthropic",
-        default_model="claude-sonnet-4-5-2025-929",
+        default_model="claude-sonnet-4-5-20250929",
         api_key_env="ANTHROPIC_API_KEY",
     ),
     "glm": ProviderConfig(

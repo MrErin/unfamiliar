@@ -33,7 +33,7 @@ Last Updated: 2026-03-21
 - Added: Detailed DEBUG logging to `_unlock_eligible_dependents()`
 - Added: `_deduplicate_titles()` in validation layer for duplicate thematic titles
 - Added: `reopen` command with "cold case" alias
-- Created: `tests/test_phase20_functions.py` with 15 tests
+- Created tests in `tests/test_tui_screens.py` and `tests/test_tui_widgets.py`
 - Fixed: Various test file updates for new ThemeConfig fields
 - Tests: 1044 passing
 - Status: Build complete. Ready for review.

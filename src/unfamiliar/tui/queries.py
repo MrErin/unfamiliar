@@ -46,7 +46,8 @@ def load_header_data(db: CampaignDB, campaign: Campaign) -> HeaderData:
     Returns:
         HeaderData with campaign info and progress stats.
     """
-    progress = get_campaign_progress(db, campaign.id)  # type: ignore[arg-type]
+    assert campaign.id is not None, "Campaign must be persisted"
+    progress = get_campaign_progress(db, campaign.id)
 
     repo_name = Path(campaign.repo_path).name
     theme_name = "Film Noir"
@@ -71,7 +72,8 @@ def load_status_data(db: CampaignDB, campaign: Campaign) -> StatusData:
     Returns:
         StatusData with comprehensive campaign progress.
     """
-    progress = get_campaign_progress(db, campaign.id)  # type: ignore[arg-type]
+    assert campaign.id is not None, "Campaign must be persisted"
+    progress = get_campaign_progress(db, campaign.id)
 
     # Convert CategoryProgress to CategoryProgressData
     category_data = [
@@ -88,10 +90,12 @@ def load_status_data(db: CampaignDB, campaign: Campaign) -> StatusData:
     ]
 
     # Load chains
-    chains = db.chain_repo.get_by_campaign(campaign.id)  # type: ignore[arg-type]
+    assert campaign.id is not None, "Campaign must be persisted"
+    chains = db.chain_repo.get_by_campaign(campaign.id)
     chain_summaries = []
     for chain in chains:
-        links = db.chain_repo.get_chain_missions(chain.id)  # type: ignore[arg-type]
+        assert chain.id is not None, "Chain must be persisted"
+        links = db.chain_repo.get_chain_missions(chain.id)
         missions = [db.mission_repo.get(link.mission_id) for link in links]
         completed_count = sum(
             1 for m in missions if m and m.status == MissionStatus.COMPLETED
@@ -192,6 +196,8 @@ def load_mission_detail(db: CampaignDB, mission_id: int) -> MissionDetail:
     if mission is None:
         raise ValueError(f"Mission {mission_id} not found")
 
+    assert mission.id is not None, "Mission must be persisted"
+
     # Load file references
     file_refs = db.mission_file_ref_repo.get_file_refs(mission_id)
     file_ref_data = [
@@ -213,7 +219,7 @@ def load_mission_detail(db: CampaignDB, mission_id: int) -> MissionDetail:
             prereq_titles.append(prereq.title)
 
     return MissionDetail(
-        id=mission.id,  # type: ignore[arg-type]
+        id=mission.id,
         title=mission.title,
         title_plain=mission.title_plain,
         description=mission.description,
@@ -273,7 +279,8 @@ def load_chain_summaries(db: CampaignDB, campaign_id: int) -> list[ChainSummary]
     summaries = []
 
     for chain in chains:
-        links = db.chain_repo.get_chain_missions(chain.id)  # type: ignore[arg-type]
+        assert chain.id is not None, "Chain must be persisted"
+        links = db.chain_repo.get_chain_missions(chain.id)
         missions = [db.mission_repo.get(link.mission_id) for link in links]
         completed_count = sum(
             1 for m in missions if m and m.status == MissionStatus.COMPLETED
@@ -294,8 +301,9 @@ def load_chain_summaries(db: CampaignDB, campaign_id: int) -> list[ChainSummary]
 
 def _mission_to_summary(mission: Mission) -> MissionSummary:
     """Convert a Mission model to a MissionSummary dataclass."""
+    assert mission.id is not None, "Mission must be persisted"
     return MissionSummary(
-        id=mission.id,  # type: ignore[arg-type]
+        id=mission.id,
         title=mission.title,
         title_plain=mission.title_plain,
         category=get_category_display_name(mission.category.value),

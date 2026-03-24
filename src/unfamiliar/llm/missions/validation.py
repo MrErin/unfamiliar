@@ -425,11 +425,14 @@ def _ensure_reachability(
         return missions, warnings, fixes_applied  # Handled by _ensure_root_missions
 
     # BFS from roots to find reachable missions
+    # Use deque for O(1) popleft (list.pop(0) is O(n))
+    from collections import deque
+
     reachable: set[str] = set()
-    queue = list(roots)
+    queue = deque(roots)
 
     while queue:
-        current = queue.pop(0)
+        current = queue.popleft()
         if current in reachable:
             continue
         reachable.add(current)

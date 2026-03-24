@@ -20,6 +20,7 @@ from textual.containers import Container, Horizontal
 
 from unfamiliar.campaign import reopen_campaign
 from unfamiliar.campaign.missions import (
+    CampaignStatusError,
     MissionStatusError,
     complete_mission,
     start_mission,
@@ -320,17 +321,19 @@ class UnfamiliarApp(App):
             self.query_one(ContentArea).show_error(str(e))
             return
 
-        # Get mission detail for outro
-        mission = self.db.mission_repo.get(self.current_mission_id)
-        if mission is None:
+        # Get completed mission detail for outro (before iterating unlocks)
+        completed_mission = self.db.mission_repo.get(self.current_mission_id)
+        if completed_mission is None:
             return
 
-        # Get unlocked mission titles
-        unlocked_titles = []
+        # Get unlocked mission titles and notify about each
+        unlocked_titles: list[str] = []
         unlocked_missions = self.db.mission_repo.get_by_ids(result.unlocked_ids)
-        for mission in unlocked_missions:
+        for unlocked in unlocked_missions:
+            unlocked_titles.append(unlocked.title)
+            mission_term = self.theme_config.vocab("mission").title()
             self.notify(
-                f"{self.theme_config.vocab('mission').title()} unlocked: {mission.title}",
+                f"{mission_term} unlocked: {unlocked.title}",
                 title="New lead",
                 severity="information",
             )
@@ -340,8 +343,8 @@ class UnfamiliarApp(App):
 
         # Show completion
         completion_data = CompletionData(
-            mission_title=mission.title,
-            narrative_outro=mission.narrative_outro or "Lead closed.",
+            mission_title=completed_mission.title,
+            narrative_outro=completed_mission.narrative_outro or "Lead closed.",
             unlocked_titles=unlocked_titles,
             new_available=len(result.unlocked_ids),
             total_completed=progress.completed,
@@ -505,7 +508,7 @@ class UnfamiliarApp(App):
             if self.campaign:
                 progress = load_header_data(self.db, self.campaign)
                 self.query_one(InvestigationHeader).update_data(progress)
-        except MissionStatusError as e:
+        except (CampaignStatusError, MissionStatusError) as e:
             self.query_one(ContentArea).show_error(str(e))
 
     def _handle_end_campaign(self, args: list[str]) -> None:

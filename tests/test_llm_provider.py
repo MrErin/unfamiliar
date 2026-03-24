@@ -61,7 +61,7 @@ class TestValidAnthropicProvider:
             create_chat_model(config)
 
         mock_init.assert_called_once_with(
-            model="claude-sonnet-4-5-2025-929",
+            model="claude-sonnet-4-5-20250929",
             model_provider="anthropic",
             api_key="sk-test-key",
             temperature=0.2,
@@ -442,7 +442,7 @@ class TestGetProviderConfig:
         result = get_provider_config("anthropic", config)
 
         assert result.langchain_provider == "anthropic"
-        assert result.default_model == "claude-sonnet-4-5-2025-929"
+        assert result.default_model == "claude-sonnet-4-5-20250929"
         assert result.api_key_env == "ANTHROPIC_API_KEY"
         assert result.base_url is None
         assert result.retry_base_delay == 1.0
@@ -729,3 +729,51 @@ class TestCreateChatModelDirectly:
             model = create_chat_model(config)
 
         assert model.max_tokens == 2048
+
+
+class TestDefaultModelIdFormat:
+    """Tests validating default model ID format (GAP-003).
+
+    These tests catch malformed model IDs before they break users.
+    """
+
+    def test_anthropic_default_model_has_valid_format(self):
+        """Anthropic default model ID matches expected pattern.
+
+        The format should be claude-{variant}-{major}-{minor}-{YYYYMMDD}.
+        A malformed ID like 'claude-sonnet-4-5-2025-929' (extra hyphen)
+        would fail this test.
+        """
+        from unfamiliar.llm.providers.factory import _BUILTIN_PROVIDERS
+
+        model_id = _BUILTIN_PROVIDERS["anthropic"].default_model
+
+        # Should not contain double hyphen pattern in date portion
+        # Bad: 2025-929 (hyphen after year)
+        # Good: 20250929 (no hyphen)
+        assert "-" not in model_id.split("-")[-1], (
+            f"Date portion should not contain hyphens: {model_id}"
+        )
+
+        # Last segment should be 8 digits (YYYYMMDD)
+        date_portion = model_id.split("-")[-1]
+        assert date_portion.isdigit() and len(date_portion) == 8, (
+            f"Date portion should be 8 digits (YYYYMMDD): {date_portion}"
+        )
+
+    def test_anthropic_default_model_starts_with_claude(self):
+        """Anthropic default model ID starts with expected prefix."""
+        from unfamiliar.llm.providers.factory import _BUILTIN_PROVIDERS
+
+        model_id = _BUILTIN_PROVIDERS["anthropic"].default_model
+        assert model_id.startswith("claude-"), (
+            f"Model ID should start with 'claude-': {model_id}"
+        )
+
+    def test_glm_default_model_is_valid(self):
+        """GLM default model ID is present and non-empty."""
+        from unfamiliar.llm.providers.factory import _BUILTIN_PROVIDERS
+
+        model_id = _BUILTIN_PROVIDERS["glm"].default_model
+        assert model_id, "GLM default model should not be empty"
+        assert len(model_id) >= 3, f"Model ID too short: {model_id}"

@@ -248,11 +248,17 @@ class MissionRepository:
         if not ids:
             return []
         placeholders = ",".join("?" * len(ids))
-        cursor = self.conn.execute(
-            f"SELECT * FROM missions WHERE id IN ({placeholders})",
+        cursor = self._conn.execute(
+            f"""
+            SELECT id, campaign_id, title, title_plain, description, category,
+                   difficulty, time_estimate_minutes, completion_condition,
+                   security_tag, standard_tag, status, completion_method,
+                   narrative_intro, narrative_outro, created_at, updated_at
+            FROM mission WHERE id IN ({placeholders})
+            """,
             ids,
         )
-        return [self._row_to_mission(row) for row in cursor.fetchall()]
+        return [_row_to_mission(row) for row in cursor.fetchall()]
 
     def get_by_category(
         self, campaign_id: int, category: InvestigationCategory

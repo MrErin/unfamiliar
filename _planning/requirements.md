@@ -149,7 +149,7 @@ This is an onboarding accelerator, not a daily-driver tool. A developer would us
 
 ### Language & Runtime
 
-- **Python 3.10+** — core application language
+- **Python 3.11+** — core application language
 
 ### Agent Framework
 
@@ -263,22 +263,18 @@ This is an onboarding accelerator, not a daily-driver tool. A developer would us
 
 ### API Key Security
 
-API keys are never stored in config files. Two methods are supported:
+API keys are resolved exclusively from environment variables. Config file storage was removed to reduce attack surface.
 
-**Primary: Environment variables (recommended)**
+**Supported environment variables:**
 - `ANTHROPIC_API_KEY` for Anthropic Claude
-- `GLM_API_KEY` for Zhipu GLM
+- `ZHIPUAI_API_KEY` for Zhipu GLM
 - `UNFAMILIAR_API_KEY` as a generic fallback (used if provider-specific env var is not set)
 
-**Secondary: Config file with strict permissions**
-- Keys can optionally be stored in `~/.unfamiliar/config.toml` under `[api_keys]`
-- On startup, the tool checks file permissions and **refuses to load keys** if the file is group-readable or world-readable (must be `600`/owner-only)
-- This prevents accidental exposure from loose permissions or shared dotfile repos
-
 **Lookup order:**
-1. Provider-specific environment variable (e.g., `ANTHROPIC_API_KEY`)
+1. Provider-specific environment variable (e.g., `ANTHROPIC_API_KEY`, `ZHIPUAI_API_KEY`)
 2. Generic environment variable (`UNFAMILIAR_API_KEY`)
-3. Config file (if permissions are strict)
+
+> **Note:** Config file key storage (`[api_keys]` in `~/.unfamiliar/config.toml`) was removed in MVP development. If you have an older config file with an `[api_keys]` section, it will be ignored.
 
 ---
 

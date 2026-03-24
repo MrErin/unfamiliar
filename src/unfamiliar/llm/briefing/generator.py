@@ -16,6 +16,7 @@ from unfamiliar.llm.briefing.schemas import BriefingResponse, ModuleDescription
 from unfamiliar.llm.context import CHARS_PER_TOKEN, build_briefing_context
 from unfamiliar.llm.exceptions import AuthenticationError, BriefingGenerationError
 from unfamiliar.llm.retry import with_llm_retry
+from unfamiliar.llm.structured import create_structured_chain
 
 if TYPE_CHECKING:
     from langchain_core.language_models.chat_models import BaseChatModel
@@ -94,7 +95,6 @@ def generate_briefing(
         )
 
     # Create the structured output chain (provider-agnostic)
-    from unfamiliar.llm.structured import create_structured_chain
 
     chain = create_structured_chain(
         model, BRIEFING_PROMPT, BriefingResponse, provider_name=provider_name
