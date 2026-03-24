@@ -175,29 +175,54 @@ For repos with few internal imports, clustering produces many singleton modules.
 - `backend/handlers/*.py` becomes one module even without imports between them
 - Files: `analysis/graph/clustering.py`
 
----
-
-### F-013 — Decouple campaign module from TUI (dependency inversion)
-**Status:** open
-**Size:** medium
-**Source:** audit ARCH-001
-
-`src/unfamiliar/campaign/orchestrator.py:25` imports `from unfamiliar.tui.themes import get_theme` — business logic depending on the presentation layer. Any change to the theme system can break campaign creation.
-
-**Fix:** Inject `ThemeConfig` as a parameter into `create_campaign()` and `resume_campaign()`. CLI/TUI callers resolve the theme and pass it in. Remove the import from `orchestrator.py`.
-
-**Done when:** `orchestrator.py` has zero imports from `unfamiliar.tui`
-
 
 ---
 
-### F-014 — Test coverage: filters, CLI, seam tests
+### F-015 — Add progress bar during initial investigate
 **Status:** open
-**Size:** large
-**Source:** audit GAP-001, GAP-002, SEAM-001, SEAM-002, ACCESS-001
+**Size:** —
+**Spec:** —
 
-Coverage and seam test gaps to address post-v0.1.0:
+Show a progress bar during the initial investigation phase so users have visual feedback during the potentially long analysis step.
 
-1. **`cli.py`** (47%): Add `typer.testing.CliRunner` tests for `campaigns`, `resume`, and `reopen` command paths. Target: 70% branch coverage.
-2. **`complete_mission` contract** (SEAM-002): Verify `CompletionResult` contains all fields the TUI handler reads (`unlocked_ids`, `category_progress`).
-3. **Modal focus cycling** (ACCESS-001): `confirm.py:74` — test left/right arrow key focus cycling and the "neither button has focus" edge case.
+---
+
+### F-016 — Consider pulling brief contents from README
+**Status:** open
+**Size:** —
+**Spec:** —
+
+Consider pulling brief contents more from the README rather than generating it fresh.
+
+**Tradeoff:** Generation could surface an outdated README, which might actually be valuable information.
+
+---
+
+### F-017 — Codebuddy personas based on question type
+**Status:** open
+**Size:** —
+**Spec:** —
+
+Codebuddy personas could be based on what kind of questions you're asking:
+- Informant persona for asking questions about the codebase
+- Rookie persona for explaining the codebase to it
+
+Gamification modes would be in settings or player configuration, or selectable from menus.
+
+---
+
+### F-018 — Notebook sections as living dossier + TODO
+**Status:** open
+**Size:** —
+**Spec:** —
+
+The gamification notebook sections could be part living dossier of the codebase and part TODO file.
+
+---
+
+### F-019 — Celebrations at mission chain and case completion
+**Status:** open
+**Size:** —
+**Spec:** —
+
+Add celebrations at mission chain completion and case completion. Consider a main outro screen for case completion.

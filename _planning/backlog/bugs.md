@@ -100,3 +100,27 @@ Two related N+1 patterns:
 All `created_at TEXT` and `updated_at TEXT` columns in `src/unfamiliar/db/schema.py` (lines 28, 39, 54, 76, 121) are nullable with no DEFAULT. The Python layer always supplies values, but the schema doesn't enforce this. A direct SQL insert or future migration could produce NULLs that crash `datetime.fromisoformat(None)` at read time.
 
 **Fix:** Add `NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))` to all timestamp columns. Requires a schema migration.
+
+---
+
+### B-009 — Module descriptions mismatch with no visibility into discards
+**Status:** open
+**Area:** Analysis / Module generation
+
+When running on folium repo, the log showed `Have 15 module descriptions, need 64`. This seems excessive.
+
+**Question:** What got discarded? Need a log or readout of what modules were generated vs what was kept to understand the gap.
+
+---
+
+### B-010 — Error when typing "lead" after closing a mission from outro screen
+**Status:** open
+**Area:** TUI / Mission flow
+
+User has three active missions. Closes one. From the outro screen, types "lead". Expected: navigate to next open mission. Actual: error screen pointing back to investigation screen. This also happens from any screen even if there's only one active mission.
+
+**Steps to reproduce:**
+1. Have multiple active missions
+2. Complete/close one mission
+3. From outro screen, type "lead"
+4. Observe error instead of navigation to next mission

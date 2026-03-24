@@ -45,14 +45,6 @@ The `title_plain` field exists alongside themed `title`. Is this necessary?
 
 ---
 
-### Q-004 — Which license should this project use?
-**Status:** open
-**Relates to:** —
-
-Need to conduct a license interview before releasing to determine appropriate license (MIT, Apache, GPL, etc.).
-
----
-
 ### Q-005 — How should LLM provider metadata be maintained?
 **Status:** open
 **Relates to:** —
@@ -63,3 +55,15 @@ Hardcoded LLM provider info (defaults, token budgets, tool-calling support) in `
 - Should this be user-configurable (e.g., token budget)?
 - Should it be fetched from a public API at runtime rather than hardcoded?
 - Need a deep dive on the entire LLM integration system for vestigial code from repeated pipeline fixes.
+
+---
+
+### Q-006 — Should we add token usage profiling?
+**Status:** open
+**Relates to:** —
+
+Is there a way to profile how many tokens are used in app runs? Useful to know for different repo sizes, even if not shipped. Could help evaluate token tradeoffs during development and test efficiency of new features.
+
+**Initial thoughts:**
+- Would help answer "is this feature worth the token cost?"
+- Useful development metric for progress tracking

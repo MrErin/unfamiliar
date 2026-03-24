@@ -42,3 +42,19 @@ The app includes secret detection and CVE scanning as defensive analysis feature
 - README section on privacy/security
 - First-run message or welcome screen
 - `--help` output for `investigate` command
+
+---
+
+### D-004 — Rename canonical command "next" to "list"
+**Status:** open
+**Skill/Area:** Commands / Theme
+
+Change the canonical command "next" to "list". Also need to initiate a full review of canonical commands and solidify them, especially before introducing more robust theming.
+
+---
+
+### D-005 — Add .rst files to filter exclusions
+**Status:** open
+**Skill/Area:** Analysis / File filtering
+
+Add .rst files to the filter — they're documentation files, not code. Also consider what other extensions should be automatically excluded.
