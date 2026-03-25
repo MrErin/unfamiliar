@@ -1,0 +1,69 @@
+# Python bytecode
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+
+# Distribution / packaging
+dist/
+build/
+*.egg-info/
+*.egg
+.Python
+eggs/
+.eggs/
+
+# Type checking
+.mypy_cache/
+
+# Unit test / coverage reports
+htmlcov/
+.tox/
+.nox/
+.coverage
+.coverage.*
+.cache
+nosetests.xml
+coverage.xml
+*.cover
+*.py.cover
+.hypothesis/
+.pytest_cache/
+cover/
+
+# Environments
+.env
+.env.*
+.envrc
+.venv
+env/
+venv/
+ENV/
+env.bak/
+venv.bak/
+
+# Ruff stuff:
+.ruff_cache/
+
+# PyPI configuration file
+.pypirc
+
+# Node.js
+node_modules/
+frontend/dist/
+
+# SQLite databases (general pattern)
+*.db
+*.db-journal
+
+# Other
+.obsidian
+.idea
+scratch.md
+*user_feedback.md
+mutants/
+.mutmut-cache/
+mutmut_output
+audit-auto.md
+audit-review.md
+_planning/backlog/_inbox.md

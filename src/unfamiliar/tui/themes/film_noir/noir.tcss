@@ -1,0 +1,352 @@
+/* Film Noir Theme - TCSS Stylesheet
+ *
+ * A dark, atmospheric theme with muted golds and ambers.
+ * High contrast cream text on dark backgrounds.
+ * Inspired by classic film noir detective stories.
+ */
+
+/* --- Color Variables --- */
+$noir-bg: #1a1a1f;
+$noir-bg-darker: #0f0f12;
+$noir-bg-panel: #252530;
+$noir-bg-input: #1e1e24;
+
+$noir-text: #e8e4d9;
+$noir-text-muted: #8a8678;
+$noir-text-dim: #5a574d;
+
+$noir-accent: #c9a227;
+$noir-accent-dim: #8b7019;
+$noir-accent-bright: #e6b82a;
+
+$noir-border: #3d3d45;
+$noir-border-accent: #5a4a20;
+
+$noir-success: #4a7c4e;
+$noir-warning: #8b6914;
+$noir-error: #8b3a3a;
+$noir-info: #3a5a8b;
+
+/* --- Base App Styles --- */
+UnfamiliarApp {
+    background: $noir-bg;
+    color: $noir-text;
+}
+
+/* --- Header Widget --- */
+InvestigationHeader {
+    background: $noir-bg-darker;
+    color: $noir-text;
+    border-bottom: solid $noir-border-accent;
+    padding: 0 2;
+    height: 3;
+}
+
+InvestigationHeader .header-title {
+    color: $noir-accent;
+    text-style: bold;
+}
+
+InvestigationHeader .header-stat {
+    color: $noir-text-muted;
+}
+
+InvestigationHeader .header-stat-value {
+    color: $noir-accent-bright;
+}
+
+/* --- Command Reference Widget --- */
+CommandReference {
+    background: $noir-bg-panel;
+    color: $noir-text;
+    border-left: solid $noir-border;
+    width: 32;
+    padding: 1;
+}
+
+CommandReference .command-canonical {
+    color: $noir-accent;
+    text-style: bold;
+}
+
+CommandReference .command-alias {
+    color: $noir-text-muted;
+}
+
+CommandReference .command-description {
+    color: $noir-text-dim;
+}
+
+/* --- Layout Containers --- */
+#main-container {
+    height: 1fr;
+    overflow: hidden;
+}
+
+#content-row {
+    height: 1fr;
+    overflow: hidden;
+}
+
+#main-content {
+    width: 1fr;
+    height: 1fr;
+}
+
+#content-scroll {
+    height: 1fr;
+}
+
+/* --- Content Area Widget --- */
+ContentArea {
+    background: $noir-bg;
+    color: $noir-text;
+    padding: 1 2;
+    height: 1fr;
+}
+
+ContentArea .content-title {
+    color: $noir-accent;
+    text-style: bold;
+    margin-bottom: 1;
+}
+
+ContentArea .content-subtitle {
+    color: $noir-text-muted;
+    text-style: italic;
+}
+
+ContentArea .content-section {
+    margin: 1 0;
+}
+
+ContentArea .mission-item {
+    margin: 1 0;
+    padding: 1;
+    background: $noir-bg-panel;
+    border-left: solid $noir-accent-dim;
+}
+
+ContentArea .mission-item:hover {
+    background: $noir-bg-darker;
+    border-left: solid $noir-accent;
+}
+
+ContentArea .mission-id {
+    color: $noir-accent;
+    text-style: bold;
+}
+
+ContentArea .mission-title {
+    color: $noir-text;
+}
+
+ContentArea .mission-category {
+    color: $noir-text-muted;
+}
+
+ContentArea .mission-status-available {
+    color: $noir-success;
+}
+
+ContentArea .mission-status-locked {
+    color: $noir-warning;
+}
+
+ContentArea .mission-status-completed {
+    color: $noir-text-dim;
+}
+
+ContentArea .mission-status-in-progress {
+    color: $noir-info;
+}
+
+ContentArea .chain-item {
+    margin: 1 0;
+    padding: 1;
+    background: $noir-bg-panel;
+    border-left: solid $noir-border-accent;
+}
+
+ContentArea .chain-name {
+    color: $noir-accent;
+    text-style: bold;
+}
+
+ContentArea .category-progress {
+    margin: 1 0;
+}
+
+ContentArea .category-name {
+    color: $noir-accent;
+}
+
+ContentArea .progress-bar {
+    background: $noir-bg-darker;
+}
+
+ContentArea .file-ref {
+    color: $noir-text-muted;
+    text-style: italic;
+}
+
+ContentArea .security-tag {
+    color: $noir-warning;
+    text-style: bold;
+}
+
+/* --- Command Input Widget --- */
+CommandInput {
+    background: $noir-bg-input;
+    color: $noir-text;
+    border: none;
+    border-top: solid $noir-border;
+    padding: 0 2;
+    height: 3;
+}
+
+CommandInput:focus {
+    border: none;
+    border-top: solid $noir-accent;
+}
+
+CommandInput .input-placeholder {
+    color: $noir-text-dim;
+}
+
+/* --- Status Bar / Footer --- */
+Footer {
+    background: $noir-bg-darker;
+    color: $noir-text-muted;
+}
+
+Footer .footer-key {
+    color: $noir-accent;
+}
+
+Footer .footer-description {
+    color: $noir-text-muted;
+}
+
+/* --- Dialogs and Modals --- */
+ModalScreen {
+    background: $noir-bg 85%;
+    align: center middle;
+}
+
+ModalScreen > Container {
+    background: $noir-bg-panel;
+    border: solid $noir-border-accent;
+    padding: 1 2;
+    width: 60;
+    height: auto;
+}
+
+ModalScreen .dialog-title {
+    color: $noir-accent;
+    text-style: bold;
+    margin-bottom: 1;
+}
+
+ModalScreen .dialog-content {
+    color: $noir-text;
+}
+
+ModalScreen .dialog-actions {
+    margin-top: 1;
+    align: center middle;
+}
+
+/* --- Modal Button Spacing --- */
+ConfirmModal Button {
+    margin: 0 1;
+}
+
+/* --- Buttons --- */
+Button {
+    background: $noir-bg-panel;
+    color: $noir-text;
+    border: solid $noir-border;
+    padding: 0 2;
+}
+
+Button:hover {
+    background: $noir-bg-darker;
+    border: solid $noir-accent-dim;
+}
+
+Button:focus {
+    border: solid $noir-accent;
+}
+
+Button.primary {
+    background: $noir-accent-dim;
+    color: $noir-bg;
+    border: solid $noir-accent;
+}
+
+Button.primary:hover {
+    background: $noir-accent;
+}
+
+/* --- Scrollbars --- */
+Scrollbar {
+    background: $noir-bg-darker;
+    color: $noir-border;
+}
+
+Scrollbar:hover {
+    color: $noir-accent-dim;
+}
+
+Scrollbar:focus {
+    color: $noir-accent;
+}
+
+ScrollbarBar {
+    background: $noir-border;
+    color: $noir-border;
+}
+
+ScrollbarBar:hover {
+    background: $noir-accent-dim;
+}
+
+/* --- Miscellaneous --- */
+Static {
+    color: $noir-text;
+}
+
+Label {
+    color: $noir-text-muted;
+}
+
+DataTable {
+    background: $noir-bg;
+    color: $noir-text;
+}
+
+DataTable .datatable--header {
+    background: $noir-bg-panel;
+    color: $noir-accent;
+}
+
+DataTable .datatable--cursor {
+    background: $noir-bg-panel;
+}
+
+DataTable .datatable--hover {
+    background: $noir-bg-darker;
+}
+
+ProgressBar {
+    background: $noir-bg-darker;
+}
+
+ProgressBar > .bar--bar {
+    background: $noir-accent-dim;
+}
+
+ProgressBar > .bar--complete {
+    background: $noir-accent;
+}
