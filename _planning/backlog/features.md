@@ -226,3 +226,18 @@ The gamification notebook sections could be part living dossier of the codebase 
 **Spec:** —
 
 Add celebrations at mission chain completion and case completion. Consider a main outro screen for case completion.
+
+---
+
+### F-020 — Move hardcoded TUI strings to ThemeConfig for full theme isolation
+**Status:** open
+**Size:** medium
+**Spec:** —
+
+Two related gaps from MVP UA testing:
+
+1. **Welcome/error messages use canonical command names** — `on_mount` welcome messages (app.py L150-173), error messages, and content.py hint text hardcode "next", "complete", "status" instead of using `self.router.theme.alias()`.
+
+2. **Hardcoded narrative strings in app.py** — `_close_campaign` summary ("The investigation has concluded." / "Thank you for your service, Detective."), `_handle_notebook` placeholder, `_handle_unlock` error messages with command syntax.
+
+**Fix:** Add `welcome_*`, `close_*`, and `error_*` message templates to `ThemeConfig` or a nested `MessageConfig` class. Pass themed messages from `on_mount` instead of hardcoding. This is foundational for multi-theme support.

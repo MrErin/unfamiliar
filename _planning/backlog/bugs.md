@@ -124,3 +124,19 @@ User has three active missions. Closes one. From the outro screen, types "lead".
 2. Complete/close one mission
 3. From outro screen, type "lead"
 4. Observe error instead of navigation to next mission
+
+---
+
+### B-011 — Mission count discrepancy after completing missions (unlock investigation)
+**Status:** open
+**Area:** Campaign / Mission unlock
+**Source:** deferred.md (Phase 18 UA)
+
+During UA testing: started with 17 available, completed 1 (count stayed 17 — likely 1 unlocked but no toast appeared), completed another (count dropped to 13). The unlock notification fires only if `result.unlocked_ids` is non-empty.
+
+DEBUG logging was added to `_unlock_eligible_dependents()` in Phase 20 but root cause not confirmed.
+
+**Investigation needed:**
+- Check if `_unlock_eligible_dependents` is returning empty lists unexpectedly
+- Verify toast notification fires correctly when missions unlock
+- Test with a campaign that has known prerequisite chains
