@@ -9,6 +9,9 @@ description = "AI-powered codebase onboarding tool with gamified investigation m
 readme = "README.md"
 license = "MIT"
 requires-python = ">=3.11"
+authors = [
+    { name = "MrErin", email = "mrerin.dev@pm.me" }
+]
 dependencies = [
     "langchain>=0.3",
     "langchain-core>=0.3",
@@ -28,6 +31,25 @@ dependencies = [
     "pip-audit>=2.7",
     "pathspec>=0.12", # For gitignore-compatible pattern matching
 ]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Environment :: Console",
+    "Intended Audience :: Developers",
+    "License :: OSI Approved :: MIT License",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Topic :: Software Development",
+    "Topic :: Utilities",
+    "Typing :: Typed",
+]
+
+[project.urls]
+Homepage = "https://github.com/MrErin/unfamiliar"
+Repository = "https://github.com/MrErin/unfamiliar"
+Issues = "https://github.com/MrErin/unfamiliar/issues"
+Changelog = "https://github.com/MrErin/unfamiliar/releases"
 
 [project.optional-dependencies]
 dev = [
