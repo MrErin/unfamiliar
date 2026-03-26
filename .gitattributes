@@ -1,0 +1,6 @@
+# exclude from public release
+_planning/          export-ignore
+.claude/            export-ignore
+mutmut_output/      export-ignore
+mutants/            export-ignore
+scripts/            export-ignore
