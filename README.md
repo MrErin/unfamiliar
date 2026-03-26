@@ -1,12 +1,15 @@
+[![Sponsor](https://img.shields.io/badge/sponsor-❤-pink)](https://github.com/sponsors/MrErin)
+[![Support on Ko-fi](https://ko-fi.com/img/githubbutton_sm.svg)](https://ko-fi.com/mrerin)
+
 # Unfamiliar
 
 [![PyPI version](https://img.shields.io/pypi/v/unfamiliar.svg)](https://pypi.org/project/unfamiliar/)
 [![Python 3.11+](https://img.shields.io/badge/python-3.11+-blue.svg)](https://www.python.org/downloads/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 
-** The rain hammers the window while you stare at 50,000 lines of someone else's mistakes. No README. No comments worth
+*The rain hammers the window while you stare at 50,000 lines of someone else's mistakes. No README. No comments worth
 a damn. Just functions calling functions calling functions, disappearing into the dark like a lead that goes cold at
-midnight.**
+midnight.*
 
 This is `unfamiliar`, a tool that analyzes code and gamifies the process of learning a new codebase, taking you from
 overwhelmed gumshoe to hardboiled detective.
@@ -212,7 +215,7 @@ anywhere except to your configured LLM provider during analysis.
 
 If Unfamiliar is useful to you, consider leaving a tip:
 
-[![Support on Ko-fi](https://ko-fi.com/img/githubbutton_sm.svg)](https://ko-fi.com/PLACEHOLDER)
+[![Support on Ko-fi](https://ko-fi.com/img/githubbutton_sm.svg)](https://ko-fi.com/mrerin)
 
 ---
 
