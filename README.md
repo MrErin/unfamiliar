@@ -4,13 +4,17 @@
 [![Python 3.11+](https://img.shields.io/badge/python-3.11+-blue.svg)](https://www.python.org/downloads/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 
-**You've been dropped into an unfamiliar codebase. No onboarding. No guide. Just a wall of files.**
+** The rain hammers the window while you stare at 50,000 lines of someone else's mistakes. No README. No comments worth
+a damn. Just functions calling functions calling functions, disappearing into the dark like a lead that goes cold at
+midnight.**
 
-Unfamiliar analyzes a codebase and generates a *campaign* — a series of time-boxed investigation missions that guide you
-from confused to capable, one lead at a time. It's structured onboarding for developers who learn by doing, designed for
-the way attention actually works.
+This is `unfamiliar`, a tool that analyzes code and gamifies the process of learning a new codebase, taking you from
+overwhelmed gumshoe to hardboiled detective.
 
-<!-- TODO: Add a terminal recording or screenshot here. vhs (https://github.com/charmbracelet/vhs) works well for this. -->
+Oh yeah. It's all themed like a Film Noir mystery. Because we live in an age of wonders and you might as well do fun
+things with technology.
+
+![Unfamiliar demo](assets/demo.gif)
 
 ---
 
@@ -30,10 +34,11 @@ organized into seven categories:
 | Technical Debt          | Code smells, structural risks, violations              |
 
 Missions are chained — completing one unlocks the next. You start with a small set of entry points and progressively
-unlock the full picture. Each mission tells you exactly what to look at and what question to answer. You investigate in
-your own editor; Unfamiliar directs, it doesn't display code.
+unlock the full picture. Each mission tells you exactly what to look at and what question to answer.
 
-The default theme is **Film Noir**. Your codebase is a case. Your missions are leads. The terminal is the precinct.
+Your code never leaves your machine. Unfamiliar runs static analysis locally and sends only structural metadata (file
+paths, complexity scores, import relationships) to the LLM to generate your missions. The mission output is also stored
+locally and could be run offline after initialization without further LLM calls.
 
 ---
 
@@ -42,8 +47,8 @@ The default theme is **Film Noir**. Your codebase is a case. Your missions are l
 - Python 3.11 or later
 - A **git repository** to investigate (Unfamiliar requires `.git` to be present)
 - An API key for a supported LLM provider:
-    - **Anthropic** (default) — Claude models via [console.anthropic.com](https://console.anthropic.com)
-    - **Zhipu GLM** — GLM models via [open.bigmodel.cn](https://open.bigmodel.cn)
+    - **Anthropic**  — Claude models via [console.anthropic.com](https://console.anthropic.com)
+    - **Zhipu GLM** — GLM models
 
 ---
 
@@ -67,11 +72,33 @@ pip install unfamiliar
 
 **1. Set your API key**
 
+Anthropic:
+
 ```bash
 export ANTHROPIC_API_KEY=sk-ant-...
 ```
 
+Zhipu GLM:
+
+```bash
+export ZHIPUAI_API_KEY=your-key
+```
+
 **2. Start an investigation**
+
+Anthropic (default):
+
+```bash
+unfamiliar investigate /path/to/some/repo
+```
+
+GLM:
+
+```bash
+UNFAMILIAR_PROVIDER=glm unfamiliar investigate /path/to/some/repo
+```
+
+Or set the provider in your config (see Configuration below) and run normally:
 
 ```bash
 unfamiliar investigate /path/to/some/repo
@@ -98,12 +125,12 @@ Type `call in a marker` to see the full command reference.
 
 ## Configuration
 
-On first run, Unfamiliar creates `~/.unfamiliar/config.toml` with sensible defaults:
+On first run, Unfamiliar creates `~/.unfamiliar/config.toml` with these defaults:
 
 ```toml
 [general]
 provider = "anthropic"   # "anthropic" or "glm"
-token_budget = 50000     # LLM token budget for analysis
+token_budget = 30000     # LLM token budget for analysis
 theme = "film_noir"
 ```
 
@@ -113,7 +140,6 @@ API keys are **never** stored in the config file. Set them as environment variab
 |-----------------------|----------------------|----------------------------|
 | `anthropic` (default) | `ANTHROPIC_API_KEY`  |                            |
 | `glm`                 | `ZHIPUAI_API_KEY`    | OpenAI-compatible endpoint |
-| Any provider          | `UNFAMILIAR_API_KEY` | Generic fallback           |
 
 **To use Zhipu GLM:**
 
