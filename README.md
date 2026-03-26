@@ -1,5 +1,5 @@
-[![Sponsor](https://img.shields.io/badge/sponsor-❤-pink)](https://github.com/sponsors/MrErin)
 [![Support on Ko-fi](https://ko-fi.com/img/githubbutton_sm.svg)](https://ko-fi.com/mrerin)
+[![Sponsor](https://img.shields.io/badge/sponsor-❤-pink)](https://github.com/sponsors/MrErin)
 
 # Unfamiliar
 
@@ -23,7 +23,7 @@ things with technology.
 
 ## What it does
 
-Unfamiliar runs static analysis across your codebase, then uses an LLM to generate a set of **investigation missions**
+Unfamiliar runs static analysis across your codebase, then uses an LLM to generate a set of investigation missions
 organized into seven categories:
 
 | Category                | What you investigate                                   |
@@ -36,12 +36,13 @@ organized into seven categories:
 | Testing                 | Coverage, test quality, untested paths                 |
 | Technical Debt          | Code smells, structural risks, violations              |
 
-Missions are chained — completing one unlocks the next. You start with a small set of entry points and progressively
-unlock the full picture. Each mission tells you exactly what to look at and what question to answer.
+Missions are chained — completing one unlocks the next. You start with a small set of leads and progressively
+unlock the big picture. Each mission tells you exactly what to look at and what question to answer; you're
+reviewing the code in your own IDE. Unfamiliar just offers structure for your investigation.
 
 Your code never leaves your machine. Unfamiliar runs static analysis locally and sends only structural metadata (file
 paths, complexity scores, import relationships) to the LLM to generate your missions. The mission output is also stored
-locally and could be run offline after initialization without further LLM calls.
+locally, so the entire investigation can be played offline after initialization without further LLM calls.
 
 ---
 
@@ -211,11 +212,19 @@ anywhere except to your configured LLM provider during analysis.
 
 ---
 
+## Future Plans
+
+I've got a bunch of ideas for new themes and gamification possibilities, plus expanding the LLM provider support. If you
+have a suggestion, feel free to open a feature request.
+
+---
+
 ## Support
 
-If Unfamiliar is useful to you, consider leaving a tip:
+If Unfamiliar is useful to you, consider leaving a tip. I got laid off and my kids need braces.
 
 [![Support on Ko-fi](https://ko-fi.com/img/githubbutton_sm.svg)](https://ko-fi.com/mrerin)
+[![Sponsor](https://img.shields.io/badge/sponsor-❤-pink)](https://github.com/sponsors/MrErin)
 
 ---
 
